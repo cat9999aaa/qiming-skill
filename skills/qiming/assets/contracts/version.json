@@ -1,6 +1,6 @@
 {
-  "version": "0.4.0-rc.2",
-  "commit": "87967de23f21630a2b34d38fd0344af1335b62af",
+  "version": "0.4.0-rc.3",
+  "commit": "1713052ac3ea50187ec3d1ffb1a596b7c8a281d3",
   "commit_kind": "release-source",
   "release": null,
   "release_channel": "preview"

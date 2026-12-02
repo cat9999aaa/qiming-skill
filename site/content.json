@@ -149,6 +149,21 @@
     "changelog_title": "更新日志",
     "changes": [
       {
+        "date": "2026-12-02",
+        "title": "官网已迁至新加坡，公开下载仍为 v0.3.0 preview",
+        "body": "访问官网时，新加坡的 Docker 容器通过 Caddy 直接提供网页。发布时，Python 将四种语言的文案生成为 HTML。你可以直接用浏览器阅读。",
+        "sections": [
+          {
+            "title": "Omarchy 候选版用 Rust 做什么？",
+            "body": "本地候选版 0.4.0-rc.3.local.2 已在独立的 Omarchy 环境安装。Rust 负责识别当前项目、搜索资料和读取交班摘要。另一个 Rust 工具已在项目副本中验证保存交班和中断恢复。建项目、登记会员和续办任务仍使用 Python，以兼容已有项目。"
+          },
+          {
+            "title": "现在可以安装哪个版本？",
+            "body": "公开下载的是启明 Skill v0.3.0 preview。想从旧任务接着做，可以在原项目目录请 Agent 读回上次的成果和下一步。Omarchy 候选包目前只在本地验收，尚未提供公开下载。"
+          }
+        ]
+      },
+      {
         "date": "2026-10-24",
         "title": "v0.3.0 · 查清版本，接着旧任务做",
         "body": "这次更新解决几件具体的事：不知道项目用的是哪一版、同一任务散在多个聊天里、刷新入口后误以为所有记录都核对过，以及把独立子项目当成父项目来管理。下面是改了什么、怎么用和目前验证到哪里。",
@@ -490,6 +505,21 @@
     "changelog_label": "05 / CHANGELOG",
     "changelog_title": "更新紀錄",
     "changes": [
+      {
+        "date": "2026-12-02",
+        "title": "官網已遷至新加坡，公開下載版本仍為 v0.3.0 preview",
+        "body": "瀏覽官網時，新加坡的 Docker 容器會透過 Caddy 直接提供網頁。發佈時，Python 會將四種語言的文案產生為 HTML。使用瀏覽器即可閱讀。",
+        "sections": [
+          {
+            "title": "Omarchy 候選版用 Rust 做哪些事？",
+            "body": "本地候選版 0.4.0-rc.3.local.2 已在獨立的 Omarchy 環境安裝。Rust 負責辨識目前的專案、搜尋資料與讀取交接摘要。另一個 Rust 工具已在專案副本中驗證儲存交接紀錄與中斷復原。建立專案、登記會員與接續任務仍使用 Python，以相容於既有專案。"
+          },
+          {
+            "title": "現在可以安裝哪個版本？",
+            "body": "目前公開提供啟明 Skill v0.3.0 preview。想接續舊任務，可以在原專案目錄請 Agent 找回上次的成果與下一步。Omarchy 候選套件目前僅供本地驗收，尚未開放下載。"
+          }
+        ]
+      },
       {
         "date": "2026-10-24",
         "title": "v0.3.0 · 查清版本，接著原任務做",
@@ -833,6 +863,21 @@
     "changelog_title": "更新履歴",
     "changes": [
       {
+        "date": "2026-12-02",
+        "title": "公式サイトをシンガポールに移転しました。公開版は引き続き v0.3.0 preview です",
+        "body": "シンガポールで稼働する Docker コンテナから、Caddy がページを配信します。公開前に Python で4言語の原稿から HTML を生成するため、閲覧に必要なのはブラウザーだけです。",
+        "sections": [
+          {
+            "title": "Omarchy 向けの候補版では Rust をどこで使っていますか？",
+            "body": "ローカル候補版 0.4.0-rc.3.local.2 を独立した Omarchy 環境にインストールして確認しました。現在のプロジェクトの識別、ファイルの検索、引き継ぎ内容の読み出しには Rust を使います。別の Rust ツールでは、プロジェクトのコピーを使い、引き継ぎの保存と書き込み中断後の復旧を確認しました。既存のプロジェクトとの互換性を保つため、プロジェクトの作成、メンバーの登録、タスクの再開には引き続き Python を使います。"
+          },
+          {
+            "title": "どのバージョンをインストールできますか？",
+            "body": "現在ダウンロードできるのは Qiming Skill v0.3.0 preview です。作業を再開するときは元のプロジェクトフォルダーを開き、前回の成果と次の手順をエージェントに確認してください。Omarchy 向けパッケージはローカルで検証した候補版で、まだ一般公開していません。"
+          }
+        ]
+      },
+      {
         "date": "2026-10-24",
         "title": "v0.3.0 · バージョンを確認し、前の作業を続ける",
         "body": "今回の変更は、使用中のバージョンが分からない、同じ作業の会話が散らばる、入口の更新を全記録の確認と取り違える、独立した子プロジェクトに親の管理情報を使ってしまう、といった問題への対応です。",
@@ -1174,6 +1219,21 @@
     "changelog_label": "05 / CHANGELOG",
     "changelog_title": "Changelog",
     "changes": [
+      {
+        "date": "2026-12-02",
+        "title": "The website has moved to Singapore. The public download is still v0.3.0 preview",
+        "body": "Caddy serves these pages from a Docker container in Singapore. At build time, Python turns the content for all four languages into HTML. All you need to read it is a browser.",
+        "sections": [
+          {
+            "title": "What does Rust do in the Omarchy candidate?",
+            "body": "We installed the local 0.4.0-rc.3.local.2 candidate in a separate Omarchy environment. Rust identifies the current project, searches its files and reads handoff summaries. A second Rust tool saved handoff notes and recovered interrupted writes in project copies. Project creation, member registration and task continuation still use Python for compatibility with existing projects."
+          },
+          {
+            "title": "Which version can I install?",
+            "body": "The public download is Qiming Skill v0.3.0 preview. To pick up an earlier task, open its project folder and ask your agent to find the last deliverable and the next step. The Omarchy package is a local candidate and has no public download yet."
+          }
+        ]
+      },
       {
         "date": "2026-10-24",
         "title": "v0.3.0 · Know your version and resume existing work",

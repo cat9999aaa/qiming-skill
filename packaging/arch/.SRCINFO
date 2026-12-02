@@ -1,0 +1,24 @@
+pkgbase = qiming
+	pkgdesc = Project-scoped Qiming CLI, recovery tools and verified task handoff (release candidate)
+	pkgver = 0.4.0rc3
+	pkgrel = 2
+	url = https://github.com/cat9999aaa/qiming-skill
+	arch = x86_64
+	license = MIT
+	makedepends = rust
+	depends = python>=3.11
+	depends = python-yaml
+	depends = glibc
+	depends = libgcc
+	options = !strip
+	options = !debug
+	source = qiming-0.4.0rc3-2-source.tar.zst
+	source = qiming
+	source = handoff.py
+	source = licenses.py
+	sha256sums = a28eaca08b7fd7cd63fd5f1424e37bc72d18cf791ce08e71e31ff2215e965bbd
+	sha256sums = 95f4824ae2212263ea5dc57343143fc73913819dad59548ca87c1bd008bfaf8b
+	sha256sums = 898e9af710e29bfd4f4a29c00c23e3dfba02f08e5b2f55a03541045876294f18
+	sha256sums = bc6e4846679411512b7df99b7ed5741946100c8e1bc820f1402d008b9e1a3792
+
+pkgname = qiming

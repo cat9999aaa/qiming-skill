@@ -1,0 +1,54 @@
+pkgname=qiming
+pkgver=0.4.0rc3
+pkgrel=2
+pkgdesc='Project-scoped Qiming CLI, recovery tools and verified task handoff (release candidate)'
+arch=('x86_64')
+url='https://github.com/cat9999aaa/qiming-skill'
+license=('MIT')
+depends=('python>=3.11' 'python-yaml' 'glibc' 'libgcc')
+makedepends=('rust')
+options=('!strip' '!debug')
+source=("$pkgname-$pkgver-$pkgrel-source.tar.zst" 'qiming' 'handoff.py' 'licenses.py')
+sha256sums=('a28eaca08b7fd7cd63fd5f1424e37bc72d18cf791ce08e71e31ff2215e965bbd' '95f4824ae2212263ea5dc57343143fc73913819dad59548ca87c1bd008bfaf8b' '898e9af710e29bfd4f4a29c00c23e3dfba02f08e5b2f55a03541045876294f18' 'bc6e4846679411512b7df99b7ed5741946100c8e1bc820f1402d008b9e1a3792')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  sha256sum --check --status files.sha256
+  export CARGO_HOME="$srcdir/offline-cargo"
+  mkdir -p "$CARGO_HOME"
+  cp -r cargo/registry "$CARGO_HOME/"
+  # Source locations in Rust diagnostics must be stable across builder accounts.
+  export RUSTFLAGS="--remap-path-prefix=$CARGO_HOME=/usr/src/qiming/cargo --remap-path-prefix=$PWD=/usr/src/qiming/source"
+  unset CARGO_ENCODED_RUSTFLAGS CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+  python -B native/build.py --offline
+}
+
+check() {
+  cd "$srcdir/$pkgname-$pkgver"
+  python -B - <<'PY'
+import json, pathlib, subprocess
+seed=pathlib.Path('skills/qiming')
+assert json.loads((seed/'assets/contracts/version.json').read_bytes())['version']=='0.4.0-rc.3'
+bin_dir=seed/'scripts/native-bin'
+for name in ('qiming-scope','qiming-write'):
+    exe=(bin_dir/name).resolve()
+    assert exe.read_bytes().startswith(b'\x7fELF') and exe.is_file()
+    if name=='qiming-scope':
+        req=dict(protocol='qiming.tool/1',request_id='build',op='scope_check',workspace_manifest='absent.json',args={'start_dir':'.'})
+        proc=subprocess.run([exe,'--stdin'],input=json.dumps(req).encode(),capture_output=True)
+        reply=json.loads(proc.stdout)
+        assert reply['request_id']=='build' and reply['changed']==[] and reply['result']['active'] is False
+    else:
+        assert subprocess.run([exe,'--stdin'],input=b'{}',capture_output=True).returncode==2
+PY
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  install -dm755 "$pkgdir/usr/share"
+  cp -r --preserve=mode skills/qiming "$pkgdir/usr/share/qiming"
+  install -Dm755 "$srcdir/qiming" "$pkgdir/usr/bin/qiming"
+  install -Dm644 "$srcdir/handoff.py" "$pkgdir/usr/lib/qiming/handoff.py"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/qiming/LICENSE"
+  python -B "$srcdir/licenses.py" "$PWD" "$pkgdir/usr/share/licenses/qiming/third-party"
+}

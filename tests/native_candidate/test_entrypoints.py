@@ -119,6 +119,18 @@ class Tools(unittest.TestCase):
         self.assertTrue(self.cli.is_file())
         self.workspace = load(self.manifest)["workspace_id"]
 
+    def check_short(self, command, *args, expected, cwd=None):
+        short = subprocess.run(
+            [sys.executable, "-B", str(self.cli), command, "--workspace-manifest", str(self.manifest), *args],
+            cwd=cwd or self.root,
+            env=self.env,
+            capture_output=True,
+            check=False,
+            timeout=15,
+        )
+        self.assertEqual(short.returncode, EXIT_CODES[expected["status"]], short.stderr)
+        self.assertEqual(json.loads(short.stdout), {**expected, "request_id": command})
+
     def need(self, condition, explanation):
         if condition:
             return
@@ -133,16 +145,18 @@ class PythonProduct(Tools):
         shutil.copytree(SEED, seed, ignore=shutil.ignore_patterns("native-bin", "__pycache__", "*.pyc"))
         self.initialize(seed=seed)
         self.assertFalse((self.instance / BIN / NAMES[0]).exists())
-        self.assertEqual(
-            self.invoke("scope_check", {"start_dir": str(self.root)})["result"]["workspace_id"],
-            self.workspace,
-        )
-        self.assertEqual(self.invoke("search", {"query": "中文交班"})["result"]["items"][0]["id"], "w-0001")
+        scope = self.invoke("scope_check", {"start_dir": str(self.root)})
+        self.assertEqual(scope["result"]["workspace_id"], self.workspace)
+        self.check_short("scope", expected=scope)
+        hits = self.invoke("search", {"query": "中文交班"})
+        self.assertEqual(hits["result"]["items"][0]["id"], "w-0001")
+        self.check_short("search", "中文交班", expected=hits)
         self.assertEqual(self.invoke("version", {})["result"]["installed"]["workspace_id"], self.workspace)
         self.invoke("log_event", log_args())
         self.assertEqual([e["id"] for e in load(self.work)["events"]], ["shift-1"])
         unavailable = self.invoke("handoff_summary", {"member_id": "demo"}, status="error")
         self.assertEqual(unavailable["diagnostics"][0]["code"], "CAPABILITY_MISSING")
+        self.check_short("handoff-summary", "demo", expected=unavailable)
         prior = (self.root / WORK).read_bytes()
         no_writer = self.invoke(
             "log_event", log_args("new"), flags=["--isolated-root", str(self.root)], status="error"
@@ -247,18 +261,6 @@ class NativeProduct(Tools):
         fake.chmod(0o700)
         self.env["ORCA_CLI_COMMAND"] = str(fake)
         return site, evidence
-
-    def check_short(self, command, *args, expected, cwd=None):
-        short = subprocess.run(
-            [sys.executable, "-B", str(self.cli), command, "--workspace-manifest", str(self.manifest), *args],
-            cwd=cwd or self.root,
-            env=self.env,
-            capture_output=True,
-            check=False,
-            timeout=15,
-        )
-        self.assertEqual(short.returncode, EXIT_CODES[expected["status"]], short.stderr)
-        self.assertEqual(json.loads(short.stdout), {**expected, "request_id": command})
 
     def test_public_read_operations_from_initialized_instance(self):
         self.trace_launches()

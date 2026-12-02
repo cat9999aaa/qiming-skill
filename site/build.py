@@ -252,7 +252,7 @@ def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
             f'<h1>{e(" ".join(t["hero_lines"]))}</h1><p class="hero-lead">{e(t["hero_lead"])}</p>'
             f'<div class="hero-actions">{link(locale, "start", t["hero_primary"], "button primary")}'
             f'{link(locale, "cases", t["hero_secondary"], "button secondary")}</div>'
-            f'<p class="scope-note">{e(p["scope_note"])}</p></div>'
+            f'<p class="scope-note">{e(p["scope_note"])} {link(locale, "updates", p["labels"]["updates"])}</p></div>'
             f'<div class="terminal"><div class="terminal-top"><span>QIMING / WORKSPACE</span><span>● READY</span></div>'
             f'<div class="terminal-body"><div class="terminal-block"><small>01 / {e(t["panel_source"])}</small><ul>{files}</ul></div>'
             f'<div class="terminal-transfer">↓ {e(t["panel_arrow"])}</div>'

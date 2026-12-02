@@ -93,7 +93,7 @@
     "orca_example_handoff_title": "问答、责任移交和执行跟踪不是一回事",
     "orca_example_handoff_note": "只需对方回答、原负责人继续时用 question；需要对方承担责任时用 handoff；需要跟踪执行、依赖和完成状态时用 Run、Task 和 worker。异常恢复按对应版本的官方指引处理，不能从这个单例推断。",
     "orca_status_title": "当前版本与原生版边界",
-    "orca_status": "当前公开的是启明 Skill v0.3.0 preview，以上是现有 Skill 的使用方式。启明原生 Omarchy/Orca 安装包、独立命令和图形体验尚未发布；本页不提供未实现的安装命令。",
+    "orca_status": "公开下载的是启明 Skill v0.3.0 preview。想从旧任务接着做，可以在原项目目录请 Agent 读回上次的成果和下一步。Omarchy 候选包目前只在本地验收，尚未提供公开下载。",
     "orca_prompts_title": "可直接交给协调 Agent",
     "orca_prompts": [
       {
@@ -213,7 +213,7 @@
     "orca_example_handoff_title": "問答、責任移交與執行追蹤不是一回事",
     "orca_example_handoff_note": "只需對方回答、原負責人繼續時用 question；需要對方承擔責任時用 handoff；需要追蹤執行、依賴與完成狀態時用 Run、Task 和 worker。異常復原依對應版本的官方指引處理，不能從這個單例推斷。",
     "orca_status_title": "目前版本與原生版邊界",
-    "orca_status": "目前公開的是啟明 Skill v0.3.0 preview，以上是現有 Skill 的使用方式。啟明原生 Omarchy/Orca 安裝包、獨立指令與圖形體驗尚未發布；本頁不提供未實作的安裝指令。",
+    "orca_status": "目前公開提供啟明 Skill v0.3.0 preview。想接續舊任務，可以在原專案目錄請 Agent 找回上次的成果與下一步。Omarchy 候選套件目前僅供本地驗收，尚未開放下載。",
     "orca_prompts_title": "可直接交給協調 Agent",
     "orca_prompts": [
       {
@@ -333,7 +333,7 @@
     "orca_example_handoff_title": "Questions, ownership handoffs, and execution tracking are different",
     "orca_example_handoff_note": "Use question when you need an answer and the original owner continues, handoff when the other party takes responsibility, and Run, Task, and workers when execution, dependencies, and completion need tracking. Follow version-matched official recovery guidance; this single exchange does not verify recovery.",
     "orca_status_title": "Current release and native-edition boundary",
-    "orca_status": "The public release is Qiming Skill v0.3.0 preview, and these instructions use that existing Skill. Qiming's native Omarchy/Orca installer, dedicated commands, and graphical experience have not been released; this page does not invent commands for them.",
+    "orca_status": "The public download is Qiming Skill v0.3.0 preview. To pick up an earlier task, open its project folder and ask your agent to find the last deliverable and the next step. The Omarchy package is a local candidate and has no public download yet.",
     "orca_prompts_title": "Prompts for the coordinating agent",
     "orca_prompts": [
       {
@@ -453,7 +453,7 @@
     "orca_example_handoff_title": "質問、責任の引き継ぎ、実行追跡は別々の仕組み",
     "orca_example_handoff_note": "回答だけが必要で元の担当者が続ける場合は question、相手が責任を引き受ける場合は handoff、実行・依存関係・完了状態を追う場合は Run、Task、worker を使います。障害復旧は導入バージョンの公式案内に従い、この一例から判断しません。",
     "orca_status_title": "現在の公開版とネイティブ版の境界",
-    "orca_status": "現在の公開版は啓明 Skill v0.3.0 preview で、ここでは既存の Skill を使います。啓明ネイティブの Omarchy/Orca インストーラー、専用コマンド、グラフィカルな操作体験は未公開です。未実装のインストールコマンドは掲載しません。",
+    "orca_status": "現在ダウンロードできるのは Qiming Skill v0.3.0 preview です。作業を再開するときは元のプロジェクトフォルダーを開き、前回の成果と次の手順をエージェントに確認してください。Omarchy 向けパッケージはローカルで検証した候補版で、まだ一般公開していません。",
     "orca_prompts_title": "統括役の Agent に渡せるプロンプト",
     "orca_prompts": [
       {

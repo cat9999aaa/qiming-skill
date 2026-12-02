@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from .codec import load_record
+from .native import is_engine_resource
 from .journal import _sync_directory, plan_fingerprint, read_json, save_backup, write_json
 from .locks import LockHeld, operation_lock, lock_conflict
 from .plan import resolve_target
@@ -150,6 +151,11 @@ def _apply_steps(manifest_path: Path, journal_path: Path, journal: dict[str, obj
                 journal["created_parents"].append(str(parent))
                 write_json(journal_path, journal)
         old_mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
+        # New bundled executables receive their mode atomically with their bytes.
+        # Ordinary resources and replacements retain the existing permission policy.
+        if (old_mode is None and change["action"] == "create"
+                and change.get("install_native_executable") is True and is_engine_resource(path)):
+            old_mode = 0o700
         _replace(path, _stage(manifest_path, change), old_mode)
         journal["steps"][index] = "done"
         journal["state"] = "applying"

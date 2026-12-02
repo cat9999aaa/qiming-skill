@@ -52,3 +52,5 @@ python3 .qiming/qiming-user/scripts/qiming.py log '.qiming/work/incident.json' '
 入口策略为 `none` 时没有受管宿主区块，刷新返回 `generated_context: not_configured`，不把未配置的生成上下文标成 current。
 
 查看版本与官方更新：先 `qiming.py version`，再按需 `qiming.py check-update`，传入本项目权威 --workspace-manifest；详见[更新检查](updates.md)。旧实例可从新安装包运行这两个只读命令，检测后仍先 upgrade_preview。
+
+从同一项目入口查范围、版本、中文记录或站点交班，见[常用命令与回退规则](native.md)。

@@ -24,3 +24,5 @@ description: Use when the user explicitly asks to initialize, adopt, or repair Q
 English operational guides: [Quickstart](references/quickstart.en.md) · [Tools](references/tools.en.md) · [Profile](references/profile.en.md) · [Adaptation](references/adapt.en.md). Other references and generated guidance are primarily Chinese.
 
 用户询问版本或升级时，按[版本检查](references/updates.md)使用 version / check-update，区分工具包与项目实例。需要专题会话或交接归档时按[会话管理](references/conversations.md)核对范围与授权。
+
+从同一项目入口查范围、版本、中文记录或站点交班，见[常用命令与回退规则](references/native.md)。

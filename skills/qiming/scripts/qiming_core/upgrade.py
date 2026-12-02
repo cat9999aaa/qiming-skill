@@ -5,6 +5,7 @@ import json
 import uuid
 from pathlib import Path
 from .codec import load_record
+from .native import ENGINE_RESOURCES, is_engine_resource
 from .materialize import _default_resources, _entry, _json, _sha, _root_alias
 from .validate import _control_path, validate
 from .plan import plan_changes
@@ -106,7 +107,7 @@ def upgrade(manifest_path: Path, preview: dict, plan_id: str):
             if row['current_sha256'] is not None: payloads.append((path,None,row['current_sha256']))
             continue
         data,origin=new[name]
-        resources.append({'path':name,'purpose':old.get(name,{}).get('purpose','runtime'),'required':old.get(name,{}).get('required',True),'origin':origin,'sha256':row['incoming_sha256'],'seed_sha256':row['incoming_sha256']})
+        resources.append({'path':name,'purpose':old.get(name,{}).get('purpose','runtime'),'required':old.get(name,{}).get('required',name not in ENGINE_RESOURCES),'origin':origin,'sha256':row['incoming_sha256'],'seed_sha256':row['incoming_sha256']})
         if state in {'added','upgrade'}: payloads.append((path,data,row['current_sha256']))
     updated={**instance,'resources':resources,'seed_version':fresh['seed'].get('version'),'seed_commit':fresh['seed'].get('commit'),'seed_commit_kind':fresh['seed'].get('commit_kind'),'seed_package_sha256':fresh['seed']['package_sha256'],'upgrade_preserved':preserved}
     if _json(updated)!=raw: payloads.append((instance_path,_json(updated),_sha(raw)))
@@ -130,6 +131,8 @@ def upgrade(manifest_path: Path, preview: dict, plan_id: str):
         content=stage/str(i)
         if data is not None: content.write_bytes(data)
         changes.append({'action':'remove' if data is None else 'create' if expected is None else 'replace','target':{'kind':'file','root':alias,'path':path.relative_to(root).as_posix()},'expected_sha256':expected,'content_ref':str(content.relative_to(manifest_path.parent)) if data is not None else None,'desired_sha256':_sha(data) if data is not None else None})
+        if expected is None and data is not None and is_engine_resource(path):
+            changes[-1]['install_native_executable'] = True
     planned=plan_changes(manifest_path,changes,plan_id,_sha((manifest_path.parent/manifest['profile']).read_bytes()))
     if planned['status']!='ok': return planned
     # Read-only preconditions prevent committing metadata for concurrently edited resources.

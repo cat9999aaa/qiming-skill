@@ -1,0 +1,15 @@
+[package]
+name = "qiming-scope"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+caseless = "0.2"
+chrono = { version = "0.4.40", default-features = false, features = ["std"] }
+glob = "0.3"
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+yaml-rust2 = "0.11"

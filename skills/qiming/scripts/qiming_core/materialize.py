@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .codec import load_record
 from .host_binding import ensure_project_entrypoints
+from .native import ENGINE_RESOURCES, is_engine_resource
 from .plan import plan_changes
 from .transactions import apply_plan
 from .validate import validate
@@ -52,13 +53,13 @@ English operational guides: [Quickstart](references/quickstart.en.md), [Tools](r
 
 def _default_resources(seed: Path) -> list[dict[str, object]]:
     included: list[Path] = []
-    for pattern in ("references/*.md", "scripts/*.py", "scripts/requirements.lock", "scripts/qiming_core/*.py", "assets/contracts/*.json"):
+    for pattern in ("references/*.md", "scripts/*.py", "scripts/requirements.lock", "scripts/qiming_core/*.py", "assets/contracts/*.json", *ENGINE_RESOURCES):
         included.extend(seed.glob(pattern))
     result = []
     for path in sorted(set(included)):
         if path.is_file():
             relative = path.relative_to(seed).as_posix()
-            result.append({"source": relative, "path": relative, "sha256": _sha(path.read_bytes()), "required": True, "purpose": "runtime" if relative.startswith("scripts/") else "method-or-contract", "license": "source-package"})
+            result.append({"source": relative, "path": relative, "sha256": _sha(path.read_bytes()), "required": relative not in ENGINE_RESOURCES, "purpose": "runtime" if relative.startswith("scripts/") else "method-or-contract", "license": "source-package"})
     return result
 
 
@@ -87,6 +88,8 @@ def _staged_plan(manifest_path: Path, alias: str, root: Path, payloads: list[tup
         if current is not None:
             return _conflict("WRITE_CONFLICT", "Existing instance resource differs", str(target))
         changes.append({"action": "create", "target": {"kind": "file", "root": alias, "path": str(target.relative_to(root))}, "expected_sha256": None, "content_ref": str(staging.relative_to(manifest_path.parent)), "desired_sha256": _sha(data)})
+        if is_engine_resource(target):
+            changes[-1]["install_native_executable"] = True
     if not changes:
         return {"status": "ok", "result": {"skipped": True}, "diagnostics": [], "changed": []}
     manifest, _ = load_record(manifest_path, "json")

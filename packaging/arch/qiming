@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ "${1-}" = handoff ]; then
+    shift
+    exec /usr/bin/python -B /usr/lib/qiming/handoff.py --reader /usr/share/qiming/scripts/native-bin/qiming-scope --skill-scripts /usr/share/qiming/scripts "$@"
+fi
+exec /usr/bin/python -B /usr/share/qiming/scripts/qiming.py "$@"

@@ -6,7 +6,9 @@
 
 先在独立目标恢复，重绑根别名并检查 SHA-256；再按依赖关系恢复内容和工具，最后运行与当前目标对应的可观察检查。遇到中断操作先 `reconcile inspect`，确认当前字节后 `resume` 或 `rollback`。用户后续编辑优先保留，不能用旧备份覆盖。
 
-导出时用 `bundle` 指明范围和包目标；检查 `bundle.json` 的 files、omissions 与哈希。外部根和凭据值默认不在包中，原件与备份要另有安排。恢复时先 `inspect_bundle`，再 `restore_preview` 给出新机器根绑定与缺口。目标目录必须为空；预演确认后用 `apply_restore` 通过受控 Plan 写入。完成后重新运行实例校验、业务内容打开、依赖启动和访问检查；只有实际完成的检查写入 `restore_record`。
+导出时用 `bundle` 指明范围和包目标；检查 `bundle.json` 的 files、omissions 与哈希。外部根和凭据值默认不在包中，原件与备份要另有安排。恢复时先 `inspect_bundle`，再 `restore_preview` 给出新机器根绑定与缺口。目标目录必须为空；预演确认后用协议操作 `restore` 通过受控 Plan 写入。完成后重新运行实例校验、业务内容打开、依赖启动和访问检查；只有实际完成的检查写入 `restore_record`。
+
+预演的 `root_bindings` 要沿用导出清单里的根名。仅有 `project` 主根的项目绑定 `project`，原有 `work` 主根的项目继续绑定 `work`。主根必须可写并指向空的恢复目录。清单中两个同位置的别名若都显式绑定，应指向同一个恢复目录。
 
 ## 写入中断后的处理
 

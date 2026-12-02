@@ -102,7 +102,7 @@ def test_untrusted_release_urls_rejected(tmp_path,monkeypatch):
     assert r['result']['update_available'] is None
 
 def test_same_version_different_package_source_is_visible(tmp_path,monkeypatch):
-    m=instance(tmp_path,'0.3.0')
+    m=instance(tmp_path,version_info()['result']['package']['version'])
     real=updates.load_record
     def source(path,codec):
         data,raw=real(path,codec)
@@ -121,7 +121,7 @@ def test_truncated_http_response_is_unknown(tmp_path,monkeypatch):
     assert r['result']['update_available'] is None
     assert r['diagnostics'][0]['code']=='UPDATE_CHECK_UNAVAILABLE'
 
-@pytest.mark.parametrize('raw',[b'not json',b'{}',b'x'*2_000_001])
+@pytest.mark.parametrize('raw',[b'not json',b'{}',b'x'*2_000_001],ids=['invalid-json','non-array-json','oversized-response'])
 def test_bad_or_oversized_response_rejected(monkeypatch,raw):
     class Stream:
         def __enter__(self):return self

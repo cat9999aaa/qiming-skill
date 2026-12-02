@@ -1,7 +1,7 @@
 {
-  "version": "0.3.0",
-  "commit": "bb41ec4ebc14fc76ce5b689a9edee4ce4140d6d0",
+  "version": "0.4.0-rc.3",
+  "commit": "1713052ac3ea50187ec3d1ffb1a596b7c8a281d3",
   "commit_kind": "release-source",
-  "release": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0",
+  "release": null,
   "release_channel": "preview"
 }

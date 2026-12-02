@@ -59,19 +59,38 @@ def inspect_bundle(bundle_root: Path) -> dict[str, object]:
         return _failure("BROKEN_ENTRY", str(exc))
 
 
+def _write_alias(roots: dict) -> str:
+    # A legacy workspace can have other roots as well as its designated work root.
+    return "work" if "work" in roots else "project"
+
+
 def restore_preview(bundle_root: Path, target_root: Path, root_bindings: dict[str, str]) -> dict[str, object]:
     checked = inspect_bundle(bundle_root)
     if checked["status"] != "ok":
         return checked
+    return _preview_verified(checked["result"], target_root, root_bindings)
+
+
+def _preview_verified(bundle: dict, target_root: Path, root_bindings: dict[str, str]) -> dict[str, object]:
     target = target_root.resolve()
-    if target.exists() and any(target.iterdir()):
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
         return _failure("WRITE_CONFLICT", "Restore target is not empty")
-    descriptor = checked["result"]["descriptor"]
+    bundle_root = Path(bundle["bundle_root"])
+    descriptor = bundle["descriptor"]
     old_manifest, _ = load_record(bundle_root / "workspace" / ".qiming" / "workspace.json", "json")
+    if old_manifest.get("workspace_id") != descriptor.get("workspace_id") or old_manifest.get("protocol") != "qiming.workspace/1":
+        return _failure("SCHEMA_INVALID", "Bundle workspace identity mismatch")
+    roots = old_manifest.get("roots", {})
+    write_alias = _write_alias(roots)
+    if write_alias not in roots or root_bindings.get(write_alias) is None:
+        return _failure("PATH_ESCAPE", f"{write_alias} root must be bound to restore target")
+    if roots[write_alias].get("access") != "read-write":
+        return _failure("PATH_ESCAPE", f"{write_alias} root is unavailable or read-only")
+    # Earlier migrations could add a second name for the same project directory.
+    co_located_project = (write_alias == "work" and "project" in roots
+                          and roots["project"].get("location") == roots["work"].get("location"))
     rebound = json.loads(json.dumps(old_manifest))
     missing: list[dict[str, object]] = []
-    if "work" not in root_bindings:
-        return _failure("PATH_ESCAPE", "work root must be bound to restore target")
     for alias, config in rebound.get("roots", {}).items():
         bound = root_bindings.get(alias)
         if bound is None:
@@ -80,9 +99,9 @@ def restore_preview(bundle_root: Path, target_root: Path, root_bindings: dict[st
             config["access"] = "read-only"
             continue
         location = Path(bound).resolve()
-        if alias == "work":
-            if location != target:
-                return _failure("PATH_ESCAPE", "work root must bind to restore target")
+        if (alias == write_alias or (co_located_project and alias == "project")) and location != target:
+            return _failure("PATH_ESCAPE", f"{alias} root must bind to restore target")
+        if alias == write_alias:
             config["location"] = os.path.relpath(location, target / ".qiming")
         else:
             config["location"] = str(location)
@@ -92,13 +111,13 @@ def restore_preview(bundle_root: Path, target_root: Path, root_bindings: dict[st
         elif omission.get("reason") == "instance-not-materialized":
             missing.append({"kind": "instance", "reason": omission.get("reason")})
     missing.append({"kind": "credential-provider", "reason": "Credential values are managed outside the bundle"})
-    result = {"bundle_root": str(bundle_root.resolve()), "bundle_sha256": checked["result"]["bundle_sha256"], "target_root": str(target), "workspace_id": descriptor["workspace_id"], "restored_manifest": rebound, "files": descriptor["files"], "missing": missing, "verification": "not-run"}
+    result = {"bundle_root": str(bundle_root), "bundle_sha256": bundle["bundle_sha256"], "target_root": str(target), "workspace_id": descriptor["workspace_id"], "restored_manifest": rebound, "files": descriptor["files"], "missing": missing, "verification": "not-run"}
     return {"status": "partial" if missing else "ok", "result": result, "diagnostics": [], "changed": []}
 
 
 def apply_restore(preview: dict[str, object]) -> dict[str, object]:
     bundle_root = Path(str(preview["bundle_root"]))
-    target = Path(str(preview["target_root"]))
+    target = Path(str(preview["target_root"])).resolve()
     checked = inspect_bundle(bundle_root)
     if checked["status"] != "ok":
         return checked
@@ -106,14 +125,22 @@ def apply_restore(preview: dict[str, object]) -> dict[str, object]:
         return _failure("STALE_SOURCE", "Bundle changed since preview")
     if preview.get("files") != checked["result"]["descriptor"].get("files"):
         return _failure("WRITE_CONFLICT", "Restore preview file selection changed")
-    if target.exists() and any(target.iterdir()):
-        return _failure("WRITE_CONFLICT", "Restore target is not empty")
     rebound = preview["restored_manifest"]
-    if rebound.get("workspace_id") != preview.get("workspace_id") or rebound.get("protocol") != "qiming.workspace/1":
+    if rebound.get("workspace_id") != checked["result"]["descriptor"]["workspace_id"] or rebound.get("workspace_id") != preview.get("workspace_id"):
         return _failure("SCHEMA_INVALID", "Preview workspace identity mismatch")
-    work_binding = rebound.get("roots", {}).get("work", {}).get("location")
-    if not isinstance(work_binding, str) or (target / ".qiming" / work_binding).resolve() != target.resolve():
-        return _failure("PATH_ESCAPE", "Restored work root does not bind to target")
+    # Only locations are user inputs. Derive permissions, identity, and omissions
+    # from the verified export again before bootstrap writes its first file.
+    bindings = {}
+    for alias, config in rebound["roots"].items():
+        location = config["location"]
+        if location != f"__UNBOUND__/{alias}":
+            bindings[alias] = str(target / ".qiming" / location)
+    reviewed = _preview_verified(checked["result"], target, bindings)
+    if reviewed["status"] not in {"partial", "ok"}:
+        return reviewed
+    if rebound != reviewed["result"]["restored_manifest"] or preview.get("missing") != reviewed["result"]["missing"]:
+        return _failure("WRITE_CONFLICT", "Restore manifest or omissions differ from verified preview")
+    write_alias = _write_alias(rebound["roots"])
     if (target / ".qiming" / str(rebound.get("profile", "profile.json"))).resolve().parent != (target / ".qiming").resolve():
         return _failure("PATH_ESCAPE", "Profile path is unsafe")
     target.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -143,7 +170,7 @@ def apply_restore(preview: dict[str, object]) -> dict[str, object]:
             return _failure("PATH_ESCAPE", "Restore path escapes target")
         staged = stage / f"file-{index}"
         staged.write_bytes(data)
-        changes.append({"action": "create", "target": {"kind": "file", "root": "work", "path": str(destination.relative_to(target))}, "expected_sha256": None, "content_ref": str(staged.relative_to(control)), "desired_sha256": _sha(data)})
+        changes.append({"action": "create", "target": {"kind": "file", "root": write_alias, "path": str(destination.relative_to(target))}, "expected_sha256": None, "content_ref": str(staged.relative_to(control)), "desired_sha256": _sha(data)})
     journals = []
     changed = list(initialized["changed"])
     if changes:
@@ -160,7 +187,7 @@ def apply_restore(preview: dict[str, object]) -> dict[str, object]:
     final_bytes = (json.dumps(final_manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
     final_stage = stage / "final-workspace.json"
     final_stage.write_bytes(final_bytes)
-    manifest_change = {"action": "replace", "target": {"kind": "file", "root": "work", "path": ".qiming/workspace.json"}, "expected_sha256": _sha(manifest_path.read_bytes()), "content_ref": str(final_stage.relative_to(control)), "desired_sha256": _sha(final_bytes)}
+    manifest_change = {"action": "replace", "target": {"kind": "file", "root": write_alias, "path": ".qiming/workspace.json"}, "expected_sha256": _sha(manifest_path.read_bytes()), "content_ref": str(final_stage.relative_to(control)), "desired_sha256": _sha(final_bytes)}
     planned = plan_changes(manifest_path, [manifest_change], "restore-rebound-manifest", profile_sha)
     if planned["status"] != "ok":
         return planned

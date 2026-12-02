@@ -497,6 +497,11 @@ class NativeProduct(Tools):
             path: path.read_bytes() for path in (self.work, local_rule, self.root / ".qiming/profile.json")
         }
         candidate = SEED / PY_ENTRY
+        # A candidate can read the old site's identity before its instance files change.
+        old_scope = self.invoke("scope_check", {"start_dir": "."}, cli=self.cli)
+        self.assertEqual(old_scope["result"]["workspace_id"], self.workspace)
+        self.cli = candidate
+        self.check_short("scope", expected=old_scope)
         preview = self.invoke("upgrade_preview", {"seed_dir": str(SEED)}, cli=candidate)["result"]
         upgraded = self.invoke(
             "upgrade",
@@ -509,6 +514,8 @@ class NativeProduct(Tools):
         )
         self.assertEqual(self.workspace, load(self.manifest)["workspace_id"])
         self.assertEqual(instance_id, load(self.instance / "instance.json")["instance_id"])
+        self.cli = self.instance / PY_ENTRY
+        self.check_short("scope", expected=old_scope)
         for path, original in kept.items():
             self.assertEqual(path.read_bytes(), original)
         self.assertEqual(self.invoke("search", {"query": "交班已核对"})["result"]["items"][0]["id"], "w-0001")

@@ -1,31 +1,60 @@
 #!/usr/bin/env python3
 """Read a Qiming JSON request and print exactly one JSON response."""
-
-import argparse
 import json
-from datetime import datetime, timezone
-from pathlib import Path
 import sys
-import uuid
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
 
 from qiming_core.protocol import dispatch, response, register
-from qiming_core.discovery import discover, scope_check
-from qiming_core.bootstrap import bootstrap
-from qiming_core.scan import scan
-from qiming_core.validate import validate
-from qiming_core.plan import plan_changes
-from qiming_core.transactions import apply_plan, reconcile
-from qiming_core.index import reindex
-from qiming_core.search import search
-from qiming_core.materialize import materialize
-from qiming_core.evolution import plan_profile_migration
-from qiming_core.bundle import bundle
-from qiming_core.restore import inspect_bundle, restore_preview, apply_restore, restore_record
-from qiming_core.capabilities import capability_report
-from qiming_core.host_binding import binding_preview, binding_status, ensure_project_entrypoints
-from qiming_core.deletion import deletion_preview, apply_deletion
-from qiming_core.retirement import record_redirect
-from qiming_core.quick_log import log_event
+from qiming_core.native import route
+
+
+_python_loaded = False
+
+
+def _load_python():
+    """Load the reference implementation on demand, retaining its exported names."""
+    global _python_loaded
+    if _python_loaded:
+        return
+    import argparse
+    from datetime import datetime, timezone
+    from pathlib import Path
+    import uuid
+    from qiming_core.discovery import discover, scope_check
+    from qiming_core.bootstrap import bootstrap
+    from qiming_core.scan import scan
+    from qiming_core.validate import validate
+    from qiming_core.plan import plan_changes
+    from qiming_core.transactions import apply_plan, reconcile
+    from qiming_core.index import reindex
+    from qiming_core.search import search
+    from qiming_core.materialize import materialize
+    from qiming_core.evolution import plan_profile_migration
+    from qiming_core.bundle import bundle
+    from qiming_core.restore import inspect_bundle, restore_preview, apply_restore, restore_record
+    from qiming_core.capabilities import capability_report
+    from qiming_core.host_binding import binding_preview, binding_status, ensure_project_entrypoints
+    from qiming_core.deletion import deletion_preview, apply_deletion
+    from qiming_core.retirement import record_redirect
+    from qiming_core.quick_log import log_event
+    from qiming_core.initialize import initialize
+    from qiming_core.host_binding import bind
+    from qiming_core.locks import lock_status, lock_break
+    from qiming_core.upgrade import upgrade_preview, upgrade
+    from qiming_core.updates import version_info, check_updates
+    globals().update(locals())
+    _python_loaded = True
+
+
+def _python_dispatch(request):
+    _load_python()
+    return dispatch(request)
+
+
+if __name__ != "__main__":
+    _load_python()
 
 
 EXIT_CODES = {"ok": 0, "ok_with_warnings": 0, "error": 2, "conflict": 3, "partial": 4}
@@ -205,9 +234,6 @@ def _log_event(request: dict[str, object]) -> dict[str, object]:
 register("log_event", _log_event)
 
 
-from qiming_core.initialize import initialize
-from qiming_core.host_binding import bind
-
 def _init(request):
     args=request['args']
     return initialize(Path(args['root']),args.get('preset','general'),args.get('name'),args.get('goal'),args.get('hosts','auto'),bool(args.get('dry_run',False)),args.get('entry','all'))
@@ -215,14 +241,11 @@ def _init(request):
 register('init', _init)
 register('bind', lambda request: bind(Path(request['workspace_manifest']),request['args']['host']))
 
-from qiming_core.locks import lock_status, lock_break
-from qiming_core.upgrade import upgrade_preview, upgrade
 register('lock_status', lambda r: lock_status(Path(r['workspace_manifest'])))
 register('lock_break', lambda r: lock_break(Path(r['workspace_manifest']),r['args']['run_id'],r['args']['expected_sha256']))
 register('upgrade_preview', lambda r: upgrade_preview(Path(r['workspace_manifest']),Path(r['args']['seed_dir'])))
 register('upgrade', lambda r: upgrade(Path(r['workspace_manifest']),r['args']['preview'],r['args']['plan_id']))
 
-from qiming_core.updates import version_info, check_updates
 register('version', lambda r: version_info(Path(r['workspace_manifest']) if r.get('workspace_manifest') else None))
 register('check_update', lambda r: check_updates(Path(r['workspace_manifest']) if r.get('workspace_manifest') else None,r['args'].get('channel')))
 
@@ -316,7 +339,47 @@ def _short_log(argv: list[str]) -> int:
     return EXIT_CODES[output["status"]]
 
 
+def _print_response(output):
+    sys.stdout.write(json.dumps(output, ensure_ascii=False, separators=(",", ":")) + "\n")
+    return EXIT_CODES[output["status"]]
+
+
+def _short_read(command, argv):
+    import argparse
+    parser = argparse.ArgumentParser(prog=f"qiming.py {command}")
+    parser.add_argument("--workspace-manifest", required=True, metavar="PATH")
+    if command == "scope":
+        parser.add_argument("--start-dir", default=".", metavar="DIR")
+    elif command == "search":
+        parser.add_argument("query", metavar="TEXT")
+    else:
+        parser.add_argument("member_id", metavar="MEMBER")
+        parser.add_argument("--report-catalog", default=argparse.SUPPRESS, metavar="PATH")
+    args = vars(parser.parse_args(argv))
+    manifest = args.pop("workspace_manifest")
+    op = {"scope": "scope_check", "search": "search", "handoff-summary": "handoff_summary"}[command]
+    request = {"protocol": "qiming.tool/1", "request_id": command, "op": op,
+               "workspace_manifest": manifest, "args": args}
+    return _print_response(route(request, json.dumps(request), python_dispatch=_python_dispatch))
+
+
+def _protocol_options():
+    import argparse
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description="Qiming local tool protocol")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--request", type=Path)
+    source.add_argument("--stdin", action="store_true")
+    parser.add_argument("--isolated-root", type=Path,
+                        help="Use the native writer from the explicitly marked fixture directory")
+    return parser.parse_args()
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] in {"scope", "search", "handoff-summary"}:
+        return _short_read(sys.argv[1], sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] in {"version", "check-update", "init", "log"}:
+        _load_python()
     if sys.argv[1:2] == ['version']:
         return _short_version(sys.argv[2:])
     if sys.argv[1:2] == ['check-update']:
@@ -325,21 +388,17 @@ def main() -> int:
         return _short_init(sys.argv[2:])
     if sys.argv[1:2] == ["log"]:
         return _short_log(sys.argv[2:])
-    parser = argparse.ArgumentParser(description="Qiming local tool protocol")
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--request", type=Path)
-    source.add_argument("--stdin", action="store_true")
-    options = parser.parse_args()
+    options = None if sys.argv[1:] == ["--stdin"] else _protocol_options()
     try:
-        raw = sys.stdin.read() if options.stdin else options.request.read_text(encoding="utf-8")
+        raw = sys.stdin.read() if options is None or options.stdin else options.request.read_text(encoding="utf-8")
         request = json.loads(raw)
         if not isinstance(request, dict):
             raise ValueError("Request must be an object")
-        output = dispatch(request)
+        output = route(request, raw, options.isolated_root if options is not None else None,
+                       python_dispatch=_python_dispatch)
     except (OSError, ValueError, json.JSONDecodeError):
         output = response("", "error", None, [{"code": "INVALID_INPUT", "message": "Unable to read a valid JSON request", "locator": None, "retryable": False, "details": {}}], [], None)
-    sys.stdout.write(json.dumps(output, ensure_ascii=False, separators=(",", ":")) + "\n")
-    return EXIT_CODES[output["status"]]
+    return _print_response(output)
 
 
 if __name__ == "__main__":

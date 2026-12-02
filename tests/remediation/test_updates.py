@@ -102,7 +102,7 @@ def test_untrusted_release_urls_rejected(tmp_path,monkeypatch):
     assert r['result']['update_available'] is None
 
 def test_same_version_different_package_source_is_visible(tmp_path,monkeypatch):
-    m=instance(tmp_path,'0.3.0')
+    m=instance(tmp_path,version_info()['result']['package']['version'])
     real=updates.load_record
     def source(path,codec):
         data,raw=real(path,codec)

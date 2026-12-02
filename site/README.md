@@ -29,4 +29,13 @@ Every public version needs a readable entry in all four `content.json` editions 
 
 ## Production hosting
 
-The official domain `https://qiming.dashen.wang/` is hosted directly on Cloudflare Pages project `qiming-skill`. Its DNS record is a proxied (orange-cloud) CNAME to `qiming-skill.pages.dev`. The build output is `site/dist/`; upload its contents, with `index.html` at the root, for each release. The earlier ChatGPT Sites address is a secondary published copy, not the origin for this domain. Rebuild the static files before publishing so canonical, `hreflang`, robots and sitemap URLs continue to point at the official domain.
+The production source for `https://qiming.dashen.wang/` is the static `site/dist/` built from this repository, with `index.html` at the root. Xiaoxin owns the Singapore Docker host, domain cutover and production deployment; this guide does not require a Cloudflare Pages deployment or credential. Rebuild before each handoff so canonical, `hreflang`, robots and sitemap URLs continue to point at the official domain. Cloudflare Pages and ChatGPT Sites entries in dated release notes and field reports are historical records, not current hosting instructions.
+
+Run `python3 site/build.py`, then regenerate and verify the public checksum manifest from `site/dist/`:
+
+```sh
+find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+Hand off the exact public source commit together with `site/dist/` and `site/dist/SHA256SUMS`. The manifest excludes itself and covers every other static output file.

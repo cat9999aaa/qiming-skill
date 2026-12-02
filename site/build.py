@@ -265,6 +265,40 @@ def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
             f'<h2>{e(p["section_more"])}</h2></div><div class="card-grid">{cards}</div></section>')
 
 
+def orca_guide(locale: str, t: dict) -> str:
+    o = onboarding(locale)
+    steps = ''.join(f'<article class="pixel-card step-card"><span class="pixel-index">{i:02d}</span>'
+                    f'<h2>{e(item["title"])}</h2><p>{e(item["body"])}</p></article>'
+                    for i, item in enumerate(o["orca_steps"], 1))
+    example_steps = ''.join(f'<article class="pixel-card step-card"><span class="pixel-index">{i:02d}</span>'
+                            f'<h2>{e(item["title"])}</h2><p>{e(item["body"])}</p></article>'
+                            for i, item in enumerate(o["orca_example_steps"], 1))
+    prompts = ''.join(f'<div class="prompt-box"><strong>{e(item["title"])}</strong><p>{e(item["body"])}</p>'
+                      f'{copy_button(item["body"], t)}</div>' for item in o["orca_prompts"])
+    urls = (
+        "https://orca.dev/docs/install",
+        "https://orca.dev/docs/model/worktrees",
+        "https://orca.dev/docs/bots",
+        "https://orca.dev/docs/cli/orchestration",
+        "https://omarchy.org/manual/getting-started/",
+    )
+    links = [f'<a href="{url}" rel="noopener noreferrer">{e(label)} ↗</a>'
+             for url, label in zip(urls, o["orca_links"])]
+    more_links = ' · '.join(links[1:])
+    return (f'<section class="page-section wrap" id="orca"><div class="section-heading">'
+            f'<span class="eyebrow">ORCA / OMARCHY</span><h2>{e(o["orca_title"])}</h2>'
+            f'<p>{e(o["orca_intro"])}</p></div><div class="steps-grid">{steps}</div>'
+            f'<div class="section-heading" id="bot-question-example"><span class="eyebrow">BOT / QUESTION + REPLY</span>'
+            f'<h2>{e(o["orca_example_title"])}</h2><p>{e(o["orca_example_intro"])}</p></div>'
+            f'<div class="steps-grid">{example_steps}</div><aside class="pixel-card continuity-proof">'
+            f'<h3>{e(o["orca_example_handoff_title"])}</h3><p>{e(o["orca_example_handoff_note"])}</p></aside>'
+            f'<div class="pixel-card init-panel"><h2>{e(o["orca_status_title"])}</h2>'
+            f'<p>{e(o["orca_status"])}</p><p class="install-note">{e(o["orca_verify"])}</p></div>'
+            f'<div class="section-heading"><h2>{e(o["orca_prompts_title"])}</h2></div>{prompts}'
+            f'<p class="install-note">{e(o["orca_links_label"])}</p>'
+            f'<div class="guide-link-row">{links[0]}<span>{more_links}</span></div></section>')
+
+
 def start(locale: str, t: dict, p: dict, repo_url: str | None) -> str:
     steps = "".join(f'<article class="pixel-card step-card"><span class="pixel-index">{e(item["number"])}</span>'
                     f'<h2>{e(item["title"])}</h2><p>{e(item["body"])}</p></article>' for item in t["beginner_steps"])
@@ -290,7 +324,7 @@ def start(locale: str, t: dict, p: dict, repo_url: str | None) -> str:
             f'<div class="pixel-card init-panel"><h2>{e(o["init_title"])}</h2><div class="command-row"><code>{e(init_command)}</code>{copy_button(init_command,t)}</div><p>{e(o["init_note"])}</p></div>'
             f'<div class="pixel-card init-panel"><h2>{e(o["upgrade_title"])}</h2><p>{e(o["upgrade_note"])}</p></div>'
             f'<div class="pixel-card init-panel"><h2>{e(o["check_title"])}</h2><p class="install-note">{e(o["version_title"])}</p>{checks}<p>{e(o["check_note"])}</p></div>'
-            f'<p class="scope-note">{e(p["scope_note"])}</p></section>')
+            f'<p class="scope-note">{e(p["scope_note"])}</p></section>' + orca_guide(locale, t))
 
 
 def how(locale: str, t: dict, fit: dict, article_href: str) -> str:
@@ -339,10 +373,11 @@ def cases(t: dict, p: dict) -> str:
     return f'<section class="page-section wrap"><div class="cases-grid">{"".join(cards)}</div></section>'
 
 
-def prompts(t: dict) -> str:
+def prompts(locale: str, t: dict) -> str:
+    items = [*t["prompts"], *onboarding(locale)["orca_prompts"]]
     rows = "".join(f'<article class="prompt-row"><div><span class="pixel-index">0{i}</span><h2>{e(item["title"])}</h2></div>'
                    f'<p>{e(item["body"])}</p>{copy_button(item["body"], t)}</article>'
-                   for i, item in enumerate(t["prompts"], 1))
+                   for i, item in enumerate(items, 1))
     return f'<section class="page-section wrap"><div class="prompt-list">{rows}</div></section>'
 
 
@@ -399,7 +434,7 @@ def page_body(locale: str, page: str, t: dict, p: dict, fit: dict, repo_url: str
     intro = (f'<section class="{intro_class}"><span class="eyebrow">QIMING / {e(page.upper())}</span>'
              f'<h1>{e(p["labels"][page])}</h1><p>{e(p["lead"][page])}</p></section>')
     contents = {"start": lambda: start(locale, t, p, repo_url), "how": lambda: how(locale, t, fit, featured_href),
-                "domains": lambda: domains(t), "cases": lambda: cases(t, p), "prompts": lambda: prompts(t),
+                "domains": lambda: domains(t), "cases": lambda: cases(t, p), "prompts": lambda: prompts(locale, t),
                 "feedback": lambda: feedback(p), "story": lambda: story(t), "updates": lambda: updates(t),
                 "faq": lambda: faq(t), "more": lambda: more(locale, p),
                 "articles": lambda: articles_index(locale, articles)}

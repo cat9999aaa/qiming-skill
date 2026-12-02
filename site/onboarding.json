@@ -53,7 +53,71 @@
     "smoke_title": "真实新会话测试 · 演示数据",
     "smoke_body": "2026-10-01，Codex 与 Claude Code 分别在新会话中读取同一个演示项目，回答：“前两节已完成，第三节尚未校对；下一步核对 4 月 12 日与 4 月 15 日的先后顺序。”两者都引用了 START.md 与任务记录，并指出验收证据为空。这只验证接续抽查，不代表完整行为矩阵通过。Gemini 本次需要登录，未验证。",
     "check_title": "查看版本、检测更新",
-    "check_note": "下面两个命令分别查看本地版本、查询官方发行。检测不会改动项目。当前为 preview 预发布频道；断网或限流会报告未知，确认更新后再让 Agent 获取新包并先做升级预览。"
+    "check_note": "下面两个命令分别查看本地版本、查询官方发行。检测不会改动项目。当前为 preview 预发布频道；断网或限流会报告未知，确认更新后再让 Agent 获取新包并先做升级预览。",
+    "orca_title": "在 Omarchy 的 Orca 里进入项目、派工并读回交班",
+    "orca_intro": "已装好 Omarchy 和 Orca 的话，不必先学命令。把现有目录加入 Orca，在项目里启动已安装并登录的 Agent，再按本页的公开命令安装启明种子。Omarchy 与 Orca 分别由各自官方渠道安装、更新。",
+    "orca_steps": [
+      {
+        "title": "打开正确项目",
+        "body": "在 Orca 的 Create Workspace → Project → Add a new project 选择现有目录；普通文件夹按 folder 项目打开，不要为了派工执行 git init。项目已在侧栏时，直接选中它。"
+      },
+      {
+        "title": "让 Agent 接续现场",
+        "body": "在项目中打开 Agent 聊天或终端。新项目按本页步骤安装并明确启用启明；已接入项目不要重装覆盖，先让它读 .qiming/START.md，核对当前任务和下一步。"
+      },
+      {
+        "title": "选 Agent 还是 Bot",
+        "body": "一次性任务直接选已登录的 Agent。需要持续接消息、定时或从 Slack、GitHub、Linear 接任务时使用 Bot，并确认它运行的电脑、Agent 和额度。代码任务可交给独立 Git worktree 中的 worker。"
+      },
+      {
+        "title": "派工并验收回执",
+        "body": "并行、跨角色或需要完成状态时，用 Orca supervised worker 派工，写清项目根、范围、保留项和验收条件。普通文件夹共享同一目录，不会自动获得 Git worktree 隔离；不要宣称已经隔离。"
+      }
+    ],
+    "orca_example_title": "一个匿名实例：question 发出后，reply 回到启明",
+    "orca_example_intro": "本例来自本机一次真实问答，隐去 Bot 名称、项目、会话和消息 ID。它只证明这次一问一回，不代表异常恢复或其他功能已经通过。",
+    "orca_example_steps": [
+      {
+        "title": "已发送：启明发出 question",
+        "body": "启明请专责 Bot 核对协作机制，问题仍由启明负责。消息进入收件流程只说明已发送，不证明对方已读、已回答或成果已验收。"
+      },
+      {
+        "title": "已答复：Bot 按原消息 reply",
+        "body": "专责 Bot 核对后，按原消息回复到启明，形成可核对的问答回执。答复说明对方回答了，仍不等于启明已经采用或验收成果。"
+      },
+      {
+        "title": "成果已验收：启明复核并留证",
+        "body": "启明把答复与本机随版指南、官方文档和实际网页逐项对照，再将真实会话与消息标识写入内部验收；公开页面只保留匿名过程。"
+      }
+    ],
+    "orca_example_handoff_title": "问答、责任移交和执行跟踪不是一回事",
+    "orca_example_handoff_note": "只需对方回答、原负责人继续时用 question；需要对方承担责任时用 handoff；需要跟踪执行、依赖和完成状态时用 Run、Task 和 worker。异常恢复按对应版本的官方指引处理，不能从这个单例推断。",
+    "orca_status_title": "当前版本与原生版边界",
+    "orca_status": "当前公开的是启明 Skill v0.3.0 preview，以上是现有 Skill 的使用方式。启明原生 Omarchy/Orca 安装包、独立命令和图形体验尚未发布；本页不提供未实现的安装命令。",
+    "orca_prompts_title": "可直接交给协调 Agent",
+    "orca_prompts": [
+      {
+        "title": "从正确项目继续",
+        "body": "先核对当前 Orca 项目根，读取 .qiming/START.md 和相关任务，继续［填写任务］。保留已有改动；交付结果、实际验证、证据路径和下一步。"
+      },
+      {
+        "title": "选择合适执行者并派工",
+        "body": "处理［填写任务］：先读回项目根和边界。一次性工作选已登录的 Agent；持续接消息或定时任务选 Bot；需要完成状态时用 Orca supervised worker。Git 任务使用独立 worktree，普通文件夹不得声称有 worktree 隔离。"
+      },
+      {
+        "title": "读回交班",
+        "body": "请读回这次交班：改动和采用了什么、实际运行了哪些检查、哪些仍未验证、下一步是什么。supervised worker 用 worker_done 回报；同时确认交班已写入当前项目的启明记录，不要只说“完成”。"
+      }
+    ],
+    "orca_verify": "本段机制按 Orca 1.4.286 官方文档及本机随版指南核对，本机为 Omarchy 4.5.0-3。界面和命令随版本变化时，以对应版本官方文档为准。",
+    "orca_links_label": "官方机制说明",
+    "orca_links": [
+      "安装 Orca",
+      "项目与 worktree",
+      "Bot",
+      "编排与 worker_done",
+      "Omarchy 安装手册"
+    ]
   },
   "zh-TW": {
     "title": "從「聊過了」到「找得到、接得上」",
@@ -109,7 +173,71 @@
     "smoke_title": "真實新對話測試 · 示範資料",
     "smoke_body": "2026-10-01，Codex 與 Claude Code 在新對話讀取同一示範專案，回答：前兩節完成，第三節待校對；下一步核對 4 月 12 日與 4 月 15 日的先後。兩者引用 START.md 與任務記錄，並指出缺少驗收證據。這是接續抽查，完整矩陣仍待測。Gemini 本次需登入，未驗證。",
     "check_title": "查看版本、檢查更新",
-    "check_note": "兩個命令分別查看本地版本、查詢官方發行。檢查不改動專案。目前為 preview 預發行頻道；斷線或限流回報未知，確認更新後再取得新包並先預覽升級。"
+    "check_note": "兩個命令分別查看本地版本、查詢官方發行。檢查不改動專案。目前為 preview 預發行頻道；斷線或限流回報未知，確認更新後再取得新包並先預覽升級。",
+    "orca_title": "在 Omarchy 的 Orca 進入專案、派工並讀回交班",
+    "orca_intro": "若已安裝 Omarchy 和 Orca，不必先學指令。將現有目錄加入 Orca，在專案中啟動已安裝並登入的 Agent，再依本頁公開指令安裝啟明種子。Omarchy 與 Orca 分別透過各自官方管道安裝及更新。",
+    "orca_steps": [
+      {
+        "title": "開啟正確專案",
+        "body": "在 Orca 的 Create Workspace → Project → Add a new project 選擇現有目錄；一般資料夾以 folder 專案開啟，不要為了派工執行 git init。專案已在側欄時，直接選取即可。"
+      },
+      {
+        "title": "讓 Agent 接續現場",
+        "body": "在專案中開啟 Agent 對話或終端機。新專案依本頁步驟安裝並明確啟用啟明；已接入專案不要重新安裝覆蓋，先讓它讀取 .qiming/START.md，核對目前任務與下一步。"
+      },
+      {
+        "title": "選 Agent 還是 Bot",
+        "body": "一次性任務直接選已登入的 Agent。需要持續接收訊息、排程或從 Slack、GitHub、Linear 接任務時使用 Bot，並確認其執行電腦、Agent 與額度。程式任務可交給獨立 Git worktree 中的 worker。"
+      },
+      {
+        "title": "派工並驗收回執",
+        "body": "平行、跨角色或需要完成狀態時，以 Orca supervised worker 派工，寫清專案根、範圍、保留項與驗收條件。一般資料夾共用同一目錄，不會自動取得 Git worktree 隔離；請勿宣稱已隔離。"
+      }
+    ],
+    "orca_example_title": "匿名實例：question 發出後，reply 回到啟明",
+    "orca_example_intro": "本例來自本機一次真實問答，隱去 Bot 名稱、專案、對話與訊息 ID。它只證明這次一問一回，不代表異常復原或其他功能已通過。",
+    "orca_example_steps": [
+      {
+        "title": "已發送：啟明發出 question",
+        "body": "啟明請專責 Bot 核對協作機制，問題仍由啟明負責。訊息進入收件流程只表示已發送，不證明對方已讀、已回答或成果已驗收。"
+      },
+      {
+        "title": "已答覆：Bot 依原訊息 reply",
+        "body": "專責 Bot 核對後，依原訊息回覆到啟明，形成可核對的問答回執。答覆表示對方已回答，仍不等於啟明已採用或驗收成果。"
+      },
+      {
+        "title": "成果已驗收：啟明複核並留證",
+        "body": "啟明將答覆與本機隨版指南、官方文件和實際網頁逐項對照，再把真實對話與訊息標識寫入內部驗收；公開頁面只保留匿名過程。"
+      }
+    ],
+    "orca_example_handoff_title": "問答、責任移交與執行追蹤不是一回事",
+    "orca_example_handoff_note": "只需對方回答、原負責人繼續時用 question；需要對方承擔責任時用 handoff；需要追蹤執行、依賴與完成狀態時用 Run、Task 和 worker。異常復原依對應版本的官方指引處理，不能從這個單例推斷。",
+    "orca_status_title": "目前版本與原生版邊界",
+    "orca_status": "目前公開的是啟明 Skill v0.3.0 preview，以上是現有 Skill 的使用方式。啟明原生 Omarchy/Orca 安裝包、獨立指令與圖形體驗尚未發布；本頁不提供未實作的安裝指令。",
+    "orca_prompts_title": "可直接交給協調 Agent",
+    "orca_prompts": [
+      {
+        "title": "從正確專案繼續",
+        "body": "先核對目前 Orca 專案根，讀取 .qiming/START.md 與相關任務，繼續［填寫任務］。保留既有改動；交付結果、實際驗證、證據路徑與下一步。"
+      },
+      {
+        "title": "選擇合適執行者並派工",
+        "body": "處理［填寫任務］：先讀回專案根與邊界。一次性工作選已登入的 Agent；持續接收訊息或排程任務選 Bot；需要完成狀態時使用 Orca supervised worker。Git 任務使用獨立 worktree，一般資料夾不得聲稱有 worktree 隔離。"
+      },
+      {
+        "title": "讀回交班",
+        "body": "請讀回這次交班：修改及採用了什麼、實際執行哪些檢查、哪些仍未驗證、下一步是什麼。supervised worker 以 worker_done 回報；同時確認交班已寫入目前專案的啟明紀錄，不要只說「完成」。"
+      }
+    ],
+    "orca_verify": "本段機制依 Orca 1.4.286 官方文件及本機隨版指南核對，本機為 Omarchy 4.5.0-3。介面與指令隨版本變化時，以對應版本的官方文件為準。",
+    "orca_links_label": "官方機制說明",
+    "orca_links": [
+      "安裝 Orca",
+      "專案與 worktree",
+      "Bot",
+      "編排與 worker_done",
+      "Omarchy 安裝手冊"
+    ]
   },
   "en": {
     "title": "From a conversation to work you can resume",
@@ -165,7 +293,71 @@
     "smoke_title": "Real fresh-session check · synthetic records",
     "smoke_body": "On 2026-10-01, Codex and Claude Code independently read a demo project: sections one and two were recorded as complete; section three still needed checking, specifically the order of April 12 and April 15. Both cited START.md and the task record and noted missing acceptance evidence. This is a continuity smoke check, not the full behavior matrix. Gemini required login and was not verified.",
     "check_title": "Check your version and available updates",
-    "check_note": "The commands below report local versions and query official releases. Checks do not change project files. This is the preview channel; failed or rate-limited checks report unknown. Obtain the new package and review an upgrade preview before applying changes."
+    "check_note": "The commands below report local versions and query official releases. Checks do not change project files. This is the preview channel; failed or rate-limited checks report unknown. Obtain the new package and review an upgrade preview before applying changes.",
+    "orca_title": "Open a project, delegate, and read the handoff in Orca on Omarchy",
+    "orca_intro": "With Omarchy and Orca already installed, you do not need to begin with CLI commands. Add your existing directory to Orca, start an installed, signed-in agent inside that project, then install the Qiming seed with the public command on this page. Install and update Omarchy and Orca through their own official channels.",
+    "orca_steps": [
+      {
+        "title": "Open the right project",
+        "body": "In Orca, choose Create Workspace → Project → Add a new project and select your existing directory. Open an ordinary directory as a folder project; do not run git init just to delegate work. If the project is already in the sidebar, select it there."
+      },
+      {
+        "title": "Let the agent read the local context",
+        "body": "Open an agent chat or terminal inside the project. For a new project, follow this page to install and explicitly adopt Qiming. Do not reinstall over an adopted project: ask the agent to read .qiming/START.md and confirm the current task and next step."
+      },
+      {
+        "title": "Choose an agent or a bot",
+        "body": "For a one-off task, choose an installed, signed-in agent. Use a bot for ongoing messages, schedules, or work arriving from Slack, GitHub, or Linear, and confirm its computer, agent, and plan usage. Code work can go to a worker in a separate Git worktree."
+      },
+      {
+        "title": "Delegate and verify the receipt",
+        "body": "For parallel or cross-role work, or when completion status matters, use an Orca supervised worker. State the project root, scope, files to preserve, and acceptance criteria. A plain folder shares one directory and does not gain Git worktree isolation automatically; do not claim otherwise."
+      }
+    ],
+    "orca_example_title": "An anonymous example: question out, reply back to Qiming",
+    "orca_example_intro": "This example comes from one real exchange on this machine, with the bot name, project, session, and message IDs removed. It verifies only this question-and-reply exchange, not recovery or any other capability.",
+    "orca_example_steps": [
+      {
+        "title": "Sent: Qiming asks a question",
+        "body": "Qiming asks a specialist bot to check the collaboration mechanism, while Qiming retains ownership of the request. Entering the message flow means it was sent; it does not prove the bot read it, answered it, or delivered an accepted result."
+      },
+      {
+        "title": "Answered: the bot replies to the original message",
+        "body": "The specialist bot checks the mechanism and replies to the original message, producing a verifiable question-and-answer receipt. An answer proves a reply arrived, not that Qiming has adopted or accepted the result."
+      },
+      {
+        "title": "Accepted: Qiming verifies and records the result",
+        "body": "Qiming compares the answer with bundled guides, official documentation, and the actual page, then records the real session and message IDs in internal acceptance evidence. The public page retains only the anonymous process."
+      }
+    ],
+    "orca_example_handoff_title": "Questions, ownership handoffs, and execution tracking are different",
+    "orca_example_handoff_note": "Use question when you need an answer and the original owner continues, handoff when the other party takes responsibility, and Run, Task, and workers when execution, dependencies, and completion need tracking. Follow version-matched official recovery guidance; this single exchange does not verify recovery.",
+    "orca_status_title": "Current release and native-edition boundary",
+    "orca_status": "The public release is Qiming Skill v0.3.0 preview, and these instructions use that existing Skill. Qiming's native Omarchy/Orca installer, dedicated commands, and graphical experience have not been released; this page does not invent commands for them.",
+    "orca_prompts_title": "Prompts for the coordinating agent",
+    "orca_prompts": [
+      {
+        "title": "Resume in the right project",
+        "body": "Confirm the current Orca project root, read .qiming/START.md and the relevant task, then continue [task]. Preserve existing changes. Deliver the outcome, checks actually run, evidence paths, and next step."
+      },
+      {
+        "title": "Choose an executor and delegate",
+        "body": "For [task], first read back the project root and boundaries. Use a signed-in agent for one-off work, a bot for ongoing messages or schedules, and an Orca supervised worker when completion status matters. Use a separate worktree for Git tasks; never claim worktree isolation for a plain folder."
+      },
+      {
+        "title": "Read back the handoff",
+        "body": "Read back this handoff: what changed and was adopted, which checks actually ran, what remains unverified, and what comes next. A supervised worker reports with worker_done. Also confirm that the handoff is recorded in this project's Qiming records; do not just say it is done."
+      }
+    ],
+    "orca_verify": "This guide was checked against official Orca 1.4.286 documentation and bundled guides on Omarchy 4.5.0-3. If your interface or commands differ, consult the official docs for your installed versions.",
+    "orca_links_label": "Official mechanism references",
+    "orca_links": [
+      "Install Orca",
+      "Projects and worktrees",
+      "Bots",
+      "Orchestration and worker_done",
+      "Omarchy installation manual"
+    ]
   },
   "ja": {
     "title": "会話の記憶を、再開できる仕事へ",
@@ -221,6 +413,70 @@
     "smoke_title": "実際の新規セッション検証 · デモ記録",
     "smoke_body": "2026-10-01、Codex と Claude Code は同じデモプロジェクトを別々の新規セッションで読み、最初の 2 節は完了、3 節は未校正、次は 4 月 12 日と 15 日の順序を確認と回答しました。両者が START.md と作業記録を引用し、検証根拠の不足も指摘。完全な動作行列ではなく接続確認です。Gemini はログインが必要で未検証です。",
     "check_title": "バージョンと更新を確認",
-    "check_note": "ローカルバージョンと公式リリースを別々に確認します。プロジェクトは変更しません。現在は preview チャンネルです。通信失敗や制限は不明と報告し、更新時は新パッケージのプレビューから進めます。"
+    "check_note": "ローカルバージョンと公式リリースを別々に確認します。プロジェクトは変更しません。現在は preview チャンネルです。通信失敗や制限は不明と報告し、更新時は新パッケージのプレビューから進めます。",
+    "orca_title": "Omarchy の Orca でプロジェクトを開き、作業を依頼して引き継ぎを確認する",
+    "orca_intro": "Omarchy と Orca がすでに入っているなら、コマンドから始める必要はありません。既存フォルダーを Orca に追加し、そのプロジェクトで導入・ログイン済みの Agent を起動して、本ページの公開コマンドから啓明の種を導入します。Omarchy と Orca の導入・更新は、それぞれの公式案内を使います。",
+    "orca_steps": [
+      {
+        "title": "正しいプロジェクトを開く",
+        "body": "Orca の Create Workspace → Project → Add a new project から既存ディレクトリを選択します。通常のフォルダーは folder プロジェクトとして開き、作業を依頼するためだけに git init を実行しないでください。サイドバーに既にある場合は、そのプロジェクトを選びます。"
+      },
+      {
+        "title": "Agent に現場を読ませる",
+        "body": "プロジェクト内で Agent のチャットまたはターミナルを開きます。新規なら本ページの手順で啓明を導入・有効化し、導入済みなら再インストールで上書きせず、.qiming/START.md を読んで現在の作業と次の一手を確認させます。"
+      },
+      {
+        "title": "Agent と Bot を選び分ける",
+        "body": "一度きりの作業にはログイン済みの Agent を選びます。継続的なメッセージ、スケジュール、Slack・GitHub・Linear からの受付には Bot を使い、実行するコンピューター、Agent、プランの使用量を確認します。コード作業は独立した Git worktree の worker に任せられます。"
+      },
+      {
+        "title": "作業を依頼して結果を確認する",
+        "body": "並行・複数役割の作業や完了状態の追跡には Orca supervised worker を使い、プロジェクトルート、範囲、保持するもの、受入条件を伝えます。通常のフォルダーは同じディレクトリを共有するため、Git worktree の分離は自動では得られません。分離済みと説明しないでください。"
+      }
+    ],
+    "orca_example_title": "匿名例：question を送り、reply が啓明に戻る",
+    "orca_example_intro": "本機で実際に行われた一問一答をもとに、Bot 名、プロジェクト、セッション、メッセージ ID を伏せています。この事例だけを検証したもので、障害復旧や他の機能まで確認できたわけではありません。",
+    "orca_example_steps": [
+      {
+        "title": "送信済み：啓明が question を送信",
+        "body": "啓明は専門の Bot に協業の仕組みを確認させ、依頼の責任は啓明が持ち続けます。受信処理に入ったことは送信を意味しますが、Bot が読んだ、回答した、成果が受入確認できたことの証明にはなりません。"
+      },
+      {
+        "title": "回答済み：Bot が元のメッセージに reply",
+        "body": "専門の Bot は確認後、元のメッセージへ啓明に返信し、検証可能な問い合わせの受領記録を残します。回答が届いたことは分かりますが、啓明が成果を採用または受入確認したこととは別です。"
+      },
+      {
+        "title": "成果の受入確認：啓明が照合して記録",
+        "body": "啓明は回答を本機の同梱ガイド、公式文書、実際のページと照合し、実際のセッションとメッセージ ID を内部の検収記録に残します。公開ページでは匿名の流れだけを示します。"
+      }
+    ],
+    "orca_example_handoff_title": "質問、責任の引き継ぎ、実行追跡は別々の仕組み",
+    "orca_example_handoff_note": "回答だけが必要で元の担当者が続ける場合は question、相手が責任を引き受ける場合は handoff、実行・依存関係・完了状態を追う場合は Run、Task、worker を使います。障害復旧は導入バージョンの公式案内に従い、この一例から判断しません。",
+    "orca_status_title": "現在の公開版とネイティブ版の境界",
+    "orca_status": "現在の公開版は啓明 Skill v0.3.0 preview で、ここでは既存の Skill を使います。啓明ネイティブの Omarchy/Orca インストーラー、専用コマンド、グラフィカルな操作体験は未公開です。未実装のインストールコマンドは掲載しません。",
+    "orca_prompts_title": "統括役の Agent に渡せるプロンプト",
+    "orca_prompts": [
+      {
+        "title": "正しいプロジェクトから再開",
+        "body": "現在の Orca プロジェクトルートを確認し、.qiming/START.md と関連作業を読んで［作業を記入］を続けてください。既存の変更を保持し、結果、実際に実行した検証、証拠のパス、次の一手を報告してください。"
+      },
+      {
+        "title": "実行役を選んで作業を依頼する",
+        "body": "［作業を記入］について、まずプロジェクトルートと境界を読み返してください。単発作業はログイン済みの Agent、継続的なメッセージやスケジュールは Bot、完了状態の追跡には Orca supervised worker を使います。Git 作業は独立した worktree を使い、通常のフォルダーで worktree の分離があると説明しないでください。"
+      },
+      {
+        "title": "引き継ぎを読み返す",
+        "body": "今回の引き継ぎを読み返してください。変更・採用したもの、実際に実行した検証、未検証の範囲、次の一手を示してください。supervised worker は worker_done で報告し、現在のプロジェクトの啓明記録にも引き継ぎが保存されたことを確認してください。「完了」だけで済ませないでください。"
+      }
+    ],
+    "orca_verify": "この仕組みは Orca 1.4.286 の公式文書と同梱ガイドで確認し、本機の Omarchy 4.5.0-3 で照合しました。画面やコマンドが異なる場合は、導入バージョンの公式文書を参照してください。",
+    "orca_links_label": "公式の仕組み説明",
+    "orca_links": [
+      "Orca の導入",
+      "プロジェクトと worktree",
+      "Bot",
+      "オーケストレーションと worker_done",
+      "Omarchy インストールマニュアル"
+    ]
   }
 }

@@ -26,14 +26,15 @@ def _reference_dispatch(request):
 
 
 def _main():
-    import json
-    prefetched = None
-    request = None
     if sys.argv[1:2] == ["scope"]:
         request = _common_scope(sys.argv[2:])
         if request is not None:
-            raw = json.dumps(request)
-    elif (len(sys.argv) == 5 and sys.argv[1] == "search" and sys.argv[3] == "--workspace-manifest"
+            from qiming_transport import short_scope
+            return short_scope(request, _reference_dispatch)
+    import json
+    prefetched = None
+    request = None
+    if (len(sys.argv) == 5 and sys.argv[1] == "search" and sys.argv[3] == "--workspace-manifest"
           and not sys.argv[2].startswith("-") and not sys.argv[4].startswith("-")):
         request = {"protocol": "qiming.tool/1", "request_id": "search", "op": "search",
                    "workspace_manifest": sys.argv[4], "args": {"query": sys.argv[2]}}

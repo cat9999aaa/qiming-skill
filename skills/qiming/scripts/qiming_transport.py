@@ -1,5 +1,4 @@
 """Launch the bundled tools and validate their public protocol replies."""
-import json
 import os
 import sys
 
@@ -66,7 +65,7 @@ def _run_engine(binary, flags, payload, scope):
     return completed.returncode, completed.stdout
 
 
-def invoke(name, flags, raw, request_id, scope=False):
+def invoke(name, flags, raw, request_id, scope=False, loads=None):
     """Return (validated reply, process ran). A write with a lost reply needs recovery."""
     binary = _binary(name)
     if binary is None:
@@ -75,8 +74,10 @@ def invoke(name, flags, raw, request_id, scope=False):
         code, data = _run_engine(binary, flags, raw.encode('utf-8'), scope)
     except (OSError, UnicodeError):
         return None, False
+    if loads is None:
+        from json import loads
     try:
-        reply = json.loads(data)
+        reply = loads(data)
     except (ValueError, UnicodeError):
         reply = None
     return (reply if _valid_reply(reply, request_id, code) else None), True
@@ -87,10 +88,67 @@ def unsupported(reply):
                for d in reply['diagnostics'])
 
 
-def scope_reply(request, raw):
+def scope_reply(request, raw, *, loads=None):
     """Return a native result or None when the existing Python scope handler should run."""
     if request.get('protocol') != 'qiming.tool/1' or not isinstance(request.get('args'), dict):
         return None
     request_id = request.get('request_id') if isinstance(request.get('request_id'), str) else ''
-    reply, _ = invoke(READ_ENGINE, ['--stdin'], raw, request_id, scope=True)
+    reply, _ = invoke(READ_ENGINE, ['--stdin'], raw, request_id, scope=True, loads=loads)
     return None if reply is None or unsupported(reply) else reply
+
+
+class _ScannerOptions:
+    # CPython 3.14's json.JSONDecoder passes these same attributes to _json.
+    strict = True
+    object_hook = object_pairs_hook = None
+    parse_int = int
+    parse_float = float
+
+    @staticmethod
+    def parse_constant(token):
+        raise ValueError("Use the standard decoder for non-finite constants")
+
+
+def short_scope(request, python_dispatch):
+    """Use CPython's standard C JSON codec for this small, known command shape."""
+    accelerator = None
+    if sys.implementation.name == 'cpython' and sys.version_info[:2] == (3, 14):
+        try:
+            import _json as accelerator
+        except ImportError:
+            pass
+
+    def encode(value, compact):
+        if accelerator is not None:
+            try:
+                quote = accelerator.encode_basestring if compact else accelerator.encode_basestring_ascii
+                encode_value = accelerator.make_encoder({}, None, quote, None, ':' if compact else ': ',
+                                                       ',' if compact else ', ', False, False, False)
+                return ''.join(encode_value(value, 0))
+            except (AttributeError, TypeError, ValueError, OverflowError, RecursionError):
+                pass
+        from json import dumps
+        return dumps(value, ensure_ascii=not compact, separators=(',', ':') if compact else None)
+
+    def decode(data):
+        nonlocal accelerator
+        # Ordinary engine output is a UTF-8 object. All other byte encodings,
+        # unusual headers, trailing content and parser limits use json.loads.
+        if accelerator is not None and data.startswith(b'{') and b'\0' not in data[:4]:
+            try:
+                text = data.decode('utf-8')
+                value, end = accelerator.make_scanner(_ScannerOptions)(text, 0)
+                if not text[end:].strip(' \t\r\n'):
+                    return value
+            except (AttributeError, TypeError, ValueError, StopIteration, OverflowError, RecursionError):
+                pass
+        accelerator = None
+        from json import loads
+        return loads(data)
+
+    reply = scope_reply(request, encode(request, compact=False), loads=decode)
+    if reply is None:
+        accelerator = None
+        reply = python_dispatch(request)
+    sys.stdout.write(encode(reply, compact=True) + '\n')
+    return EXIT_CODES[reply['status']]

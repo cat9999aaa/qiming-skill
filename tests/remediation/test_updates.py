@@ -121,7 +121,7 @@ def test_truncated_http_response_is_unknown(tmp_path,monkeypatch):
     assert r['result']['update_available'] is None
     assert r['diagnostics'][0]['code']=='UPDATE_CHECK_UNAVAILABLE'
 
-@pytest.mark.parametrize('raw',[b'not json',b'{}',b'x'*2_000_001])
+@pytest.mark.parametrize('raw',[b'not json',b'{}',b'x'*2_000_001],ids=['invalid-json','non-array-json','oversized-response'])
 def test_bad_or_oversized_response_rejected(monkeypatch,raw):
     class Stream:
         def __enter__(self):return self

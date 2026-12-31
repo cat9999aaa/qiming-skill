@@ -176,6 +176,14 @@ def _refresh_context(request: dict[str, object]) -> dict[str, object]:
 register("scope_check", _scope_check)
 register("refresh_context", _refresh_context)
 
+def _audit_constraints(request: dict[str, object]) -> dict[str, object]:
+    from qiming_core.constraint_audit import audit_constraints
+    args = request["args"]
+    return audit_constraints(Path(request["workspace_manifest"]), args.get("rules"), args.get("as_of"))
+
+
+register("audit_constraints", _audit_constraints)
+
 
 def _deletion_preview(request: dict[str, object]) -> dict[str, object]:
     args = request["args"]

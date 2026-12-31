@@ -27,3 +27,15 @@
 `seed_commit` 是发行时记录的源码提交，`seed_commit_kind: release-source` 表示它指向写入发行元数据之前的源码提交，不是包含自身哈希的最终提交。最终发布提交见 Release。`seed_package_sha256` 标识安装包实际字节；Git 换行设置或本地修改会改变它。通过 npx 安装即使没有 `.git` 也保留这些信息。未标记的开发包可没有 commit，但仍有包指纹，不虚构来源。
 
 查看版本与官方更新：先 `qiming.py version`，再按需 `qiming.py check-update`，传入本项目权威 --workspace-manifest；详见[更新检查](updates.md)。旧实例可从新安装包运行这两个只读命令，检测后仍先 upgrade_preview。
+
+## 约束自查：先发现，再实证取舍
+
+`audit_constraints` 是只读操作：检查 startup 与 conventions 的精确重复行，并检查可选 `.qiming/constraints.json`（数组）或请求传入的结构化规则。不调用模型，也不自动修改原件。
+
+规则记录可包含 id、kind（hard/preference/temporary/hypothesis）、scope、key、value、evidence_ref、expires_at、status。临时规则过期列为候选；明确硬边界过期仅列入复核。相同 scope/key 的不同值提示冲突，完全相同值提示冗余；缺证据的非硬规则提示验证，需实证取舍。自然语言语义冲突和实际收益尚未自动验证，不能以此报告当作删除授权。根据项目原则及可测目标完成最小对照实验，更新已有记录或移除不再适用的约定，而不是每次失败新增永久规则。
+
+```json
+{"protocol":"qiming.tool/1","request_id":"rules-audit","op":"audit_constraints","workspace_manifest":"/project/.qiming/workspace.json","args":{}}
+```
+
+具体行动以当前项目与任务范围为准，现有授权与用户原文保留；不强制全局安装宿主 hook。接入事件驱动机制前先验证宿主支持、同轮生效、状态恢复、性能与去重。

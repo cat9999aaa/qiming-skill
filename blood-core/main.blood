@@ -19,6 +19,17 @@ pub enum Kind { Hard, Preference, Temporary, Hypothesis }
 @derive(Copy, Eq)
 pub enum Disposition { Active, Inactive, ExpiredTemporary, ReviewHard }
 
+// Numeric YYYYMMDD dates share Python datetime.date's year range.
+priv fn valid_date(value: u64) -> bool {
+    let year = value / 10000
+    let month = value / 100 % 100
+    let day = value % 100
+    if year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31 {
+        return false
+    }
+    day <= std.time.days_in_month(year.to_i32(), std.time.Month(month.to_u8())).to_u64()
+}
+
 // Dates are validated YYYYMMDD values supplied by the boundary parser.
 // Zero means no expiry. This function never mutates source records.
 pub fn disposition(kind: Kind, active: bool, expires: u64, today: u64) -> Disposition {
@@ -51,7 +62,13 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError
     if a[1] != "true" && a[1] != "false" {
         return 2
     }
-    let verdict = disposition(kind, a[1] == "true", std.num.parse_u64(a[2])?, std.num.parse_u64(a[3])?)
+    let active = a[1] == "true"
+    let expires = std.num.parse_u64(a[2])?
+    let today = std.num.parse_u64(a[3])?
+    if !valid_date(today) || (active && expires != 0 && !valid_date(expires)) {
+        return 2
+    }
+    let verdict = disposition(kind, active, expires, today)
     let output = match verdict {
         .Inactive => "inactive\n"
         .Active => "active\n"

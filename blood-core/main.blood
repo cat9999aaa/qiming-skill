@@ -89,8 +89,113 @@ pub fn classify_values(move values: Vec<str>) -> GroupFlags {
     }
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+// Normalized rows are supplied by the Python boundary until the raw registry
+// schema and JSON canonicalization are ported. Validate IDs even for excluded rows.
+@derive(std.Json)
+pub struct GroupRow {
+    pub id: str
+    pub scope: str
+    pub key: str
+    pub value: str
+    pub included: bool
+}
+
+@derive(std.Json)
+pub struct GroupEvidence {
+    pub scope: str
+    pub key: str
+    pub ids: Vec<str>
+}
+
+@derive(std.Json)
+pub struct GroupAudit {
+    pub conflicting_keys: Vec<GroupEvidence>
+    pub redundant_keys: Vec<GroupEvidence>
+}
+
+// Python str.strip rejects strings composed solely of these Unicode codepoints.
+// Keep the original, untrimmed fields when grouping and comparing IDs.
+priv fn has_nonspace(s: str) -> bool {
+    for c in s.chars() {
+        let u: u32 = c
+        let white = (u >= 9 && u <= 13) || (u >= 28 && u <= 32) || u == 133 || u == 160 || u == 5760 || (u >= 8192 && u <= 8202) || u == 8232 || u == 8233 || u == 8239 || u == 8287 || u == 12288
+        if !white { return true }
+    }
+    false
+}
+
+pub fn audit_groups(rows: Vec<GroupRow>) -> Option<GroupAudit> {
+    let ids: Set<str> = Set.new()
+    let groups: Map<Vec<str>, Vec<u64>> = Map.new()
+    for i in 0..rows.len() {
+        let row = rows[i]
+        if !has_nonspace(row.id) || !has_nonspace(row.scope) || !has_nonspace(row.key) {
+            return .None
+        }
+        if !ids.insert(row.id.clone()) {
+            return .None
+        }
+        if row.included {
+            let pair: Vec<str> = [row.scope.clone(), row.key.clone()]
+            groups.push_entry(move pair, i)
+        }
+    }
+    let conflicts: Vec<GroupEvidence> = []
+    let redundant: Vec<GroupEvidence> = []
+    for indices in groups.values_view() {
+        let first = rows[indices[0]]
+        let vals: Vec<str> = []
+        let members: Vec<str> = []
+        for i in indices {
+            vals.push(rows[i].value.clone())
+            members.push(rows[i].id.clone())
+        }
+        let flags = classify_values(move vals)
+        if flags == .Conflict || flags == .Both {
+            conflicts.push(GroupEvidence { scope: first.scope.clone(), key: first.key.clone(), ids: members.clone() })
+        }
+        if flags == .Redundant || flags == .Both {
+            redundant.push(GroupEvidence { scope: first.scope.clone(), key: first.key.clone(), ids: move members })
+        }
+    }
+    .Some(GroupAudit { conflicting_keys: move conflicts, redundant_keys: move redundant })
+}
+
+test "scope key grouping keeps exact pairs and ID order" {
+    let rows: Vec<GroupRow> = [
+        GroupRow { id: "a", scope: "s:k", key: "x", value: "1", included: true },
+        GroupRow { id: "b", scope: "s", key: "k:x", value: "2", included: true },
+        GroupRow { id: "c", scope: "s:k", key: "x", value: "1", included: true },
+        GroupRow { id: "d", scope: "s:k", key: "x", value: "2", included: true },
+    ]
+    let .Some(audit) = audit_groups(rows) else { assert false
+        return }
+    assert audit.conflicting_keys.len() == 1
+    assert audit.redundant_keys.len() == 1
+    assert audit.conflicting_keys[0].scope == "s:k"
+    assert audit.conflicting_keys[0].ids == ["a", "c", "d"]
+}
+
+test "duplicate normalized ID is rejected even if excluded" {
+    let rows: Vec<GroupRow> = [
+        GroupRow { id: "a", scope: "s", key: "x", value: "1", included: true },
+        GroupRow { id: "a", scope: "s", key: "y", value: "2", included: false },
+    ]
+    assert audit_groups(rows).is_none()
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
     let a = std.os.args()
+    if a.len() > 0 && a[0] == "audit-groups" {
+        if a.len() > 2 { return 2 }
+        let input = if a.len() == 2 { a[1].clone() } else { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? }
+        let rows = std.json.decode<Vec<GroupRow>>(input)?
+        let .Some(result) = audit_groups(rows) else { return 2 }
+        let output = std.json.encode(result)
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
     if a.len() > 0 && a[0] == "classify-values" {
         let flags = classify_values(move a.slice(1, a.len()))
         let output = match flags {

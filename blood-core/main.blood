@@ -1,0 +1,63 @@
+namespace qiming_core
+
+test "expired temporary does not stay active" {
+    assert disposition(.Temporary, true, 20261230, 20261231) == .ExpiredTemporary
+}
+test "expired hard constraint needs review" {
+    assert disposition(.Hard, true, 20261230, 20261231) == .ReviewHard
+}
+test "current preference keeps active" {
+    assert disposition(.Preference, true, 20270101, 20261231) == .Active
+}
+test "inactive record is skipped" {
+    assert disposition(.Hard, false, 0, 20261231) == .Inactive
+}
+
+@derive(Copy, Eq)
+pub enum Kind { Hard, Preference, Temporary, Hypothesis }
+
+@derive(Copy, Eq)
+pub enum Disposition { Active, Inactive, ExpiredTemporary, ReviewHard }
+
+// Dates are validated YYYYMMDD values supplied by the boundary parser.
+// Zero means no expiry. This function never mutates source records.
+pub fn disposition(kind: Kind, active: bool, expires: u64, today: u64) -> Disposition {
+    if !active {
+        return .Inactive
+    }
+    if expires > 0 && expires < today {
+        if kind == .Temporary {
+            return .ExpiredTemporary
+        }
+        if kind == .Hard {
+            return .ReviewHard
+        }
+    }
+    .Active
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let a = std.os.args()
+    if a.len() != 4 {
+        return 2
+    }
+    let kind: Kind = match a[0] {
+        "hard" => .Hard
+        "preference" => .Preference
+        "temporary" => .Temporary
+        "hypothesis" => .Hypothesis
+        _ => { return 2 }
+    }
+    if a[1] != "true" && a[1] != "false" {
+        return 2
+    }
+    let verdict = disposition(kind, a[1] == "true", std.num.parse_u64(a[2])?, std.num.parse_u64(a[3])?)
+    let output = match verdict {
+        .Inactive => "inactive\n"
+        .Active => "active\n"
+        .ExpiredTemporary => "expired-temporary\n"
+        .ReviewHard => "review-hard\n"
+    }
+    std.sys.Stdio.write_out(output)?
+    0
+}

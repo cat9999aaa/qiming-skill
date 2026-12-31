@@ -47,8 +47,61 @@ pub fn disposition(kind: Kind, active: bool, expires: u64, today: u64) -> Dispos
     .Active
 }
 
+test "canonical group with one value is clean" {
+    assert classify_values(move ["1"]) == .None
+}
+test "canonical group retains exact text identity" {
+    assert classify_values(move ["1", "true"]) == .Conflict
+}
+test "canonical group with repeated value is redundant" {
+    assert classify_values(move ["1", "1"]) == .Redundant
+}
+test "canonical group can be both conflicting and redundant" {
+    assert classify_values(move ["1", "2", "1"]) == .Both
+}
+
+// Classify one already-grouped collection of canonical JSON values.
+@derive(Copy, Eq)
+pub enum GroupFlags { None, Conflict, Redundant, Both }
+
+pub fn classify_values(move values: Vec<str>) -> GroupFlags {
+    if values.len() < 2 {
+        return .None
+    }
+    values.sort()
+    let duplicate = false
+    let distinct = false
+    for i in 1..values.len() {
+        if values[i] == values[i - 1] {
+            duplicate = true
+        } else {
+            distinct = true
+        }
+    }
+    if duplicate && distinct {
+        .Both
+    } else if duplicate {
+        .Redundant
+    } else if distinct {
+        .Conflict
+    } else {
+        .None
+    }
+}
+
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow } {
     let a = std.os.args()
+    if a.len() > 0 && a[0] == "classify-values" {
+        let flags = classify_values(move a.slice(1, a.len()))
+        let output = match flags {
+            .None => "none\n"
+            .Conflict => "conflict\n"
+            .Redundant => "redundant\n"
+            .Both => "both\n"
+        }
+        std.sys.Stdio.write_out(output)?
+        return 0
+    }
     if a.len() != 4 {
         return 2
     }

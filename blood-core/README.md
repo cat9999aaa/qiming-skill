@@ -7,3 +7,5 @@ Verified on Linux x86_64: official archive SHA-256 verified, compiler --version 
 `cd blood-core; blood check; blood test --engine vm; blood lint`
 
 For actual native launch, install the official compiler and Clang >=16, then run `blood build --release -o qiming-rule`. Run `python3 check_date_boundary.py ./qiming-rule` to verify the date boundary on the resulting native executable. Compare equivalent operations against existing Python and real, private project worktrees. Do not publish their sources in this public repo.
+
+The native `classify-values` subcommand accepts canonical JSON strings for **one pre-grouped (scope, key)**. It sorts and compares exact values, returning `none`, `conflict`, `redundant` or `both`. Run `python3 check_group_values.py ./qiming-rule` to compare against the actual Python audit. This is not yet a native JSON registry, scope/key grouping, evidence audit or transaction engine. No performance or real-project race claim is made.

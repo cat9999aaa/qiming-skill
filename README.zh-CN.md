@@ -19,7 +19,11 @@ qiming init --root . --dry-run
 qiming init --root .
 ```
 
-当前分支是 Blood 开发版，Linux x86_64 实测；[从源码构建](native/README.md)。暂未发布正式二进制。运行不需要 Python、npm 或模型订阅。
+**Blood 原生 CLI v1.0.0：** Linux x86_64（glibc），不需要 Python、npm 或模型订阅。安装到当前用户，无需 sudo。也可以[从源码构建](native/README.md)。
+
+```sh
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh | QIMING_RELEASE_TAG=v1.0.0 sh
+```
 
 <details>
 <summary>旧版资料：通过 Skill 安装的 v0.3 工作区种子</summary>

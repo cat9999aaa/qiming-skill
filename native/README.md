@@ -1,10 +1,10 @@
-# 启明 × 炼峰：原生开发版
+# 启明 × 炼峰：原生 CLI v1.0.0
 
-同一个 `qiming` 程序。一个入口查工作区的规则，一个入口统计重复审批、比较同一任务的执行结果。**这是开发快照，不是旧版功能已经全部迁移的声明。**
+同一个 `qiming` 程序。一个入口查工作区的规则，一个入口统计重复审批、比较同一任务的执行结果。原工作区协议的 34 个操作和 4 个快捷命令均有原生入口；迁移记录及边界见[兼容性清单](WORKSPACE-PORT.md)。
 
 ### 安装（Linux x86_64 / glibc）
 
-本分支是开发快照，尚未发布正式版；现在可以从源码构建（见下文）。正式版发布后，从 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 获取独立可执行文件；一行安装命令如下，不用 sudo、Python 或 npm：
+从 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 获取独立可执行文件；一行安装命令如下，不用 sudo、Python 或 npm：
 
 ```sh
 curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/latest/download/install.sh | sh
@@ -31,7 +31,7 @@ qiming reforge audit reforge/examples/events.jsonl
 
 ### Build from source
 
-Install Blood 0.0.28 and a supported Clang. Run `native/scripts/build.sh`, then `native/tests/smoke.sh "$PWD/native/build/qiming"` from the repository root. The default help language is 简体中文. Use `qiming --lang zh-TW --help`, `qiming --lang en --help`, or `qiming --lang ja --help`. For snapshots, check the executable's help and current validation notes; historical Python functionality is not automatically supported by the native CLI.
+Install Blood 0.0.28 and a supported Clang. Run `native/scripts/build.sh`, then `native/tests/smoke.sh "$PWD/native/build/qiming"` from the repository root. The default help language is 简体中文. Use `qiming --lang zh-TW --help`, `qiming --lang en --help`, or `qiming --lang ja --help`. See WORKSPACE-PORT.md for the tested protocol surface and platform limits.
 
 **繁體中文：** 安裝後可執行 `qiming --lang zh-TW --help`，不依賴 Python 或 npm。
 **English:** After installation run `qiming --lang en --help`, no Python/npm runtime.

@@ -1,0 +1,290 @@
+namespace qiming_native.workspace
+
+// Explicit local exports only. Never recursively copy an unselected root or
+// import a credential's contents. All source hashes bind selection to copy.
+priv fn port_err(code:str)->std.sys.IoError {std.sys.io(.Invalid,code)}
+priv fn port_bad(e:std.sys.IoError)->qiming_native.worklogtx.Reply {
+    let code=if e.kind is .Invalid {e.path.clone()}else{"IO_ERROR"}
+    let message=match code {
+        "WRITE_CONFLICT"=>"Destination exists, preview differs, or local files changed.",
+        "PATH_ESCAPE"=>"Path is not confined to the named root.",
+        "STALE_SOURCE"=>"Source bytes changed since selection or preview.",
+        "BROKEN_ENTRY"=>"Required bundle or workspace file is absent.",
+        "UNSUPPORTED_PROTOCOL"=>"Workspace or bundle protocol is unsupported.",
+        "SCHEMA_INVALID"=>"Malformed or inconsistent workspace, profile, or preview.",
+        "INVALID_INPUT"=>"Invalid portability arguments.",
+        _=>"Unable to complete local portability operation."
+    }
+    qiming_native.worklogtx.problem(if code=="INVALID_INPUT"||code=="IO_ERROR"{2}else{3},code,message)
+}
+priv fn port_json(s:str)->std.json.Doc fails {std.sys.IoError} {
+    let d=try{std.json.Doc.parse(s)?}catch{_=>{fail port_err("SCHEMA_INVALID")}}
+    if !d.root().is_object()||!unique_tree(d.root()){fail port_err("SCHEMA_INVALID")};d
+}
+priv fn port_required(n:std.json.DocNode,k:str)->str fails {std.sys.IoError} {let .Some(v)=field(n,k)else{fail port_err("INVALID_INPUT")};if v==""{fail port_err("INVALID_INPUT")};v}
+priv fn port_child(base:str,rel:str)->str needs {std.sys.Fs} fails {std.sys.IoError} {
+    if rel==""||std.path.is_abs(rel)||rel.contains("\\")||rel.contains("\0")||rel.split("/").contains(".."){fail port_err("PATH_ESCAPE")}
+    let path=std.path.normalize(std.path.join(base,rel))
+    if !under(path,base)||!under(resolve(path),base)||resolve(path)!=path{fail port_err("PATH_ESCAPE")}
+    path
+}
+priv fn port_regular(p:str)->bool needs {std.sys.Fs} {
+    try {let s=std.sys.Fs.lstat(p)?;(s.kind is .File)&&s.nlink==1&&resolve(p)==p}catch{_=>false}
+}
+priv fn port_sensitive(p:str)->bool {
+    let name=std.text.lower(std.path.file_name(p) ?? "")
+    name.starts_with(".env")||name.ends_with(".key")||name.ends_with(".pem")||name.ends_with(".p12")||name.ends_with(".pfx")||name=="id_rsa"||name=="id_ed25519"
+}
+priv fn port_secret(d:std.json.DocNode)->bool {
+    if qiming_native.logcheck.secret(d,false){return true}
+    if d.get("credential_ref") is .Some(r){if !r.is_null(){if !r.is_object()||field(r,"provider").is_none()||(field(r,"id").is_none()&&field(r,"object_id").is_none()){return true}}}
+    false
+}
+priv struct ExportFile {source:str,rel:str,role:str,scope:str,ref:str,sha:str,len:u64}
+priv fn port_select(mut set:Map<str,ExportFile>,p:str,base:str,role:str,scope:str,ref:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    if !under(p,base)||p==base||!port_regular(p){fail port_err("PATH_ESCAPE")}
+    let data=std.sys.Fs.read(p)?
+    let rel="workspace/${std.path.relative(base,p)}"
+    if !set.contains(rel){set.insert(rel.clone(),ExportFile{source:p.clone(),rel:rel,role:role.clone(),scope:scope.clone(),ref:ref.clone(),sha:digest(data),len:data.len()})}
+}
+priv fn omit(reason:str,root:str,path:str)->str {
+    "{\"reason\":${quote(reason)},\"root\":${quote(root)},\"path\":${quote(path)}}"
+}
+priv fn port_write(p:str,data:Vec<u8>) needs {std.sys.Fs} fails {std.sys.IoError} {
+    std.sys.Fs.make_dir_all(parent(p))?
+    let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(p),.CreateNew,384)?
+    try{std.sys.Fs.write_all(fd,data)?;std.sys.Fs.sync(fd,.Stable)?}catch{e=>{std.sys.Fs.close_quiet(fd);fail e}}
+    std.sys.Fs.close(fd)?
+}
+priv fn port_stage(parent_path:str)->str needs {std.sys.Fs,std.sys.Random} fails {std.sys.IoError} {
+    let token=try{std.Uuid.v4()?.text()}catch{_=>{fail port_err("IO_ERROR")}}
+    let path=std.path.join(parent_path,".qiming-bundle-$token")
+    std.sys.Fs.create_dir_mode(path,448)?;path
+}
+priv fn port_cleanup(p:str) needs {std.sys.Fs} {try{if isdir(p)&&resolve(p)==p{std.sys.Fs.remove_tree(p)?}}catch{_=>()}}
+priv fn port_bundle(mp_in:str,args:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Clock,std.sys.Random} fails {std.sys.IoError} {
+    let mp=resolve(mp_in);let control=parent(mp);let base=parent(control)
+    let mdoc=port_json(file_json(mp) ?? "")?;let m=mdoc.root()
+    if field(m,"protocol")!=.Some("qiming.workspace/1"){fail port_err("UNSUPPORTED_PROTOCOL")}
+    let pf=port_child(control,port_required(m,"profile")?)?;let pdoc=port_json(file_json(pf) ?? "")?;let p=pdoc.root()
+    if field(p,"protocol")!=.Some("qiming.profile/1"){fail port_err("UNSUPPORTED_PROTOCOL")}
+    let .Some(roots)=m.get("roots")else{fail port_err("SCHEMA_INVALID")}
+    let .Some(cols)=p.get("collections")else{fail port_err("SCHEMA_INVALID")}
+    let .Some(maps)=p.get("mappings")else{fail port_err("SCHEMA_INVALID")}
+    let .Some(sel)=args.get("selection")else{fail port_err("INVALID_INPUT")}
+    if !sel.is_object()||!roots.is_object()||!cols.is_object()||!maps.is_object(){fail port_err("SCHEMA_INVALID")}
+    let dest_in=port_required(args,"destination")?;let dest=resolve(dest_in)
+    if dest==""||exists(dest)||qiming_native.worklogtx.exists(dest_in){fail port_err("WRITE_CONFLICT")}
+    let aliases=keys_in_order(roots)
+    for alias in aliases{let r=rooted(mp,m,alias);if r==""{fail port_err("PATH_ESCAPE")};if under(dest,r){fail port_err("PATH_ESCAPE")}}
+    let .Some(sc)=array_strings(sel,"scope_ids")else{fail port_err("INVALID_INPUT")}
+    let scopes:Vec<str> =if sel.get("scope_ids").is_some(){sc}else{["workspace"]}
+    let .Some(cs)=array_strings(sel,"collections")else{fail port_err("INVALID_INPUT")}
+    let collections=if cs.len()==0{keys_in_order(cols)}else{cs}
+    let history=if args.get("include_history") is .Some(h){truth(h)}else{false}
+    let chosen:Map<str,ExportFile> = Map.new();let omissions:Vec<str> = []
+    for name in ["workspace.json",field(m,"profile") ?? "profile.json",field(m,"workspace_entry") ?? "",field(m,"conventions") ?? "",field(m,"init_journal") ?? "",field(m,"startup_context") ?? "startup.md","project-entrypoints.json",".gitignore"] {
+        if name==""{continue};let path=port_child(control,name)?;if port_regular(path){port_select(mut chosen,path,base,"management","workspace","null")?}
+    }
+    for name in ["AGENTS.md","CLAUDE.md","GEMINI.md"] {let path=std.path.join(base,name);if port_regular(path){port_select(mut chosen,path,base,"project-instructions","workspace","null")?}}
+    if m.get("instance") is .Some(inst) && inst.is_object(){
+        let path=port_child(control,port_required(inst,"manifest")?)?
+        if port_regular(path){
+            port_select(mut chosen,path,base,"instance-manifest","workspace","null")?
+            let idoc=port_json(file_json(path) ?? "")?
+            if idoc.root().get("resources") is .Some(rs){for i in 0..rs.len(){let .Some(r)=rs.at(i)else{continue};let rp=port_required(r,"path")?;let f=port_child(parent(path),rp)?
+                if port_regular(f){port_select(mut chosen,f,base,"instance-resource","workspace","null")?}else if r.get("required") is .Some(req)&&truth(req){omissions.push("{\"reason\":\"required-instance-resource-missing\",\"path\":${quote(rp)}}")}
+            }}
+        }else{omissions.push("{\"reason\":\"instance-manifest-missing\"}")}
+    }else{omissions.push("{\"reason\":\"instance-not-materialized\"}")}
+    let restrictions:Vec<str>=[];if p.get("scope_rules") is .Some(sr){restrictions=array_strings(sr,"exclude") ?? []}
+    let errors:Vec<str>=[];let skipped:Vec<str>=[];let skfiles:Vec<str>=[];let visited:u64=0;let excluded:u64=0
+    let rid=port_required(m,"workspace_id")?;let barred:Set<str> =Set.new()
+    let redirects=std.path.join(control,"redirects.json")
+    let rdoc=port_json(if exists(redirects){file_json(redirects) ?? ""}else{"{}"})?
+    for cid in collections {
+        let .Some(col)=cols.get(cid)else{errors.push("unknown collection: $cid");continue}
+        let alias=port_required(col,"root")?;let root=rooted(mp,m,alias);if root==""{fail port_err("PATH_ESCAPE")}
+        let dir=port_child(root,field(col,"directory") ?? ".")?
+        if !isdir(dir){errors.push("missing collection directory: $cid");continue}
+        let codec=field(col,"codec") ?? "json"
+        let .Some(mapping)=maps.get(field(col,"mapping") ?? "")else{errors.push("missing collection mapping: $cid");continue}
+        for path in list_matches(root,dir,field(col,"pattern") ?? "**/*.json",restrictions,array_strings(col,"exclude") ?? []){
+            visited+=1;let rel=std.path.relative(root,path)
+            if !port_regular(path){errors.push(rel.clone());barred.insert(path.clone());continue}
+            let text=try{std.sys.Fs.read_text(path)?}catch{_=>{errors.push(rel.clone());barred.insert(path.clone());continue}}
+            if codec=="markdown-frontmatter"&&!text.starts_with("---"){
+                skipped.push(rel.clone());skfiles.push("{\"path\":${quote(rel)},\"root\":${quote(alias)},\"collection\":${quote(cid)},\"reason\":\"missing-frontmatter\"}");barred.insert(path.clone());continue
+            }
+            let body=decode_source(text,codec);let sdoc=try{port_json(body)?}catch{_=>{errors.push(rel.clone());barred.insert(path.clone());continue}}
+            let rowdoc=try{port_json(mapped_json(sdoc.root(),mapping))?}catch{_=>{errors.push(rel.clone());barred.insert(path.clone());continue}}
+            let row=rowdoc.root();let id=field(row,"id") ?? "";if id==""{errors.push(rel.clone());barred.insert(path.clone());continue}
+            if rdoc.root().get("$rid:$id").is_some(){barred.insert(path.clone());continue}
+            let scope=field(row,"scope") ?? "workspace";let lc=field(row,"lifecycle") ?? ""
+            if !scopes.contains(scope)||(!history&&(lc=="retired"||lc=="archived")){excluded+=1;barred.insert(path.clone());continue}
+            let ref="{\"workspace_id\":${quote(rid)},\"id\":${quote(id)}}"
+            if port_sensitive(path){omissions.push("{\"reason\":\"sensitive-file-excluded\",\"record_ref\":$ref}");barred.insert(path.clone());continue}
+            if port_secret(sdoc.root())||(codec=="markdown-frontmatter"&&qiming_native.logcheck.secret(port_json("{\"body\":${quote(text)}}")?.root(),false)){omissions.push("{\"reason\":\"credential-value-in-record\",\"record_ref\":$ref}");barred.insert(path.clone());continue}
+            if !under(path,base){omissions.push(omit("external-root-not-selected",alias,rel));barred.insert(path.clone());continue}
+            port_select(mut chosen,path,base,"authority",scope,ref)?
+            let selected=chosen.lookup_str("workspace/${std.path.relative(base,path)}");if selected is .Some(v){if v.sha!=digest(text){fail port_err("STALE_SOURCE")}}
+        }
+    }
+    if excluded>0{omissions.push("{\"reason\":\"scope-or-history-excluded\",\"count\":$excluded}")}
+    if sel.get("business_paths") is .Some(ls){
+        if !ls.is_array(){fail port_err("INVALID_INPUT")}
+        for i in 0..ls.len(){let .Some(r)=ls.at(i)else{fail port_err("INVALID_INPUT")};let alias=port_required(r,"root")?;let rel=port_required(r,"path")?
+            if !aliases.contains(alias){omissions.push("{\"reason\":\"unknown-root\",\"root\":${quote(alias)}}");continue}
+            let root=rooted(mp,m,alias);let path=port_child(root,rel)?
+            if !under(path,base){omissions.push(omit("external-root-not-selected",alias,rel));continue}
+            if !port_regular(path){omissions.push(omit("business-content-missing",alias,rel));continue}
+            if barred.contains(path)||port_sensitive(path){omissions.push(omit("sensitive-or-out-of-scope-content",alias,rel));continue}
+            // Explicit business paths cannot be used to bypass an authority scope.
+            let managed=false;let it=cols.fields();while it.next(cols) is .Some(f){let c=f.value;let a=field(c,"root") ?? "";let rt=rooted(mp,m,a);if under(path,rt)&&qiming_native.logcheck.contains(p,c,std.path.relative(rt,path)){managed=true}}
+            if managed&&!chosen.contains("workspace/${std.path.relative(base,path)}"){omissions.push(omit("sensitive-or-out-of-scope-content",alias,rel));continue}
+            port_select(mut chosen,path,base,"business-content","selected","null")?
+        }
+    }
+    let om="[${std.text.join(omissions,",")}]"
+    let cov="{\"collections\":${std.json.encode(collections)},\"visited\":$visited,\"truncated\":false,\"errors\":${std.json.encode(errors)},\"skipped\":${std.json.encode(skipped)},\"skipped_files\":[${std.text.join(skfiles,",")}],\"skipped_count\":${skfiles.len()}}"
+    let stage=port_stage(parent(dest))?;defer port_cleanup(stage)
+    let entries:Vec<str> = [];let names=chosen.keys_view().to_vec()
+    for rel in names{let .Some(v)=chosen.lookup_str(rel)else{continue};if !port_regular(v.source){fail port_err("STALE_SOURCE")}
+        let bytes=std.sys.Fs.read(v.source)?;if bytes.len()!=v.len||digest(bytes)!=v.sha{fail port_err("STALE_SOURCE")}
+        let out=port_child(stage,rel)?;port_write(out,bytes)?;if digest(std.sys.Fs.read(out)?)!=v.sha{fail port_err("IO_ERROR")}
+        entries.push("{\"bundle_path\":${quote(rel)},\"bytes\":${v.len},\"sha256\":${quote(v.sha)},\"role\":${quote(v.role)},\"scope\":${quote(v.scope)},\"record_ref\":${v.ref}}")
+    }
+    for rel in names{let .Some(v)=chosen.lookup_str(rel)else{continue};if !port_regular(v.source)||digest(std.sys.Fs.read(v.source)?)!=v.sha{fail port_err("STALE_SOURCE")}}
+    let at=std.time.format_rfc3339(std.sys.Clock.wall())
+    let desc="{\"protocol\":\"qiming.bundle/1\",\"workspace_id\":${quote(rid)},\"created_at\":${quote(at)},\"files\":[${std.text.join(entries,",")}],\"omissions\":$om,\"coverage\":$cov,\"root_aliases\":${std.json.encode(aliases)},\"credential_recovery\":\"external-provider-required\"}\n"
+    port_write(std.path.join(stage,"bundle.json"),std.bytes.of_str(desc))?
+    if qiming_native.worklogtx.exists(dest){fail port_err("WRITE_CONFLICT")}
+    // Reserve the missing name exclusively. The rename cannot replace a nonempty directory.
+    std.sys.Fs.create_dir_mode(dest,448)?
+    try{std.sys.Fs.rename(stage,dest)?}catch{e=>{try{if isdir(dest)&&std.sys.Fs.list(dest)?.len()==0{std.sys.Fs.remove(dest)?}}catch{_=>()};fail e}}
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent(dest)))?
+    let r=qiming_native.worklogtx.ok("{\"bundle_manifest\":${quote(std.path.join(dest,"bundle.json"))},\"omissions\":$om,\"verification\":{\"files\":${entries.len()},\"hashes_match\":true}}","[{\"path\":${quote(dest)},\"action\":\"created-bundle\"}]")
+    if omissions.len()>0||errors.len()>0{r.code=4;r.status="partial"};r
+}
+
+// Return the actual restore Plan journals, using the original transaction engine.
+priv fn port_from_reply(r:Reply)->qiming_native.worklogtx.Reply {
+    qiming_native.worklogtx.Reply{code:r.code,status:r.status.clone(),result:r.result.clone(),diag:r.diagnostics.clone(),changed:"[]"}
+}
+priv fn port_append_array(mut out:Vec<str>,text:str) {
+    let a=try{std.json.Doc.parse(text)?}catch{_=>{return}}
+    for i in 0..a.root().len(){if a.root().at(i) is .Some(v){out.push(v.encode())}}
+}
+priv fn port_plan(mut changes:Vec<str>,mut journals:Vec<str>,r:qiming_native.worklogtx.Reply) {
+    port_append_array(mut changes,r.changed)
+    let d=try{std.json.Doc.parse(r.result)?}catch{_=>{return}}
+    if field(d.root(),"journal_ref") is .Some(j){journals.push(quote(j))}
+}
+priv fn port_restore(args:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Clock,std.sys.Env,std.sys.Random} fails {std.sys.IoError} {
+    let .Some(preview)=args.get("preview")else{fail port_err("INVALID_INPUT")}
+    if !preview.is_object(){fail port_err("INVALID_INPUT")}
+    let dir=port_required(preview,"bundle_root")?;let target_in=port_required(preview,"target_root")?;let target=resolve(target_in);let base=resolve(dir)
+    if target==""||base==""||under(target,base)||under(base,target){fail port_err("PATH_ESCAPE")}
+    let check=inspect_bundle(dir)
+    if check.code!=0{return port_from_reply(check)}
+    let cd=port_json(check.result)?;let .Some(desc)=cd.root().get("descriptor")else{fail port_err("SCHEMA_INVALID")}
+    if field(cd.root(),"bundle_sha256")!=field(preview,"bundle_sha256"){fail port_err("STALE_SOURCE")}
+    let .Some(files)=desc.get("files")else{fail port_err("SCHEMA_INVALID")}
+    let .Some(proposed_files)=preview.get("files")else{fail port_err("INVALID_INPUT")}
+    if !node_same(files,proposed_files){fail port_err("WRITE_CONFLICT")}
+    let .Some(rebound)=preview.get("restored_manifest")else{fail port_err("SCHEMA_INVALID")}
+    let rid=port_required(preview,"workspace_id")?
+    if field(rebound,"workspace_id")!=.Some(rid.clone())||field(desc,"workspace_id")!=.Some(rid.clone())||field(rebound,"protocol")!=.Some("qiming.workspace/1"){fail port_err("SCHEMA_INVALID")}
+    let .Some(roots)=rebound.get("roots")else{fail port_err("SCHEMA_INVALID")}
+    let own_alias=if roots.get("work").is_none()&&roots.get("project").is_some(){"project"}else{"work"}
+    let .Some(work)=roots.get(own_alias)else{fail port_err("PATH_ESCAPE")}
+    if field(work,"access")!=.Some("read-write")||resolve(std.path.normalize(std.path.join(std.path.join(target,".qiming"),port_required(work,"location")?)))!=target{fail port_err("PATH_ESCAPE")}
+    // Regenerate the read-only preview from its explicitly selected bindings,
+    // so the supplied plan cannot silently change the workspace or omit files.
+    let bindings:Vec<str> = [];let it=roots.fields()
+    while it.next(roots) is .Some(f){let alias=f.key_str();let loc=port_required(f.value,"location")?;if loc=="__UNBOUND__/$alias"{continue};let bound=if alias==own_alias{target.clone()}else{loc};bindings.push("${quote(alias)}:${quote(bound)}")}
+    let check_req=port_json("{\"bundle_root\":${quote(dir)},\"target_root\":${quote(target)},\"root_bindings\":{${std.text.join(bindings,",")}}}")?
+    let check_prev=restore_preview_native(check_req.root())
+    if check_prev.code!=0&&check_prev.code!=4{return port_from_reply(check_prev)}
+    let pd=port_json(check_prev.result)?;let .Some(expected)=pd.root().get("restored_manifest")else{fail port_err("SCHEMA_INVALID")}
+    if !node_same(expected,rebound)||raw(pd.root(),"missing","[]")!=raw(preview,"missing","[]"){fail port_err("WRITE_CONFLICT")}
+    let profile_name=port_required(rebound,"profile")?
+    if profile_name==""||profile_name.contains("/")||profile_name=="."||profile_name==".."||profile_name=="workspace.json"||profile_name=="init.json"{fail port_err("PATH_ESCAPE")}
+    let profile_rel="workspace/.qiming/$profile_name"
+    let pp=port_child(base,profile_rel)?;let profile=port_json(file_json(pp) ?? "")?
+    if field(profile.root(),"protocol")!=.Some("qiming.profile/1"){fail port_err("SCHEMA_INVALID")}
+    let p_seen=false
+    // Complete preflight before making the target directory.
+    for i in 0..files.len(){let .Some(e)=files.at(i)else{fail port_err("SCHEMA_INVALID")};let rel=port_required(e,"bundle_path")?
+        if rel==profile_rel{p_seen=true}
+        let source=port_child(base,rel)?;if !port_regular(source)||digest(std.sys.Fs.read(source)?)!=port_required(e,"sha256")?{fail port_err("STALE_SOURCE")}
+        let local=try{std.text.strip_prefix(rel,"workspace/")?}catch{_=>{fail port_err("PATH_ESCAPE")}}
+        if local.starts_with(".qiming/operations/")||local.starts_with(".qiming/.staging/")||local.starts_with(".qiming/restore-stage")||port_sensitive(local){fail port_err("PATH_ESCAPE")}
+    }
+    if !p_seen{fail port_err("BROKEN_ENTRY")}
+    if exists(target){if !isdir(target)||std.sys.Fs.list(target)?.len()!=0{fail port_err("WRITE_CONFLICT")}}
+    else {std.sys.Fs.make_dir_all(parent(target))?;std.sys.Fs.create_dir_mode(target,448)?}
+    let control=std.path.join(target,".qiming");let mp=std.path.join(control,"workspace.json")
+    std.sys.Fs.create_dir_mode(control,448)?
+    let mods:Map<str,str> =Map.new();mods.insert("state",quote("initializing"));mods.insert("init_journal",quote("init.json"))
+    let initial=port_json(patch(rebound,mods))?
+    let boot=qiming_native.onboard.restore_bootstrap(target,initial.root(),profile.root(),"restore_$rid")
+    if boot.code!=0{return boot}
+    let changed:Vec<str> = [];port_append_array(mut changed,boot.changed)
+    let journals:Vec<str> = [];let writes:Vec<str> = []
+    let token=try{std.Uuid.v4()?.text()}catch{_=>{fail port_err("IO_ERROR")}}
+    let stage_name="restore-stage-$token";let stage=std.path.join(control,stage_name)
+    std.sys.Fs.create_dir_mode(stage,448)?
+    for i in 0..files.len(){
+        let .Some(e)=files.at(i)else{fail port_err("SCHEMA_INVALID")};let rel=port_required(e,"bundle_path")?
+        if rel=="workspace/.qiming/workspace.json"||rel==profile_rel||rel=="workspace/.qiming/init.json"{continue}
+        let source=port_child(base,rel)?;let bytes=std.sys.Fs.read(source)?
+        let hash=port_required(e,"sha256")?;if digest(bytes)!=hash{fail port_err("STALE_SOURCE")}
+        let local=try{std.text.strip_prefix(rel,"workspace/")?}catch{_=>{fail port_err("PATH_ESCAPE")}}
+        port_write(std.path.join(stage,"file-$i"),bytes)?
+        writes.push("{\"action\":\"create\",\"target\":{\"kind\":\"file\",\"root\":${quote(own_alias)},\"path\":${quote(local)}},\"expected_sha256\":null,\"content_ref\":${quote("$stage_name/file-$i")},\"desired_sha256\":${quote(hash)}}")
+    }
+    if writes.len()>0{
+        let r=qiming_native.transactions.restore_plan_apply(mp,"[${std.text.join(writes,",")}]","restore-bundle-files")
+        if r.code!=0{return r};port_plan(mut changed,mut journals,r)
+    }
+    let finalmods:Map<str,str> =Map.new();finalmods.insert("init_journal",quote("init.json"))
+    let final="${patch(rebound,finalmods)}\n"
+    port_write(std.path.join(stage,"final-workspace.json"),std.bytes.of_str(final))?
+    let before=digest(std.sys.Fs.read(mp)?);let after=digest(final)
+    let replacement="[{\"action\":\"replace\",\"target\":{\"kind\":\"file\",\"root\":${quote(own_alias)},\"path\":\".qiming/workspace.json\"},\"expected_sha256\":${quote(before)},\"content_ref\":${quote("$stage_name/final-workspace.json")},\"desired_sha256\":${quote(after)}}]"
+    let r=qiming_native.transactions.restore_plan_apply(mp,replacement,"restore-rebound-manifest")
+    if r.code!=0{return r};port_plan(mut changed,mut journals,r)
+    let validation:Vec<str> = []
+    if field(rebound,"state")==.Some("ready"){
+        for k in ["workspace_entry","conventions"]{let p=control_file(control,field(rebound,k) ?? "");if !port_regular(p){validation.push(quote("Missing workspace $k"))}}
+        if rebound.get("instance") is .Some(inst) && inst.is_object(){
+            let im=control_file(control,field(inst,"manifest") ?? "");let entry=control_file(control,field(inst,"entry") ?? "")
+            if !port_regular(entry){validation.push(quote("Missing instance entry"))}
+            if !port_regular(im){validation.push(quote("Missing instance manifest"))}
+            else{let idoc=port_json(file_json(im) ?? "")?;if field(idoc.root(),"protocol")!=.Some("qiming.instance/1")||field(idoc.root(),"instance_id")!=field(inst,"id"){validation.push(quote("Instance identity mismatch"))}
+                if idoc.root().get("resources") is .Some(ls){for i in 0..ls.len(){let .Some(e)=ls.at(i)else{continue};if e.get("required") is .Some(req)&&truth(req){
+                    let path=control_file(parent(im),field(e,"path") ?? "");if !port_regular(path){validation.push(quote("Required resource missing"))}else if field(e,"sha256")!=.Some(digest(std.sys.Fs.read(path)?)){validation.push(quote("LOCAL_MODIFICATION"))}
+                }}}
+            }
+        }else{validation.push(quote("Ready workspace lacks instance"))}
+    }
+    // Final byte verification includes every copied non-control file. No runtime
+    // or business functionality is represented as tested by restore itself.
+    for i in 0..files.len(){let .Some(e)=files.at(i)else{continue};let rel=field(e,"bundle_path") ?? ""
+        if rel=="workspace/.qiming/workspace.json"||rel==profile_rel||rel=="workspace/.qiming/init.json"{continue}
+        let fragment=try{std.text.strip_prefix(rel,"workspace/")?}catch{_=>{fail port_err("PATH_ESCAPE")}}
+        let f=port_child(target,fragment)?;if !port_regular(f)||field(e,"sha256")!=.Some(digest(std.sys.Fs.read(f)?)){fail port_err("STALE_SOURCE")}
+    }
+    let missing=raw(preview,"missing","[]")
+    let result="{\"manifest_path\":${quote(mp)},\"target_root\":${quote(target)},\"workspace_id\":${quote(rid)},\"journals\":[${std.text.join(journals,",")}],\"verification\":\"structural-only\",\"missing\":$missing,\"validation_issues\":[${std.text.join(validation,",")}]}"
+    port_cleanup(stage)
+    let response=qiming_native.worklogtx.ok(result,"[${std.text.join(changed,",")}]")
+    if validation.len()!=0||missing!="[]"{response.status="partial";response.code=4}
+    response
+}
+priv fn portability_protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Random} fails {std.sys.IoError} {
+    let r=try{if op=="bundle"{port_bundle(manifest,args)?}else{port_restore(args)?}}catch{e=>port_bad(e)}
+    std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${quote(id)},\"status\":${quote(r.status)},\"result\":${r.result},\"diagnostics\":${r.diag},\"changed\":${r.changed},\"run_id\":null}\n")?
+    r.code
+}

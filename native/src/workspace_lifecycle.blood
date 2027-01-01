@@ -1,0 +1,233 @@
+namespace qiming_native.transactions
+
+priv fn legacy_ascii_quote(s:str)->str {
+    let out="\""
+    for c in s.chars(){
+        let u:u32=c
+        match u {
+            34=>out.push("\\\""),92=>out.push("\\\\"),8=>out.push("\\b"),12=>out.push("\\f"),10=>out.push("\\n"),13=>out.push("\\r"),9=>out.push("\\t"),
+            _=>{if u<32 || u>=127 {
+                if u<=65535 {out.push("\\u");std.text.push_hex_u64(mut out,u.to_u64(),4)}
+                else {let v=u.to_u64()-65536;out.push("\\u");std.text.push_hex_u64(mut out,55296+(v/1024),4);out.push("\\u");std.text.push_hex_u64(mut out,56320+v%1024,4)}
+            } else {std.text.push_scalar(mut out,u)}}
+        }
+    }
+    out.push("\"");out
+}
+priv fn ref_key(n:std.json.DocNode)->str fails {std.sys.IoError} {
+    let ws=fld(n,"workspace_id");let id=fld(n,"id")
+    if ws==""||id==""||n.len()!=2{fail why("INVALID_INPUT")}
+    "$ws:$id"
+}
+priv fn registry(c:Ctx)->str needs {std.sys.Fs} fails {std.sys.IoError} {
+    let path=std.path.join(c.base,"redirects.json")
+    if qiming_native.worklogtx.exists(path){let _=current(path)?;try{std.sys.Fs.read_text(path)?}catch{_=>{fail why("SCHEMA_INVALID")}}}else{"{}"}
+}
+priv fn follow(ref:std.json.DocNode,rd:std.json.DocNode)->str fails {std.sys.IoError} {
+    let value=canonical(ref);let seen:Set<str> = Set.new()
+    while true{
+        let d=object(value)?;let key=ref_key(d.root())?
+        if !seen.insert(key.clone()){fail why("REFERENCE_UNRESOLVED")}
+        let .Some(next)=rd.get(key)else{return value};value=canonical(next)
+    }
+    value
+}
+priv fn record_redirect_native(c:Ctx,args:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Random} fails {std.sys.IoError} {
+    let old=child(args,"old_ref")?;let new=child(args,"new_ref")?;let oldkey=ref_key(old)?;let newkey=ref_key(new)?
+    if oldkey==newkey||fld(old,"workspace_id")!=c.id||fld(new,"workspace_id")!=c.id{fail why("INVALID_INPUT")}
+    let reg=registry(c)?;let d=object(reg)?;let terminal=object(follow(new,d.root())?)?
+    let members=member_scan(c,[],false)?;let target=unique_match(members.rows,terminal.root())?
+    let overrides:Map<str,str> = Map.new();overrides.insert(oldkey,canonical(new))
+    let data="${edit_object(d.root(),overrides,[])}\n";let proposed=object(data)?;let _=follow(old,proposed.root())?
+    let path=std.path.join(c.base,"redirects.json");let before=current(path)?
+    if before!="null"&&before!=q(qiming_native.worklogtx.sha(reg)){fail why("WRITE_CONFLICT")}
+    let digest=q(qiming_native.worklogtx.sha(data));let ref=control_locator(c,path)?
+    let staged=stagebytes(c,"redirect",std.bytes.of_str(data))?
+    let planned=make_plan(c,[change(if before=="null"{"create"}else{"replace"},ref,before,q(staged),digest)],"merge-member-redirect")?
+    let pd=object(planned.result)?;let o:Map<str,str> = Map.new();o.insert("guards","[{\"target\":${target.locator},\"expected_sha256\":${q(target.hash)}}]")
+    let a=object("{\"plan\":${edit_object(pd.root(),o,[])}}")?
+    with_lock(c,a.root(),"apply")?
+}
+priv fn limitation(kind:str,location:str,reason:str)->str {"{\"kind\":${q(kind)},\"location\":$location,\"reason\":${q(reason)}}"}
+priv struct Historical {copies:Vec<str>,limits:Vec<str>}
+priv fn historical(c:Ctx,targets:Vec<str>)->Historical needs {std.sys.Fs} fails {std.sys.IoError} {
+    let copies:Vec<str> = [];let limits:Vec<str> = [];let seen:Set<str> = Set.new();let paths:Set<str> = Set.new()
+    for item in targets{let d=object(item)?;if fld(d.root(),"scope")=="authority"||fld(d.root(),"scope")=="known-export"{let t=child(d.root(),"target")?;paths.insert(path_target(c,t,true)?)}}
+    let ops=std.path.join(c.base,"operations")
+    if !qiming_native.worklogtx.exists(ops){return Historical{copies:copies,limits:limits}}
+    if !(std.sys.Fs.lstat(ops)?.kind is .Dir){fail why("PATH_ESCAPE")}
+    let journals:Vec<str> = [];for e in std.sys.Fs.list(ops)?{if std.text.starts_with(e.name,"plan_")&&std.text.ends_with(e.name,".json"){journals.push(std.path.join(ops,e.name))}};journals.sort()
+    for jp in journals{
+        let _=try{
+            let _=current(jp)?;let j=object(try{std.sys.Fs.read_text(jp)?}catch{_=>{fail why("SCHEMA_INVALID")}})?
+            if fld(j.root(),"protocol")!="qiming.journal/1"{continue}
+            let plan=child(j.root(),"plan")?;let changes=child(plan,"changes")?;let backups=child(j.root(),"backups")?
+            if !changes.is_array()||!backups.is_array()||changes.len()!=backups.len(){fail why("SCHEMA_INVALID")}
+            let pid=fld(plan,"plan_id");if !plan_id_ok(pid)||std.path.join(ops,"$pid.json")!=jp{fail why("SCHEMA_INVALID")}
+            if qiming_native.worklogtx.sha(canonical(plan))!=fld(j.root(),"plan_fingerprint"){fail why("SCHEMA_INVALID")}
+            for i in 0..changes.len(){
+                let .Some(ch)=changes.at(i)else{fail why("SCHEMA_INVALID")};let loc=child(ch,"target")?
+                let target=try{path_target(c,loc,false)?}catch{_=>{continue}}
+                if !paths.contains(target){continue}
+                let state=fld(j.root(),"state")
+                if state!="completed"&&state!="rolled_back"{limits.push(limitation("incomplete-operation",q(jp),"Reconcile this operation before deleting the member"));continue}
+                for k in ["backup","staged"]{
+                    let relative=if k=="backup"{if backups.at(i) is .Some(v){v.as_str() ?? ""}else{""}}else{fld(ch,"content_ref")}
+                    if relative==""{continue}
+                    let path=if k=="backup"{relative.clone()}else{std.path.join(c.base,relative)}
+                    let safe=if k=="backup"{path==std.path.join(ops,"$pid.bak-$i")}else{qiming_native.logcheck.rel_ok(relative)}
+                    if !safe||!std.path.is_under_in(std.path.host_flavor(),path,c.base){limits.push(limitation("historical-copy",q(path),"Outside managed control directory or symlink"));continue}
+                    if !qiming_native.worklogtx.exists(path){continue}
+                    if (try{std.sys.Fs.resolve(path)?!=path}catch{_=>true}){limits.push(limitation("historical-copy",q(path),"Outside managed control directory or symlink"));continue}
+                    let digest=current(path)?
+                    let expected=if k=="backup"{raw(ch,"expected_sha256","null")}else{raw(ch,"desired_sha256","null")}
+                    if digest=="null"||!seen.insert(path.clone()){continue}
+                    if digest!=expected{limits.push(limitation("historical-copy",q(path),"Historical bytes differ from the recorded fingerprint"));continue}
+                    copies.push("{\"kind\":${q(k)},\"path\":${q(path)},\"sha256\":$digest,\"journal_ref\":${q(jp)},\"index\":$i}")
+                }
+            }
+            true
+        }catch{_=>{limits.push(limitation("historical-copy",q(jp),"Cannot inspect operation journal: ValueError"));false}}
+    }
+    Historical{copies:copies,limits:limits}
+}
+priv fn preview_digest(n:std.json.DocNode)->str {
+    let o:Map<str,str> = Map.new();let s=edit_object(n,o,["digest"])
+    let doc=try{std.json.Doc.parse(s)?}catch{_=>{return ""}};qiming_native.worklogtx.sha(canonical(doc.root()))
+}
+priv fn deletion_preview_native(c:Ctx,ref:std.json.DocNode,scope:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Random} fails {std.sys.IoError}{
+    let _=ref_key(ref)?;if fld(ref,"workspace_id")!=c.id{fail why("REFERENCE_UNRESOLVED")}
+    if !asbool(scope,"authority"){fail why("SCOPE_DENIED")}
+    if qiming_native.worklogtx.exists(std.path.join(c.base,"migration.json")){fail why("RECOVERY_REQUIRED")}
+    let rows=member_scan(c,[],false)?;let selected=unique_match(rows.rows,ref)?
+    let rc=object(selected.locator)?;let _=path_target(c,rc.root(),true)?
+    let targets:Vec<str> = ["{\"scope\":\"authority\",\"target\":${selected.locator},\"sha256\":${q(selected.hash)}}"]
+    let prof=object(c.profilebytes)?;let p=prof.root()
+    let sr=object(raw(p,"scope_rules","{}"))?;let ret=object(raw(p,"retrieval","{}"))?
+    let backups=arr(raw(sr.root(),"known_backups","[]"))?;let exports=arr(raw(sr.root(),"known_exports","[]"))?
+    let limits:Vec<str> = []
+    for i in 0..backups.root().len(){if backups.root().at(i) is .Some(v){limits.push(limitation("known-backup",canonical(v),"External backup must be handled through its own provider"))}}
+    for i in 0..exports.root().len(){
+        let .Some(v)=exports.root().at(i)else{continue};let relative=v.as_str() ?? ""
+        if !asbool(scope,"known_exports"){limits.push(limitation("known-export",canonical(v),"Not included in requested scope"));continue}
+        if !qiming_native.logcheck.rel_ok(relative){limits.push(limitation("known-export",canonical(v),"Outside managed root"));continue}
+        let path=std.path.normalize(std.path.join(par(c.base),relative))
+        let loc=try{control_locator(c,path)?}catch{_=>{limits.push(limitation("known-export",canonical(v),"No writable registered root"));continue}}
+        let ld=object(loc)?;let safe=try{path_target(c,ld.root(),true)?}catch{_=>{continue}}
+        let hash=current(safe)?;if hash!="null"{targets.push("{\"scope\":\"known-export\",\"target\":$loc,\"sha256\":$hash}")}
+    }
+    let index=fld(ret.root(),"index_path")
+    if asbool(scope,"derived_index")&&index!=""{let _=confined(c.base,index)?;targets.push("{\"scope\":\"derived-index\",\"path\":${q(index)},\"action\":\"rebuild-after-authority-removal\"}")}
+    let orig=object(selected.source)?;let locators=arr(raw(orig.root(),"locators","[]"))?
+    if !asbool(scope,"business_original"){for i in 0..locators.root().len(){if locators.root().at(i) is .Some(v){limits.push(limitation("business-original",canonical(v),"Original content outside requested deletion scope"))}}}
+    let callers:Vec<str> = []
+    for row in rows.rows{
+        let d=object(row.source)?;let relations=arr(raw(d.root(),"relations","[]"))?;let matches:Vec<str> = []
+        for i in 0..relations.root().len(){if relations.root().at(i) is .Some(relation){if relation.get("target") is .Some(t){if canonical(t)==canonical(ref){matches.push(canonical(relation))}}}}
+        if matches.len()>0{callers.push("{\"ref\":${row.ref},\"record_locator\":${row.locator},\"relations\":[${std.text.join(matches,",")}]}")}
+    }
+    let hist=historical(c,targets)?;for l in hist.limits{let d=object(l)?;if fld(d.root(),"kind")=="incomplete-operation"{fail why("RECOVERY_REQUIRED")};limits.push(l.clone())}
+    let pid="plan_${nonce()?}"
+    let draft="{\"protocol\":\"qiming.deletion-preview/1\",\"plan_id\":${q(pid)},\"manifest_path\":${q(c.mp)},\"member_ref\":${canonical(ref)},\"requested_scope\":${canonical(scope)},\"authority_fingerprint\":${q(selected.hash)},\"targets\":[${std.text.join(targets,",")}],\"historical_copies\":[${std.text.join(hist.copies,",")}],\"limitations\":[${std.text.join(limits,",")}],\"callers\":[${std.text.join(callers,",")}]}"
+    let dd=object(draft)?;let over:Map<str,str> = Map.new();over.insert("digest",q(preview_digest(dd.root())))
+    qiming_native.worklogtx.ok(edit_object(dd.root(),over,[]),"[]")
+}
+
+priv fn read_safe_json(p:str)->str needs {std.sys.Fs} fails {std.sys.IoError} {
+    let _=current(p)?;let data=try{std.sys.Fs.read_text(p)?}catch{_=>{fail why("SCHEMA_INVALID")}};let _=object(data)?;data
+}
+priv fn redact_backup(jp:str,index:u64,expected:str) needs {std.sys.Fs} fails {std.sys.IoError}{
+    let source=read_safe_json(jp)?;let doc=object(source)?;let root=doc.root();let list=child(root,"backups")?
+    if !list.is_array()||index>=list.len(){fail why("SCHEMA_INVALID")}
+    let values:Vec<str> = []
+    for i in 0..list.len(){let .Some(n)=list.at(i)else{fail why("SCHEMA_INVALID")}
+        let v=canonical(n)
+        if i==index{if v!=q(expected)&&v!="null"{fail why("WRITE_CONFLICT")};values.push("null")}else{values.push(v)}
+    }
+    let over:Map<str,str> = Map.new();over.insert("backups","[${std.text.join(values,",")}]");over.insert("redacted_after_deletion","true")
+    let updated="${edit_object(root,over,[])}\n";atomic(jp,std.bytes.of_str(updated),384)?
+}
+priv fn remove_copy(c:Ctx,p:str,digest:str) needs {std.sys.Fs} fails {std.sys.IoError}{
+    if !std.path.is_under_in(std.path.host_flavor(),p,c.base)||std.sys.Fs.resolve(p)?!=p||current(p)?!=digest{fail why("WRITE_CONFLICT")}
+    std.sys.Fs.remove(p)?;std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(par(p)))?
+}
+priv fn delete_locked(c:Ctx,preview:std.json.DocNode,pid:str)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Clock,std.sys.Random} fails {std.sys.IoError}{
+    let requested=child(preview,"requested_scope")?;let ref=child(preview,"member_ref")?
+    let fresh=deletion_preview_native(c,ref,requested)?;let fd=object(fresh.result)?;let f=fd.root()
+    if raw(f,"authority_fingerprint","null")!=raw(preview,"authority_fingerprint","null"){fail why("STALE_SOURCE")}
+    for k in ["targets","historical_copies","limitations","callers"]{if canonical(child(f,k)?)!=canonical(child(preview,k)?){fail why("WRITE_CONFLICT")}}
+    let targets=child(f,"targets")?;let changes:Vec<str> = []
+    for i in 0..targets.len(){
+        let .Some(t)=targets.at(i)else{fail why("SCHEMA_INVALID")}
+        if fld(t,"scope")=="authority"||fld(t,"scope")=="known-export"{changes.push(change("remove",raw(t,"target","null"),raw(t,"sha256","null"),"null","null"))}
+    }
+    let callers=child(f,"callers")?
+    if callers.len()>0&&!asbool(requested,"erase_identity"){
+        let record="{\"protocol\":\"qiming.tombstone/1\",\"ref\":${canonical(ref)},\"state\":\"deleted\"}\n"
+        // Old default json.dumps(sort_keys=True) includes spaces; retain legacy stable ID paths, including non-ASCII IDs.
+        let namefmt="{\"id\": ${legacy_ascii_quote(fld(ref,"id"))}, \"workspace_id\": ${legacy_ascii_quote(c.id)}}"
+        let dest=std.path.join(c.base,"tombstones/${qiming_native.worklogtx.sha(namefmt)}.json")
+        if current(dest)?!="null"{fail why("WRITE_CONFLICT")}
+        let staged=stagebytes(c,"tombstone",std.bytes.of_str(record))?
+        changes.push(change("create",control_locator(c,dest)?,"null",q(staged),q(qiming_native.worklogtx.sha(record))))
+    }
+    let planned=make_plan(c,changes,"delete-member-within-requested-scope")?
+    let plan=object(planned.result)?;let over:Map<str,str> = Map.new();over.insert("plan_id",q(pid))
+    let pd=object(edit_object(plan.root(),over,[]))?
+    let jp=std.path.join(c.base,"operations/$pid.json")
+    let applied=guarded_apply(c,pd.root(),jp)?
+    if applied.status!="ok"{return applied}
+    let limitations:Vec<str> = [];let lims=child(f,"limitations")?
+    for i in 0..lims.len(){if lims.at(i) is .Some(v){limitations.push(canonical(v))}}
+    let cleanup=false
+    // The transaction preserved rollback bytes until all authority changes succeeded.
+    // Redact their references only after actual removal, keeping incomplete cleanup visible.
+    let source=read_safe_json(jp)?;let j=object(source)?;let old=child(j.root(),"backups")?;let cj=child(pd.root(),"changes")?
+    for i in 0..old.len(){
+        if old.at(i) is .Some(item){if item.as_str() is .Some(path){
+            let good=try{
+                let .Some(entry)=cj.at(i)else{fail why("SCHEMA_INVALID")}
+                if path!=std.path.join(c.base,"operations/$pid.bak-$i"){fail why("PATH_ESCAPE")}
+                remove_copy(c,path,raw(entry,"expected_sha256","null"))?;redact_backup(jp,i,path)?;true
+            }catch{_=>false}
+            if !good{cleanup=true;limitations.push(limitation("historical-copy",q(path),"Cleanup failed: ValueError"))}
+        }}
+    }
+    let hist=child(f,"historical_copies")?
+    for i in 0..hist.len(){
+        let .Some(copy)=hist.at(i)else{fail why("SCHEMA_INVALID")};let path=fld(copy,"path");let earlier=fld(copy,"journal_ref")
+        let good=try{
+            remove_copy(c,path,raw(copy,"sha256","null"))?
+            if fld(copy,"kind")=="backup"{
+                let index=try{std.num.parse_u64(raw(copy,"index","bad"))?}catch{_=>{fail why("SCHEMA_INVALID")}}
+                redact_backup(earlier,index,path)?
+            };true
+        }catch{_=>false}
+        if !good{cleanup=true;limitations.push(limitation("historical-copy",q(path),"Cleanup failed: ValueError"))}
+    }
+    if asbool(requested,"derived_index"){
+        let pr=object(c.profilebytes)?;let cfg=object(raw(pr.root(),"retrieval","{}"))?;let index=fld(cfg.root(),"index_path")
+        if index!=""&&qiming_native.worklogtx.exists(confined(c.base,index)?){
+            let result=object(qiming_native.workspace.rebuild_index(c.mp,[]))?
+            if fld(result.root(),"status")!="ok"{cleanup=true;limitations.push(limitation("derived-index",q(index),"Index rebuild incomplete"))}
+        }
+    }
+    let reply=qiming_native.worklogtx.ok("{\"journal_ref\":${q(jp)},\"limitations\":[${std.text.join(limitations,",")}],\"deleted_ref\":${canonical(ref)}}",applied.changed)
+    if cleanup{reply.code=4;reply.status="partial"}
+    reply
+}
+priv fn delete_native(c:Ctx,args:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Random} fails {std.sys.IoError}{
+    let preview=child(args,"preview")?;let pid=fld(args,"plan_id")
+    if !plan_id_ok(pid)||fld(preview,"protocol")!="qiming.deletion-preview/1"||fld(preview,"plan_id")!=pid||fld(preview,"digest")!=preview_digest(preview){fail why("WRITE_CONFLICT")}
+    if fld(preview,"manifest_path")!=c.mp{fail why("PATH_ESCAPE")}
+    let ops=std.path.join(c.base,"operations");safe_dir(ops)?;let lock=std.path.join(ops,".lock");let (proc,_)=std.sys.Fs.temp_seed("qiming-delete")
+    let host=std.sys.Env.hostname()?;let now=std.time.format_rfc3339(std.sys.Clock.wall())
+    let ls="{\"host\":${q(host)},\"pid\":$proc,\"run_id\":${q(pid)},\"created_at\":${q(now)}}"
+    try{newbytes(lock,std.bytes.of_str(ls))?}catch{e=>{if qiming_native.worklogtx.exists(lock){fail why("LOCKED")};fail e}}
+    let result=try{let fresh=context(c.mp)?;delete_locked(fresh,preview,pid)?}catch{e=>{
+        let jp=std.path.join(ops,"$pid.json");let r=bad(e)
+        if qiming_native.worklogtx.exists(jp){r=qiming_native.worklogtx.problem(4,"RECOVERY_REQUIRED","Inspect deletion transaction and remaining cleanup.");r.result="{\"journal_ref\":${q(jp)}}"}
+        r
+    }}
+    std.sys.Fs.remove(lock)?;result
+}

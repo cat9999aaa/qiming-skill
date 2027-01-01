@@ -1,0 +1,9 @@
+namespace qiming_native.onboard
+
+pub fn restore_bootstrap(root:str,manifest:std.json.DocNode,profile:std.json.DocNode,id:str)->qiming_native.worklogtx.Reply needs {std.sys.Fs} {
+    let writes:Vec<str> = []
+    try{
+        let result=bootstrap(root,std.path.join(root,".qiming"),manifest,profile,id,mut writes)?
+        qiming_native.worklogtx.ok(result,"[${std.text.join(writes,",")}]")
+    }catch{e=>{qiming_native.worklogtx.problem(3,e.code,e.message)}}
+}

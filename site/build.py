@@ -258,7 +258,7 @@ def native_release() -> dict:
 
 def native_install_command(config: dict) -> str:
     if config["published"]:
-        return f'curl -fsSL {config["linux_install_url"]} | sh\nexport PATH="$HOME/.local/bin:$PATH"'
+        return f'curl -fsSL {config["linux_install_url"]} | QIMING_RELEASE_TAG={config["stable_tag"]} sh\nexport PATH="$HOME/.local/bin:$PATH"'
     return f'git clone https://github.com/cat9999aaa/qiming-skill.git\ncd qiming-skill\ngit checkout --detach {config["source_commit"]}\nnative/scripts/build.sh\nexport PATH="$PWD/native/build:$PATH"'
 
 

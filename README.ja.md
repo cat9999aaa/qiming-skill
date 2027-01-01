@@ -19,7 +19,11 @@ qiming init --root . --dry-run
 qiming init --root .
 ```
 
-このブランチは Blood の開発版です。Linux x86_64 で動作確認済み。[ソースからビルド](native/README.md)してください。安定版バイナリはまだ公開していません。実行に Python、npm、モデル契約は不要です。
+**Blood ネイティブ CLI v1.0.0：** Linux x86_64（glibc）向け。sudo、Python、npm、モデル契約は不要です。[ソースからのビルド手順](native/README.md)もあります。
+
+```sh
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh | QIMING_RELEASE_TAG=v1.0.0 sh
+```
 
 <details>
 <summary>旧版資料：Skill で導入する v0.3 のプロジェクト用シード</summary>

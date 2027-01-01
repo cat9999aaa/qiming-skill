@@ -375,7 +375,8 @@ priv fn restore_preview_native(args:std.json.DocNode)->Reply needs {std.sys.Fs} 
     let mp=std.path.join(base,"workspace/.qiming/workspace.json")
     let .Some(text)=file_json(mp) else {return invalid("Invalid workspace manifest")}
     let md=try {std.json.Doc.parse(text)?} catch {_=>{return invalid("Invalid workspace manifest")}}
-    if bindings.get("work").is_none(){return problem("PATH_ESCAPE","work root must be bound to restore target")}
+    let own_alias=if md.root().get("roots") is .Some(r) && r.get("work").is_none() && r.get("project").is_some() {"project"}else{"work"}
+    if bindings.get(own_alias).is_none(){return problem("PATH_ESCAPE","work root must be bound to restore target")}
     let root_rows:Vec<str>=[]
     let missing:Vec<str>=[]
     if md.root().get("roots") is .Some(roots) {
@@ -386,7 +387,7 @@ priv fn restore_preview_native(args:std.json.DocNode)->Reply needs {std.sys.Fs} 
             let change:Map<str,str> =Map.new()
             if field(bindings,alias) is .Some(bound) {
                 let path=resolve(bound)
-                if alias=="work" {
+                if alias==own_alias {
                     if path!=target {return problem("PATH_ESCAPE","work root must bind to restore target")}
                     change.insert("location",quote(".."))
                 } else {change.insert("location",quote(path))}
@@ -428,11 +429,12 @@ priv fn request(input:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock,
     if field(row,"protocol")!=.Some("qiming.tool/1") || !args.is_object() { return emit(id,invalid("Invalid request protocol or arguments"))? }
     let op=field(row,"op") ?? ""
     let manifest=field(row,"workspace_manifest") ?? ""
-    if op=="init" || op=="bootstrap" || op=="materialize" || op=="bind" || op=="refresh_context" || op=="binding_preview" || op=="binding_status" { return qiming_native.onboard.protocol(id,op,manifest,args)? }
+    if op=="init" || op=="bootstrap" || op=="materialize" || op=="bind" || op=="refresh_context" || op=="binding_preview" || op=="binding_status" || op=="upgrade_preview" || op=="upgrade" { return qiming_native.onboard.protocol(id,op,manifest,args)? }
     if op=="log_event" { return qiming_native.worklog.protocol(id,op,manifest,args)? }
-    if op=="plan" || op=="apply" || op=="reconcile" { return qiming_native.transactions.protocol(id,op,manifest,args)? }
+    if op=="plan" || op=="apply" || op=="reconcile" || op=="plan_migration" || op=="deletion_preview" || op=="delete_member" || op=="record_redirect" { return qiming_native.transactions.protocol(id,op,manifest,args)? }
     if op=="lock_status" || op=="lock_break" { return qiming_native.transactions.locks_protocol(id,op,manifest,args)? }
     if op=="reindex" {return index_protocol(id,manifest,args)?}
+    if op=="bundle" || op=="restore" {return portability_protocol(id,op,manifest,args)?}
     let r=match op {
         "validate"=>validation(manifest,args)
         "check_update" => check_update_native(manifest,field(args,"channel") ?? "")

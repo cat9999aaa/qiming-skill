@@ -83,10 +83,16 @@ priv fn payload(c:Ctx,target:str,bytes:Vec<u8>) needs {std.sys.Fs} fails {std.sy
         let col=f.value;let r=try{root_for(c,fld(col,"root"),false)?}catch{_=>{continue}}
         if !std.path.is_under_in(std.path.host_flavor(),target,r){continue}
         if !qiming_native.logcheck.contains(p,col,std.path.relative(r,target)){continue}
-        let codec=fld(col,"codec");if codec!=""&&codec!="json"{fail why("SCHEMA_INVALID")}
-        let doc=try{std.json.Doc.parse(std.text.from_utf8(bytes.clone())?)?}catch{_=>{fail why("SCHEMA_INVALID")}}
+        let codec=if col.get("codec").is_some(){fld(col,"codec")}else{"json"}
+        let src=try{std.text.from_utf8(bytes.clone())?}catch{_=>{fail why("SCHEMA_INVALID")}}
+        let decoded=qiming_native.workspace.decode_source(src,codec)
+        let doc=try{std.json.Doc.parse(decoded)?}catch{_=>{fail why("SCHEMA_INVALID")}}
         if !doc.root().is_object()||!qiming_native.logcheck.unique(doc.root()){fail why("SCHEMA_INVALID")}
         if qiming_native.logcheck.secret(doc.root(),false){fail why("SECRET_VALUE_FORBIDDEN")}
+        if doc.root().get("credential_ref") is .Some(ref){
+            if !ref.is_null()&&(!ref.is_object()||ref.get("provider").and_then {move v=>v.as_str()}.is_none()||(ref.get("id").and_then {move v=>v.as_str()}.is_none()&&ref.get("object_id").and_then {move v=>v.as_str()}.is_none())){fail why("SCHEMA_INVALID")}
+        }
+        if codec=="markdown-frontmatter"{let wrapped=object("{\"body\":${q(src)}}")?;if qiming_native.logcheck.secret(wrapped.root(),false){fail why("SECRET_VALUE_FORBIDDEN")}}
     }
 }
 priv struct Item {path:str,act:str,old:str,next:str,stage:str}

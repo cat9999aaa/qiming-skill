@@ -400,14 +400,15 @@ priv fn run(op:str,mp:str,ar:std.json.DocNode,mut c:Vec<str>)->str needs {std.sy
     }
     fail bad("Unsupported operation")
 }
-priv fn emit(id:str,op:str,mp:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {
-    let c:Vec<str>=[];let status="ok";let code:u8=0;let diags="[]"
-    let result=try{run(op,mp,args,mut c)?}catch{Fault{code:key,message}=>{if key=="INVALID_INPUT"{code=2;status="error"}else{code=3;status="conflict"};diags="[{\"code\":${q(key)},\"message\":${q(message)},\"retryable\":false,\"details\":{}}]";"null"}}
-    if op=="binding_preview" && status=="ok" {let d=try{std.json.Doc.parse(result)?}catch{_=>{return 2}};let st=opt(d.root(),"status") ?? "ok";if st=="partial" || st=="conflict"{status=st;code=if st=="partial"{4}else{3};diags=getraw(d.root(),"diagnostics","[]")}}
-    std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${q(id)},\"status\":${q(status)},\"result\":$result,\"diagnostics\":$diags,\"changed\":[${std.text.join(c,",")}],\"run_id\":null}\n")?;code
+priv fn emit(id:str,op:str,mp:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {
+    let c:Vec<str>=[];let status="ok".clone();let code:u8=0;let diags="[]".clone()
+    let result=try{if op=="upgrade_preview" || op=="upgrade" {upgrade_request(op,mp,args,mut c)?}else{run(op,mp,args,mut c)?}}catch{Fault{code:key,message}=>{if key=="INVALID_INPUT"{code=2;status="error"}else{code=3;status="conflict"};diags="[{\"code\":${q(key)},\"message\":${q(message)},\"retryable\":false,\"details\":{}}]";"null"}}
+    let changed_json="[${std.text.join(c,",")}]";if (op=="upgrade_preview"||op=="upgrade")&&status=="ok"{let d=try{std.json.Doc.parse(result)?}catch{_=>{return 2}};status=(opt(d.root(),"status") ?? "error").clone();diags=getraw(d.root(),"diagnostics","[]");changed_json=getraw(d.root(),"changed","[]");result=getraw(d.root(),"result","null");code=if status=="ok"||status=="ok_with_warnings"{0u8}else if status=="partial"{4u8}else if status=="conflict"{3u8}else{2u8}}
+    if op=="binding_preview" && status=="ok" {let d=try{std.json.Doc.parse(result)?}catch{_=>{return 2}};let st=opt(d.root(),"status") ?? "ok";if st=="partial" || st=="conflict"{status=st.clone();code=if st=="partial"{4}else{3};diags=getraw(d.root(),"diagnostics","[]")}}
+    std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${q(id)},\"status\":${q(status)},\"result\":$result,\"diagnostics\":$diags,\"changed\":$changed_json,\"run_id\":null}\n")?;code
 }
-pub fn protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {emit(id,op,manifest,args)?}
-pub fn dispatch(args:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {
+pub fn protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {emit(id,op,manifest,args)?}
+pub fn dispatch(args:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {
     if args.len()<1 || args[0]!="init"{return 2};let pairs:Vec<str>=[];let used:Set<str>=Set.new();let i=1u64
     while i<args.len(){let arg=args[i].clone();i+=1;if arg=="--help" || arg=="-h"{std.sys.Stdio.write_out("qiming init [--root PATH] [--preset general|dev|writing] [--goal TEXT] [--name TEXT] [--hosts auto|codex,claude,gemini,cursor,opencode] [--entry all|agents|none] [--dry-run]\n")?;return 0};if arg=="--dry-run"{pairs.push("\"dry_run\":true");continue};if !"--root,--preset,--name,--goal,--hosts,--entry".split(",").contains(arg.clone()) || i>=args.len() || !used.insert(arg.clone()){std.sys.Stdio.eprintln("Invalid or duplicate init option: $arg");return 2};let key=std.text.strip_prefix(arg,"--") ?? "";pairs.push("${q(key)}:${q(args[i])}");i+=1}
     if !used.contains("--root"){pairs.push("\"root\":\".\"")};let d=try{std.json.Doc.parse("{${std.text.join(pairs,",")}}")?}catch{_=>{return 2}};emit("init","init","",d.root())?

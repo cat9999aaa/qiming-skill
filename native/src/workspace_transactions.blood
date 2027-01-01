@@ -67,7 +67,9 @@ priv fn change_entry(p:str,b:str,a:str)->str{"{\"path\":${q(p)},\"before_sha256\
 priv fn steps(c:Ctx,p:std.json.DocNode,xs:Vec<Item>,j:Journal,jp:str,back:bool)->qiming_native.worklogtx.Reply needs {std.sys.Fs} fails {std.sys.IoError} {
     let info=j.clone();let diff:Vec<str> = [];let allowed=stringlist(p,"parents_to_create")?
     if info.steps.len()!=xs.len()||info.backups.len()!=xs.len(){fail why("SCHEMA_INVALID")}
-    for x in xs{let h=current(x.path)?;if h!=x.old&&h!=x.next{fail why("WRITE_CONFLICT")}}
+    for i in 0..xs.len(){let x=xs[i].clone();let h=current(x.path)?;if h!=x.old&&h!=x.next{fail why("WRITE_CONFLICT")}
+        if back&&h!=x.old&&x.old!="null"{if info.backups[i] is .Some(bp){if current(bp)?!=x.old{fail why("WRITE_CONFLICT")}}else{fail why("WRITE_CONFLICT")}}
+    }
     for n in 0..xs.len(){
         let i=if back{xs.len()-n-1}else{n};let x=xs[i].clone();let actual=current(x.path)?
         let want=if back{x.old.clone()}else{x.next.clone()}
@@ -155,10 +157,19 @@ priv fn with_lock(c:Ctx,args:std.json.DocNode,op:str)->qiming_native.worklogtx.R
     }}
     std.sys.Fs.remove(lock)?;r
 }
-pub fn protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Clock,std.sys.Random} fails {std.sys.IoError}{
-    let r=try{let c=context(manifest)?
-        if op=="plan"{new_plan(c,args)?}else if op=="apply"||op=="reconcile"{with_lock(c,args,op)?}else{bad(why("INVALID_INPUT"))}
+pub fn perform(manifest:str,op:str,args:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Random} {
+    try{let c=context(manifest)?
+        if op=="plan"{new_plan(c,args)?}
+        else if op=="apply"||op=="reconcile"{with_lock(c,args,op)?}
+        else if op=="plan_migration"{migration_plan(c,args)?}
+        else if op=="record_redirect"{record_redirect_native(c,args)?}
+        else if op=="deletion_preview"{deletion_preview_native(c,child(args,"member_ref")?,child(args,"requested_scope")?)?}
+        else if op=="delete_member"{delete_native(c,args)?}
+        else{bad(why("INVALID_INPUT"))}
     }catch{e=>bad(e)}
+}
+pub fn protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Clock,std.sys.Random} fails {std.sys.IoError}{
+    let r=perform(manifest,op,args)
     std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${q(id)},\"status\":${q(r.status)},\"result\":${r.result},\"diagnostics\":${r.diag},\"changed\":${r.changed},\"run_id\":null}\n")?
     r.code
 }

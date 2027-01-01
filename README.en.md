@@ -19,7 +19,11 @@ qiming init --root . --dry-run
 qiming init --root .
 ```
 
-This is the Blood development branch, tested on Linux x86_64. [Build it from source](native/README.md). A stable binary has not yet been released. Running the CLI does not require Python, npm or a model subscription.
+**Native Blood CLI v1.0.0:** Linux x86_64 with glibc. Install for your user without sudo, Python, npm, or a model subscription. You can also [build from source](native/README.md).
+
+```sh
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh | QIMING_RELEASE_TAG=v1.0.0 sh
+```
 
 <details>
 <summary>Legacy v0.3: the Skill-based project seed</summary>

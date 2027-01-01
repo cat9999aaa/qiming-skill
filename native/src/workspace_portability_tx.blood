@@ -1,0 +1,13 @@
+namespace qiming_native.transactions
+
+// Same Plan + lock + journal as any controlled workspace change.
+pub fn restore_plan_apply(manifest:str,changes:str,intent:str)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Random} {
+    try{
+        let c=context(manifest)?
+        let a=try{std.json.Doc.parse("{\"changes\":$changes,\"intent_ref\":${q(intent)},\"expected_profile_sha256\":${q(qiming_native.worklogtx.sha(c.profilebytes))}}")?}catch{_=>{fail why("SCHEMA_INVALID")}}
+        let plan=new_plan(c,a.root())?
+        if plan.code!=0{return plan}
+        let req=try{std.json.Doc.parse("{\"plan\":${plan.result}}")?}catch{_=>{fail why("SCHEMA_INVALID")}}
+        with_lock(c,req.root(),"apply")?
+    }catch{e=>bad(e)}
+}

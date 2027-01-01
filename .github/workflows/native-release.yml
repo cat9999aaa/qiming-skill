@@ -74,17 +74,7 @@ jobs:
           set -euo pipefail
           "$BLOOD_BIN" --frozen pkg fetch
           native/scripts/build.sh
-          (cd native && "$BLOOD_BIN" --db "$QIMING_BUILD_DIR/store" test -k release)
-          python3 native/tests/locks_parity.py "$QIMING_BUILD_DIR/qiming" "$PWD/skills/qiming/scripts/qiming.py"
-          native/tests/smoke.sh "$QIMING_BUILD_DIR/qiming"
-          python3 native/tests/onboard_binding_interop.py "$QIMING_BUILD_DIR/qiming"
-          python3 native/tests/onboard_interop.py "$QIMING_BUILD_DIR/qiming"
-          python3 -m pytest -q tests
-          sh native/tests/onboard-fixture.sh "$QIMING_BUILD_DIR/qiming"
-          python3 native/tests/workspace_parity.py "$QIMING_BUILD_DIR/qiming" "$PWD/skills/qiming/scripts/qiming.py"
-          python3 native/tests/transactions_parity.py "$QIMING_BUILD_DIR/qiming" "$PWD/skills/qiming/scripts/qiming.py"
-          python3 native/tests/worklog_parity.py "$QIMING_BUILD_DIR/qiming" "$PWD/skills/qiming/scripts/qiming.py"
-          python3 native/tests/reforge_parity.py "$QIMING_BUILD_DIR/qiming" --unified
+          native/scripts/verify-native.sh "$QIMING_BUILD_DIR/qiming"
           native/scripts/release-assets.sh "$QIMING_BUILD_DIR/qiming" "$RUNNER_TEMP/upload" "$RUNNER_TEMP/tool"
           if [[ "$PUBLISH" == true ]]; then test "$("$QIMING_BUILD_DIR/qiming" --version)" = "qiming-native ${TAG#v}"; fi
       - uses: actions/upload-artifact@v4

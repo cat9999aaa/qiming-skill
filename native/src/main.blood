@@ -2,10 +2,10 @@ namespace qiming_native
 
 pub fn print_help(lang: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let title = match lang {
-        "zh-CN" => "启明 × 炼峰 · 原生开发版\n启明查项目规则；炼峰比较同一组任务的验收结果。\n"
-        "zh-TW" => "啟明 × 煉峰 · 原生開發版\n啟明查專案規則；煉峰比較同一組任務的驗收結果。\n"
-        "en" => "Qiming × Reforge · native development build\nInspect project rules and compare verified results on the same cases.\n"
-        "ja" => "啓明 × 煉峰 · ネイティブ開発版\nプロジェクトのルールを点検し、同一タスクの検証結果を比較します。\n"
+        "zh-CN" => "启明 × 炼峰 · Blood 原生版\n启明查项目规则；炼峰比较同一组任务的验收结果。\n"
+        "zh-TW" => "啟明 × 煉峰 · Blood 原生版\n啟明查專案規則；煉峰比較同一組任務的驗收結果。\n"
+        "en" => "Qiming × Reforge · native Blood CLI\nInspect project rules and compare verified results on the same cases.\n"
+        "ja" => "啓明 × 煉峰 · Blood ネイティブ版\nプロジェクトのルールを点検し、同一タスクの検証結果を比較します。\n"
         _ => { return 2 }
     }
     std.sys.Stdio.write_out(title)?
@@ -23,7 +23,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
     let a = if explicit_lang { args.slice(2, args.len()) } else { args.clone() }
     if a.len() == 0 || (a.len() == 1 && (a[0] == "--help" || a[0] == "-h")) { return print_help(lang)? }
     if a.len() == 1 && a[0] == "--version" {
-        std.sys.Stdio.write_out("qiming-native 0.1.0-dev\n")?
+        std.sys.Stdio.write_out("qiming-native 1.0.0\n")?
         return 0
     }
     if a.len()==2 && a[0]!="reforge" && (a[1]=="--help" || a[1]=="-h"){return command_help(a[0],lang)?}

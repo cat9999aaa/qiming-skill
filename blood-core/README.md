@@ -37,3 +37,30 @@ numeric overflow and underflow, whitespace, lifecycle/order interactions and a
 cases fail; the new native binary passes all 883 (including 500 seeded decimal
 parsing comparisons). Larger correctness fixtures
 are not performance benchmarks.
+
+Raw CLI input policy (still a candidate, not the default workspace path):
+`audit-registry` and `audit-lifecycle` now preserve the reference CPython JSON
+integer conversion setting, rather than silently accepting a document the
+reference rejects. It reads `PYTHONINTMAXSTRDIGITS` (default 4300, explicit 0
+unlimited, positive values 640 through 2147483647); every integral numeral,
+including inactive, ignored and overwritten duplicate-key fields, is checked.
+Floating numerals are not counted against this setting. A caller which uses
+Python's `-X int_max_str_digits` or `sys.set_int_max_str_digits` must explicitly
+forward the effective value to the native process when checking parity.
+
+The existing Blood JSON parser's 128-container budget remains unchanged.
+Unpaired UTF-16 surrogate escapes now return a nonzero native result rather
+than silently becoming U+FFFD and collapsing distinct constraints, keys or
+IDs. Python can accept some input outside that native domain (including deeper
+structures and lone surrogates). The Python workspace audit therefore remains
+the authoritative fallback; a nonzero native result must never be interpreted
+as a final clean audit or as a new business prohibition. Paired surrogate
+escapes, valid Unicode and normal duplicate keys retain their existing semantics.
+
+`python3 check_raw_registry_policy.py ./qiming-rule` exercises the reference
+file-loading path, signed 4299–5000 digit integers versus floats, overwritten
+fields, explicit/invalid reference process settings, duplicate keys, paired and
+unpaired surrogate escapes, and the documented depth fallback. On Linux with
+the verified v0.0.28 compiler, the preceding native executable fails 37/74
+checks; the new native build passes 74/74. These are correctness checks, not
+performance measurements or proof of complete Python/native equivalence.

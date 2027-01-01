@@ -269,6 +269,63 @@
         "en": "Candidate dev 6/6, holdout 0/6 vs baseline 6/6: rejected; separate judge yields 6/6 in both sets: promoted; two local runners over two rounds each 6/6 with seed unchanged; proposer ignoring stdin timed out. Synthetic fixtures, no live model race.",
         "ja": "候補の開発6/6、留保0/6対基準6/6で昇格拒否。独立判定で両群6/6になり昇格。ローカルrunner2件・2ラウンド各6/6、シード不変。stdinを読まない提案プロセスをタイムアウトで停止。合成フィクスチャであり実モデル競争ではない。"
       }
+    },
+    {
+      "id": "qiming-native-workspace-parity-12-20270102",
+      "date": "2027-01-02",
+      "tool": "qiming",
+      "source": "https://github.com/cat9999aaa/qiming-skill/blob/bff716266b9ae3fc3ec42eb41448e5428a6749f0/native/tests/verify_existing_workspace.py",
+      "operations_implemented": 12,
+      "registered_operations": 34,
+      "synthetic_parity_cases": 123,
+      "authorized_workspace_readonly_cases": 6,
+      "control_files_sha256_unchanged": 114,
+      "scope": "Linux x86_64, authorized development copy and synthetic differential cases, not production",
+      "title": {
+        "zh-CN": "启明 · 工作区协议扩展",
+        "zh-TW": "啟明 · 工作區協議擴展",
+        "en": "Qiming · expanded workspace parity",
+        "ja": "啓明 · ワークスペース比較拡張"
+      },
+      "result": {
+        "zh-CN": "12/34 原生操作，123 组差分通过；授权真实开发副本 6 次只读对照一致",
+        "zh-TW": "12/34 原生操作，123 組差分通過；授權真實開發副本 6 次唯讀對照一致",
+        "en": "12/34 native operations, 123 differential cases; 6 read-only checks on an authorized real development copy",
+        "ja": "ネイティブ操作12/34、差分123件合格。許可された実開発コピーで読取専用比較6件一致"
+      },
+      "condition": {
+        "zh-CN": "完整协议与返回码相同，114 个控制文件 SHA-256 未改变；不是生产上线或全部34项。",
+        "zh-TW": "完整協議與返回碼相同，114 個控制檔案 SHA-256 未改變；非正式上線或全部34項。",
+        "en": "Complete protocol and exit codes matched; SHA-256 unchanged for 114 control files. Not production or all 34 operations.",
+        "ja": "完全なプロトコルと終了コードが一致。制御ファイル114件のSHA-256は不変。正式配備または全34操作ではない。"
+      }
+    },
+    {
+      "id": "qiming-native-unified-26-20270102",
+      "date": "2027-01-02",
+      "tool": "qiming",
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/bff716266b9ae3fc3ec42eb41448e5428a6749f0",
+      "operations_implemented": 26,
+      "registered_operations": 34,
+      "scope": "public unified development snapshot, not stable release or complete protocol",
+      "title": {
+        "zh-CN": "启明 × 炼峰 · 统一开发快照",
+        "zh-TW": "啟明 × 煉峰 · 統一開發快照",
+        "en": "Qiming × Reforge · unified development snapshot",
+        "ja": "啓明 × 煉峰 · 統合開発スナップショット"
+      },
+      "result": {
+        "zh-CN": "原生协议覆盖 26/34",
+        "zh-TW": "原生協議涵蓋 26/34",
+        "en": "Native protocol coverage: 26/34",
+        "ja": "ネイティブプロトコル対応 26/34"
+      },
+      "condition": {
+        "zh-CN": "公开源码可核查。仍是开发预览，尚未覆盖全部旧协议或发布稳定安装版。",
+        "zh-TW": "公開原始碼可核查。仍是開發預覽，未涵蓋全部舊協議或發佈穩定安裝版。",
+        "en": "Public source snapshot. Development preview, not full legacy parity or a published stable installer.",
+        "ja": "公開ソースを確認可能。開発プレビューであり旧プロトコル全互換・安定インストーラ公開ではない。"
+      }
     }
   ],
   "locales": {

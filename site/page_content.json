@@ -16,7 +16,7 @@
     },
     "lead": {
       "home": "让 AI 从你当前的目录开始，接住今天的事，也记得明天从哪里继续。",
-      "start": "安装接入种子后，在你指定的项目目录明确启用；已有文件和规则原地保留。",
+      "start": "使用原生 qiming：源码构建或正式安装、项目初始化、炼峰审计与学习。",
       "how": "启明把项目入口、工作、会员、知识与验证状态连到同一个可接续的目录。",
       "domains": "从开发到写作、网站运营与电脑管理，目录按真实工作生长。",
       "cases": "看清起点、做了什么、留下什么，以及仍未验证的部分。",
@@ -24,13 +24,13 @@
       "prompts": "复制一句话就能开始；项目内的启明实例会先读取现场。",
       "feedback": "现场反馈与版本复测，分别说明来源、改进与验证边界。",
       "story": "我和 Agent Dark源从自己的管理模板里，把启明一点点做出来。",
-      "updates": "每次更新改了什么、解决什么问题、你该怎么用，以及哪些地方还没验证。",
+      "updates": "原生维护版本和可复核变更，以及旧 Skill 历史版本。",
       "faq": "把安装、范围、会员和安全这些常见疑问说清楚。",
       "more": "从这里进入提示词、反馈、故事、更新和常见问题。"
     },
     "summary": {
       "home": "启明是面向 AI 新手的项目本地管理 Skill，帮助 Agent 在当前目录接续任务、知识、工具与验证。",
-      "start": "在当前项目目录安装并启用启明的步骤、真实安装命令和首次使用提示词。",
+      "start": "使用原生 qiming：源码构建或正式安装、项目初始化、炼峰审计与学习。",
       "how": "启明 Skill 如何适配现有目录、预载关键上下文并管理会员、知识和工作。",
       "domains": "启明用于开发、写作、网站运营、系统管理等长期工作的具体用法。",
       "cases": "三个脱敏真实案例：电脑管理、健康项目交付，以及启明管理自己的官网。",
@@ -38,7 +38,7 @@
       "prompts": "启明 Skill 的开始、接续、工具入会、网站维护等可复制提示词。",
       "feedback": "现场反馈与版本复测，分别说明来源、改进与验证边界。",
       "story": "启明由我和 Agent Dark源在长期项目管理中沉淀，名字也有启明星的含义。",
-      "updates": "每次更新改了什么、解决什么问题、你该怎么用，以及哪些地方还没验证。",
+      "updates": "原生维护版本和可复核变更，以及旧 Skill 历史版本。",
       "faq": "回答启明 Skill 的作用范围、会员含义、凭据保存和跨 Agent 验证问题。",
       "more": "浏览启明 Skill 的提示词、用户反馈、起源、更新日志与常见问题。"
     },
@@ -92,7 +92,7 @@
     },
     "lead": {
       "home": "讓 AI 從你目前的目錄開始，接住今天的事，也知道明天從哪裡繼續。",
-      "start": "安裝接入種子後，在指定的專案目錄明確啟用；既有檔案與規則保留。",
+      "start": "使用原生 qiming：原始碼建置或正式安裝、專案初始化、煉峰審計與學習。",
       "how": "啟明把專案入口、工作、會員、知識與驗證狀態連到可接續的目錄。",
       "domains": "從開發到寫作、網站營運與電腦管理，目錄隨實際工作成長。",
       "cases": "看清起點、做過的事、留下的內容與仍未驗證的部分。",
@@ -100,13 +100,13 @@
       "prompts": "複製一句話就能開始；專案內的啟明實例會先讀取現況。",
       "feedback": "現場回饋與版本複測，分別說明來源、改善與驗證範圍。",
       "story": "我和 Agent Dark源從自己的管理範本裡，一步步做出啟明。",
-      "updates": "每次更新改了什麼、解決什麼問題、你該怎麼用，以及哪些部分尚未驗證。",
+      "updates": "原生維護版本與可複核變更、舊 Skill 歷史版本。",
       "faq": "說清楚安裝、範圍、會員與安全的常見疑問。",
       "more": "從這裡前往提示詞、回饋、故事、更新和常見問題。"
     },
     "summary": {
       "home": "啟明是面向 AI 新手的專案本地管理 Skill，幫助 Agent 在目前目錄接續任務、知識、工具與驗證。",
-      "start": "在目前專案目錄安裝並啟用啟明的步驟、真實安裝指令與首次提示詞。",
+      "start": "使用原生 qiming：原始碼建置或正式安裝、專案初始化、煉峰審計與學習。",
       "how": "啟明 Skill 如何適配現有目錄、預載關鍵脈絡並管理會員、知識與工作。",
       "domains": "啟明用於開發、寫作、網站營運、系統管理等長期工作的具體方法。",
       "cases": "三個脫敏真實案例：電腦管理、健康專案交付和啟明管理自己的官網。",
@@ -114,7 +114,7 @@
       "prompts": "啟明 Skill 的開始、接續、工具入會、網站維護等可複製提示詞。",
       "feedback": "現場回饋與版本複測，分別說明來源、改善與驗證範圍。",
       "story": "啟明由我和 Agent Dark源在長期專案管理中沉澱，名字也帶有啟明星的意思。",
-      "updates": "每次更新改了什麼、解決什麼問題、你該怎麼用，以及哪些部分尚未驗證。",
+      "updates": "原生維護版本與可複核變更、舊 Skill 歷史版本。",
       "faq": "回答啟明 Skill 的作用範圍、會員含義、憑據保存與跨 Agent 驗證問題。",
       "more": "瀏覽啟明 Skill 的提示詞、使用回饋、起源、更新紀錄與常見問題。"
     },
@@ -168,7 +168,7 @@
     },
     "lead": {
       "home": "今いるディレクトリから AI と始め、今日の仕事を次の会話につなぎます。",
-      "start": "導入用 Skill を入れた後、指定したプロジェクトで明示的に有効化します。既存ファイルは残します。",
+      "start": "ネイティブ qiming の導入、初期化、煉峰の監査と学習。",
       "how": "入口、作業、管理対象、知識、検証状態をプロジェクト内で結びます。",
       "domains": "開発、執筆、サイト運営、PC 管理まで、実際の仕事に合わせて育ちます。",
       "cases": "出発点、行ったこと、残したもの、未検証の点を示します。",
@@ -176,13 +176,13 @@
       "prompts": "一文をコピーして始められます。ローカルインスタンスはまず現状を読みます。",
       "feedback": "現場報告とバージョン再検証。出典、改善点、検証範囲を明記します。",
       "story": "私と Agent Dark源が自分たちの管理テンプレートから育てました。",
-      "updates": "各リリースの変更点、解決する問題、使い方と未検証の範囲。",
+      "updates": "ネイティブ版の変更と検証、および旧 Skill の履歴。",
       "faq": "導入、適用範囲、管理対象、機密情報について答えます。",
       "more": "プロンプト、利用報告、物語、更新履歴、質問へ。"
     },
     "summary": {
       "home": "Qiming は初心者向けのプロジェクトローカルな AI Skill。現在のディレクトリで作業、知識、ツール、検証を引き継ぎます。",
-      "start": "現在のプロジェクトで Qiming を導入する手順、実際のコマンド、最初のプロンプト。",
+      "start": "ネイティブ qiming の導入、初期化、煉峰の監査と学習。",
       "how": "既存ディレクトリに合わせ、重要な文脈を読み込み、作業と知識を継続管理する仕組み。",
       "domains": "開発、執筆、サイト運営、PC 管理などでの Qiming の使い方。",
       "cases": "匿名化した三つの実例：PC 管理、健康サービス、Qiming 自身のサイト管理。",
@@ -190,7 +190,7 @@
       "prompts": "導入、継続、ツール管理、サイト運営に使える Qiming のプロンプト。",
       "feedback": "現場報告とバージョン再検証。出典、改善点、検証範囲を明記します。",
       "story": "Qiming は私と Agent Dark源の長期の管理実践から生まれ、明けの明星にも由来します。",
-      "updates": "各リリースの変更点、解決する問題、使い方と未検証の範囲。",
+      "updates": "ネイティブ版の変更と検証、および旧 Skill の履歴。",
       "faq": "Qiming の適用範囲、管理対象、認証情報、エージェント間の検証について回答。",
       "more": "Qiming のプロンプト、利用報告、物語、更新履歴とよくある質問。"
     },
@@ -244,7 +244,7 @@
     },
     "lead": {
       "home": "Start with the folder you already have. Give your agent a place to resume tomorrow.",
-      "start": "Install the seed, then explicitly adopt Qiming in the project you choose. Keep existing files and rules.",
+      "start": "Use native qiming: source build or stable installer, initialize projects, Reforge audit and learning.",
       "how": "Connect the project entry, work, managed assets, knowledge, and verification in one recoverable directory.",
       "domains": "Development, writing, site operations, and computer care grow from the work you actually do.",
       "cases": "See each starting point, what changed, what remains, and what has not been verified.",
@@ -252,13 +252,13 @@
       "prompts": "Copy a sentence to begin. Your project instance reads the local context first.",
       "feedback": "Field reports and release retests, with sources, changes and verification limits.",
       "story": "Agent Dark源 and I grew Qiming out of our own project management template.",
-      "updates": "What changed, which problems it addresses, how to use it, and what remains unverified.",
+      "updates": "Native version and verifiable updates, plus legacy Skill history.",
       "faq": "Straight answers about setup, scope, membership, and credential handling.",
       "more": "Find prompts, feedback, the origin story, updates, and answers."
     },
     "summary": {
       "home": "Qiming is a project-local AI management Skill for beginners. Keep tasks, knowledge, tools, and verification available across agent sessions.",
-      "start": "How to install and adopt Qiming in your current project, with a real command and first prompt.",
+      "start": "Use native qiming: source build or stable installer, initialize projects, Reforge audit and learning.",
       "how": "How Qiming adapts an existing directory, loads critical context, and tracks work, members, and knowledge.",
       "domains": "Ways to use Qiming for software, writing, website operations, computer care, and other ongoing work.",
       "cases": "Three sanitized real cases: computer care, health project delivery, and managing Qiming's own website.",
@@ -266,7 +266,7 @@
       "prompts": "Copyable Qiming prompts for starting, resuming, managing tools, and maintaining a website.",
       "feedback": "Field reports and release retests, with sources, changes and verification limits.",
       "story": "Qiming grew from project management by me and Agent Dark源; its name also points to the morning star.",
-      "updates": "What changed, which problems it addresses, how to use it, and what remains unverified.",
+      "updates": "Native version and verifiable updates, plus legacy Skill history.",
       "faq": "Answers about Qiming scope, members, credential storage, and cross-agent verification.",
       "more": "Explore Qiming prompts, user feedback, origin, changelog, and common questions."
     },

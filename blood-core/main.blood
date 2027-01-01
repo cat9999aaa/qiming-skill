@@ -184,8 +184,159 @@ test "duplicate normalized ID is rejected even if excluded" {
     assert audit_groups(rows).is_none()
 }
 
+
+// Parse Python's ISO calendar and week date spellings using Gregorian primitives.
+priv fn digits(cs: Vec<u32>, start: u64, end: u64) -> Option<u64> {
+    let v: u64 = 0
+    for i in start..end {
+        if cs[i] < 48 || cs[i] > 57 { return .None }
+        v = v * 10 + (cs[i] - 48).to_u64()
+    }
+    .Some(v)
+}
+
+priv fn week_start(year: i32) -> i64 {
+    let jan4 = std.time.Date { year: year, month: std.time.Month(1), day: std.time.Day(4) }
+    let wd: i64 = match std.time.weekday(jan4) {
+        .Mon => 0
+        .Tue => 1
+        .Wed => 2
+        .Thu => 3
+        .Fri => 4
+        .Sat => 5
+        .Sun => 6
+    }
+    std.time.days_from_civil(jan4) - wd
+}
+
+priv fn iso_date(s: str) -> Option<u64> {
+    let cs: Vec<u32> = []
+    for c in s.chars() { let u: u32 = c
+        cs.push(u) }
+    if cs.len() < 7 || cs.len() > 10 { return .None }
+    let .Some(year) = digits(cs, 0, 4) else { return .None }
+    if year < 1 || year > 9999 { return .None }
+    let ext = cs[4] == 45
+    let off: u64 = if ext { 5 } else { 4 }
+    if cs[off] == 87 {
+        if cs.len() != off + 3 && cs.len() != off + (if ext { 5 } else { 4 }) { return .None }
+        let .Some(week) = digits(cs, off + 1, off + 3) else { return .None }
+        let day: u64 = 1
+        if cs.len() > off + 3 {
+            let dpos = off + (if ext { 4 } else { 3 })
+            if ext && cs[off+3] != 45 { return .None }
+            let .Some(d) = digits(cs, dpos, dpos+1) else { return .None }
+            day = d
+        }
+        if week < 1 || week > 53 || day < 1 || day > 7 { return .None }
+        let start = week_start(year.to_i32())
+        let target = start + (week-1).to_i64() * 7 + (day-1).to_i64()
+        if target >= week_start(year.to_i32()+1) { return .None }
+        let d = std.time.civil_from_days(target)
+        if d.year < 1 || d.year > 9999 { return .None }
+        return .Some(d.year.to_u64()*10000 + d.month.to_u64()*100 + d.day.to_u64())
+    }
+    let dpos: u64 = if ext { 8 } else { 6 }
+    if cs.len() != dpos+2 || (ext && cs[7] != 45) { return .None }
+    let .Some(month) = digits(cs, off, off+2) else { return .None }
+    let .Some(day) = digits(cs, dpos, dpos+2) else { return .None }
+    let v = year*10000 + month*100 + day
+    if !valid_date(v) { return .None }
+    .Some(v)
+}
+
+priv fn truthy(n: std.json.DocNode) -> bool {
+    match n.kind() {
+        .Null => false
+        .Bool => n.as_bool() ?? false
+        .Number => (n.as_f64() ?? 1.0) != 0.0
+        .Str => (n.as_str() ?? "").len() > 0
+        .Array | .Object => n.len() > 0
+    }
+}
+
+@derive(std.Json)
+pub struct LifecycleAudit {
+    pub included_ids: Vec<str>
+    pub expired_temporary: Vec<str>
+    pub review_hard: Vec<str>
+    pub missing_evidence: Vec<str>
+}
+
+// Validate raw JSON schema, status, lifecycle, and evidence; canonicalizing
+// rule values for native grouping remains a separate porting step.
+pub fn audit_lifecycle(root: std.json.DocNode, today: u64) -> Option<LifecycleAudit> {
+    if !root.is_array() || !valid_date(today) { return .None }
+    let ids: Set<str> = Set.new()
+    let included: Vec<str> = []
+    let expired: Vec<str> = []
+    let hard: Vec<str> = []
+    let missing: Vec<str> = []
+    for i in 0..root.len() {
+        let .Some(row) = root.at(i) else { return .None }
+        if !row.is_object() { return .None }
+        let .Some(id_node) = row.get("id") else { return .None }
+        let .Some(kind_node) = row.get("kind") else { return .None }
+        let .Some(scope_node) = row.get("scope") else { return .None }
+        let .Some(key_node) = row.get("key") else { return .None }
+        let .Some(id) = id_node.as_str() else { return .None }
+        let .Some(kind_s) = kind_node.as_str() else { return .None }
+        let .Some(scope) = scope_node.as_str() else { return .None }
+        let .Some(key) = key_node.as_str() else { return .None }
+        if !has_nonspace(id) || !has_nonspace(scope) || !has_nonspace(key) || !ids.insert(id.clone()) || row.get("value").is_none() { return .None }
+        let kind: Kind = match kind_s {
+            "hard" => .Hard
+            "preference" => .Preference
+            "temporary" => .Temporary
+            "hypothesis" => .Hypothesis
+            _ => { return .None }
+        }
+        if row.get("status") is .Some(status) {
+            if (status.as_str() ?? "") != "active" { continue }
+        }
+        let expiry: u64 = 0
+        if row.get("expires_at") is .Some(node) {
+            if !node.is_null() {
+                let .Some(date_s) = node.as_str() else { return .None }
+                let .Some(d) = iso_date(date_s) else { return .None }
+                expiry = d
+            }
+        }
+        let verdict = disposition(kind, true, expiry, today)
+        if verdict == .ExpiredTemporary { expired.push(id.clone())
+            continue }
+        if verdict == .ReviewHard { hard.push(id.clone()) }
+        if kind != .Hard {
+            let has_evidence = if row.get("evidence_ref") is .Some(ev) { truthy(ev) } else { false }
+            if !has_evidence { missing.push(id.clone()) }
+        }
+        included.push(id.clone())
+    }
+    .Some(LifecycleAudit { included_ids: move included, expired_temporary: move expired, review_hard: move hard, missing_evidence: move missing })
+}
+
+test "raw lifecycle honors expiry, status, and evidence" {
+    let doc = std.json.Doc.parse("[{\"id\":\"a\",\"scope\":\"s\",\"key\":\"k\",\"kind\":\"temporary\",\"value\":null,\"expires_at\":\"20261230\"},{\"id\":\"b\",\"scope\":\"s\",\"key\":\"k\",\"kind\":\"hard\",\"value\":null,\"expires_at\":\"2026-W53-3\"},{\"id\":\"c\",\"scope\":\"s\",\"key\":\"k\",\"kind\":\"preference\",\"value\":null,\"evidence_ref\":[]}]")?
+    let .Some(result) = audit_lifecycle(doc.root(), 20261231) else { assert false
+        return }
+    assert result.expired_temporary == ["a"]
+    assert result.review_hard == ["b"]
+    assert result.included_ids == ["b","c"]
+    assert result.missing_evidence == ["c"]
+}
+
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
     let a = std.os.args()
+    if a.len() > 0 && a[0] == "audit-lifecycle" {
+        if a.len() != 2 { return 2 }
+        let .Some(today) = iso_date(a[1]) else { return 2 }
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let doc = std.json.Doc.parse(input)?
+        let .Some(result) = audit_lifecycle(doc.root(), today) else { return 2 }
+        std.sys.Stdio.write_out(std.json.encode(result))?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
     if a.len() > 0 && a[0] == "audit-groups" {
         if a.len() > 2 { return 2 }
         let input = if a.len() == 2 { a[1].clone() } else { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? }

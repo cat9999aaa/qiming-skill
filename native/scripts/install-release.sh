@@ -3,7 +3,12 @@
 # Default: latest stable official repository release, installed into ~/.local/bin.
 set -eu
 case "$(uname -s)/$(uname -m)" in Linux/x86_64) :;; *) echo 'No verified binary for this OS/architecture. Linux x86_64 (glibc) is the currently tested target.' >&2; exit 2;; esac
-getconf GNU_LIBC_VERSION >/dev/null 2>&1 || { echo 'This Linux build requires glibc.' >&2; exit 2; }
+glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null) || { echo 'This Linux build requires glibc 2.36 or newer.' >&2; exit 2; }
+# Compare numeric components; lexical comparison would mistake 2.9 for a new version.
+if ! printf '%s\n' "$glibc" | awk '$1=="glibc" && $2 ~ /^[0-9]+\.[0-9]+(\.[0-9]+)?$/ {split($2,v,"."); if(v[1]+0>2 || (v[1]+0==2 && v[2]+0>=36)) ok=1} END {exit !ok}'; then
+    printf 'Unsupported C library (%s). This release requires glibc 2.36 or newer; no system libraries were changed.\n' "$glibc" >&2
+    exit 2
+fi
 prefix=${QIMING_PREFIX:-"$HOME/.local"}
 case "$prefix" in /*) :;; *) echo 'QIMING_PREFIX must be an absolute path.' >&2; exit 2;; esac
 name=qiming-linux-x86_64

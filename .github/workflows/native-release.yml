@@ -19,12 +19,22 @@ permissions: {}
 jobs:
   build:
     runs-on: ubuntu-24.04
+    container: debian:12-slim
     permissions: { contents: read }
     env:
       COMMIT: ${{ inputs.commit }}
       TAG: ${{ inputs.tag }}
       PUBLISH: ${{ inputs.publish }}
     steps:
+      - name: Use the real Debian 12 build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git gh jq file binutils clang-19 gcc libc6-dev python3 python3-venv util-linux
+          test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.36"
+          cat /etc/os-release
+          clang-19 --version
       - name: Check selectors
         shell: bash
         run: |
@@ -38,6 +48,9 @@ jobs:
       - name: Check release source
         shell: bash
         run: |
+          # The Actions checkout is owned by the mounted runner UID, not the container UID.
+          # Trust this exact checkout only; keep Git ownership checks for every other directory.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           test "$(git rev-parse HEAD)" = "$COMMIT"
           if [[ "$PUBLISH" == true ]]; then
             test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$COMMIT"
@@ -59,8 +72,8 @@ jobs:
           tar -xzf "$RUNNER_TEMP/blood.tgz" -C "$RUNNER_TEMP/tool"
           echo "BLOOD_BIN=$RUNNER_TEMP/tool/blood" >> "$GITHUB_ENV"
           echo "QIMING_BUILD_DIR=$RUNNER_TEMP/qiming-build" >> "$GITHUB_ENV"
-          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
-          test -x /usr/lib/llvm-18/bin/clang
+          echo "/usr/lib/llvm-19/bin" >> "$GITHUB_PATH"
+          test -x /usr/lib/llvm-19/bin/clang
           "$RUNNER_TEMP/tool/blood" --version
       - name: Install test dependencies (not native runtime dependencies)
         shell: bash
@@ -72,22 +85,71 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Permission-interruption tests must run as an ordinary user: root can write
+          # through chmod(0555) and would invalidate the test's real I/O failure.
+          uid=$(stat -c '%u' "$GITHUB_WORKSPACE")
+          gid=$(stat -c '%g' "$GITHUB_WORKSPACE")
+          test "$uid" -ne 0
+          # Checkout ran under the container UID; return this disposable workspace's
+          # entries to its runner owner. Do not dereference tracked symlinks.
+          chown -hR "$uid:$gid" "$GITHUB_WORKSPACE"
+          ci_home="$RUNNER_TEMP/qiming-ci-home"
+          install -d -o "$uid" -g "$gid" -m 0700 "$ci_home"
+          install -d -o "$uid" -g "$gid" "$QIMING_BUILD_DIR" "$RUNNER_TEMP/upload"
+          export HOME="$ci_home"
+          setpriv --reuid="$uid" --regid="$gid" --clear-groups --inh-caps=-all --bounding-set=-all --ambient-caps=-all --no-new-privs bash --noprofile --norc -e -o pipefail <<'QIMING_CI'
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          echo "Build and tests run as UID $(id -u) on $(getconf GNU_LIBC_VERSION)"
           # The fresh runner has no workspace receipts for the two locked official packages.
           "$BLOOD_BIN" pkg fetch
           git diff --exit-code HEAD -- package.lock
           "$BLOOD_BIN" --frozen pkg fetch
           native/scripts/build.sh
+          native/scripts/check-linux-abi.sh "$QIMING_BUILD_DIR/qiming"
           native/scripts/verify-native.sh "$QIMING_BUILD_DIR/qiming"
           native/scripts/release-assets.sh "$QIMING_BUILD_DIR/qiming" "$RUNNER_TEMP/upload" "$RUNNER_TEMP/tool"
           if [[ "$PUBLISH" == true ]]; then test "$("$QIMING_BUILD_DIR/qiming" --version)" = "qiming-native ${TAG#v}"; fi
+          QIMING_CI
       - uses: actions/upload-artifact@v4
         with:
           name: qiming-native-linux-x86_64
           path: ${{ runner.temp }}/upload/
           if-no-files-found: error
+  verify-bookworm:
+    # Exercise the exact uploaded bytes in a fresh runtime image with no compiler or Python.
+    needs: build
+    runs-on: ubuntu-24.04
+    container: debian:12-slim
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qiming-native-linux-x86_64
+          path: assets
+      - name: Install and execute in Debian 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.36"
+          cat /etc/os-release
+          cd assets
+          sha256sum -c qiming-linux-x86_64.sha256
+          sha256sum -c install.sh.sha256
+          sha256sum -c qiming-NOTICES.txt.sha256
+          export QIMING_PREFIX="$RUNNER_TEMP/runtime-prefix"
+          sh install.sh --local-assets .
+          qiming="$QIMING_PREFIX/bin/qiming"
+          "$qiming" --version
+          mkdir "$RUNNER_TEMP/demo-workspace"
+          cd "$RUNNER_TEMP/demo-workspace"
+          run_native() { env -i HOME="$RUNNER_TEMP" PATH=/nonexistent "$qiming" "$@"; }
+          run_native init --root . --preset dev
+          printf '%s\n' '{"protocol":"qiming.tool/1","request_id":"bookworm","op":"inspect","args":{"start_dir":"."}}' | run_native --stdin | grep '"request_id":"bookworm","status":"ok"'
+          printf '%s\n' '[{"model":"A","baseline":{"cases":"k","passed":0,"total":1,"elapsed_ns":1},"candidate":{"cases":"k","passed":1,"total":1,"elapsed_ns":9}}]' | run_native reforge compare | grep -x candidate
   publish:
     if: ${{ inputs.publish }}
-    needs: build
+    needs: [build, verify-bookworm]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     env:
@@ -108,5 +170,5 @@ jobs:
           sha256sum -c qiming-linux-x86_64.sha256
           sha256sum -c install.sh.sha256
           sha256sum -c qiming-NOTICES.txt.sha256
-          gh release create "$TAG" qiming-linux-x86_64 qiming-linux-x86_64.sha256 install.sh install.sh.sha256 qiming-NOTICES.txt qiming-NOTICES.txt.sha256 --verify-tag --draft --title "启明 × 炼峰 $TAG" --notes "Source: $COMMIT. Linux x86_64 / glibc. No Python or npm runtime required."
+          gh release create "$TAG" qiming-linux-x86_64 qiming-linux-x86_64.sha256 install.sh install.sh.sha256 qiming-NOTICES.txt qiming-NOTICES.txt.sha256 --verify-tag --draft --title "启明 × 炼峰 $TAG" --notes "Source: $COMMIT. Linux x86_64 / glibc 2.36+ (verified Debian 12 install and execution). No Python or npm runtime required."
           gh release edit "$TAG" --draft=false

@@ -19,10 +19,10 @@ qiming init --root . --dry-run
 qiming init --root .
 ```
 
-**Blood ネイティブ CLI v1.0.0：** Linux x86_64（glibc）向け。sudo、Python、npm、モデル契約は不要です。[ソースからのビルド手順](native/README.md)もあります。
+**Blood ネイティブ CLI v1.0.1：** Linux x86_64（v1.0.1 以降は glibc 2.36 以上、v1.0.0 は 2.38 以上）向け。sudo、Python、npm、モデル契約は不要です。[ソースからのビルド手順](native/README.md)もあります。
 
 ```sh
-curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh | QIMING_RELEASE_TAG=v1.0.0 sh
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/latest/download/install.sh | sh
 ```
 
 <details>

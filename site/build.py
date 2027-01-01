@@ -29,7 +29,7 @@ def e(value: object) -> str:
 
 def asset_url(name: str) -> str:
     """Give changed static files a new URL so cached CSS/JS cannot outlive HTML."""
-    if name not in {"style.css", "app.js"}:
+    if name not in {"style.css", "app.js", "blood-adapted.css"}:
         raise ValueError("unsupported versioned asset")
     digest = hashlib.sha256((HERE / "assets" / name).read_bytes()).hexdigest()[:12]
     return f"/assets/{name}?v={digest}"
@@ -244,55 +244,53 @@ def working_details(locale, article_href, fit):
             f'<p class="guide-link-row" id="full-guide"><a href="{e(article_href)}">{e(fit["long_label"])} ↗</a><span>{e(fit["long_note"])}</span></p></section>')
 
 
-def dual_dashboard(locale: str, t: dict) -> str:
-    data = json.loads((HERE / "battle_records.json").read_text(encoding="utf-8"))
-    d = data["locales"][locale]
-    if set(data["locales"]) != set(LOCALES):
-        raise ValueError("battle records require four locales")
-    ids = [record["id"] for record in data["records"] + data["verification"]]
-    if len(ids) != len(set(ids)):
-        raise ValueError("battle record IDs must be unique; do not repeat historical evidence")
-    command = "npx skills add cat9999aaa/qiming-skill --skill qiming"
-    metrics = []
-    for row in data["records"]:
-        before, after = row["before"], row["after"]
-        if before <= 0 or after < 0:
-            raise ValueError("invalid measurement")
-        change = (after / before - 1) * 100
-        peak = max(before, after)
-        precision = 6 if row["unit"] == "ms" else 0
-        values = [f"{value:.{precision}f} {row['unit']}" for value in (before, after)]
-        bars = "".join(f'<div class="battle-bar"><span>{e(d[key])}</span><i style="--bar:{value/peak*100:.3f}%"></i><b>{e(label)}</b></div>' for key,value,label in zip(("before","after"),(before,after),values,strict=True))
-        metrics.append(f'<article class="battle-card"><span class="battle-status">● {e(d["local"])} / {e(row["date"])}</span><h3>{e(d[row["label"]])}</h3><strong class="battle-number">{change:+.1f}%</strong>{bars}<p>{e(d[row["note"]])}</p></article>')
-    checks = []
-    for row in data["verification"]:
-        source = row.get("source")
-        source_link = f'<a href="{e(source)}">{e(d["source"])} ↗</a>' if source else f'<span>{e(d["source"])}</span>'
-        if source and not source.startswith("https://github.com/cat9999aaa/qiming-skill/"):
-            raise ValueError("unsupported public evidence source")
-        checks.append(f'<article class="battle-card check-card {e(row["tool"])}"><span class="battle-status">◉ {e(d["candidate"])} / {e(row["date"])}</span><h3>{e(d[row["tool"]])}</h3><p>{e(d[row["note"]])}</p>{source_link}</article>')
-    return (f'<section class="dual-hero wrap"><div><p class="dual-kicker"><span>✳</span> {e(d["kicker"])} / FIELD SYSTEMS</p><h1>{e(d["headline"])}</h1><p class="dual-lead">{e(d["lead"])}</p><div class="dual-actions"><a class="dual-primary" href="{route(locale,"start")}">{e(d["install"])} ↗</a><a class="dual-secondary" href="#battle-records">{e(d["proof"])} ↓</a></div></div><div class="dual-visual"><img src="/assets/dual-drops.svg" width="1000" height="500" alt=""><span>01 / QIMING <b>+</b> 02 / REFORGE</span></div><div class="dual-install"><span>GET STARTED / 01</span><div><code>{e(command)}</code>{copy_button(command,t)}</div><small>{e(d["install_note"])}</small></div><div class="dual-tools"><article><i class="drop rose"></i><h2>{e(d["qiming"])}</h2><p>{e(d["qiming_desc"])}</p></article><article><i class="drop violet"></i><h2>{e(d["reforge"])}</h2><p>{e(d["reforge_desc"])}</p></article></div></section>'
-            f'<section class="battle wrap" id="battle-records" style="scroll-margin-top:110px"><div class="battle-head"><div><p class="dual-kicker">002 / EVIDENCE</p><h2>{e(d["records"])}</h2></div><span>DATA / {e(data["updated"])}</span></div><p>{e(d["records_note"])}</p><div class="battle-grid">{"".join(metrics+checks)}</div><p class="battle-boundary">{e(d["no_claim"])}</p><div class="dual-credits"><div><span class="dual-kicker">MADE BY</span><h3>{e(d["author"])}</h3><a href="https://dashen.wang/">dashen.wang ↗</a> · <a href="https://x.com/dashen_wang">@dashen_wang ↗</a></div><div><span class="dual-kicker">OPEN RESEARCH / MIT</span><p>{e(d["policy"])}</p><a href="https://github.com/cat9999aaa/qiming-skill/blob/main/LICENSE">MIT License ↗</a> · <a href="https://github.com/the-shop/mitnc">MITNC initiative ↗</a></div></div></section>')
+def home_data(locale: str) -> dict:
+    return json.loads((HERE / "home_dual.json").read_text(encoding="utf-8"))[locale]
+
+
+def home_header(locale: str) -> str:
+    d = home_data(locale)
+    langs = "".join(f'<a href="{route(code)}" lang="{code}" hreflang="{code}"{(" aria-current=" + chr(34) + "page" + chr(34)) if code == locale else ""}>{e(label)}</a>' for code,label in LANG_LABELS.items())
+    return f'<header class="rd-top" id="top"><a href="{route(locale,"updates")}">{e(d["updates"])}</a><a href="{route(locale,"start")}">{e(d["docs"])}</a><nav class="rd-langs" aria-label="Languages">{langs}</nav></header>'
+
+
+def home_footer(locale: str, p: dict) -> str:
+    d = home_data(locale)
+    evidence = json.loads((HERE/"battle_records.json").read_text(encoding="utf-8"))["locales"][locale]
+    links = " · ".join(f'<a href="{route(locale,page)}">{e(p["labels"][page])}</a>' for page in ("how","domains","cases","articles","prompts","feedback","story","faq"))
+    return (f'<footer class="rd-foot"><nav>{links}</nav><p>{e(d["footer"])} <a href="https://dashen.wang/">AI 最严厉的父亲</a> · <a href="https://x.com/dashen_wang">@dashen_wang</a> · © 2026–2027 王大神 · <a href="https://github.com/cat9999aaa/qiming-skill/blob/main/LICENSE">MIT</a> · <a href="https://blood-lang.org/">Blood</a> / <a href="/assets/blood-license.txt">Anomaly MIT notice</a></p><p>{e(evidence["policy"])} <a href="https://github.com/the-shop/mitnc">MITNC</a></p></footer>')
+
 
 def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
-    files = "".join(f'<li>{e(item)}</li>' for item in t["panel_files"])
-    units = "".join(f'<span>{e(item)}</span>' for item in t["panel_units"])
-    cards = "".join(link_card(locale, key, p, i) for i, key in enumerate(("how", "domains", "cases"), 1))
-    return (dual_dashboard(locale, t) + f'<section class="hero wrap legacy-hero"><div class="hero-copy"><span class="eyebrow">✦ {e(t["hero_tag"])}</span>'
-            f'<h2>{e(" ".join(t["hero_lines"]))}</h2><p class="hero-lead">{e(t["hero_lead"])}</p>'
-            f'<div class="hero-actions">{link(locale, "start", t["hero_primary"], "button primary")}'
-            f'{link(locale, "cases", t["hero_secondary"], "button secondary")}</div>'
-            f'<p class="scope-note">{e(p["scope_note"])}</p></div>'
-            f'<div class="terminal"><div class="terminal-top"><span>QIMING / WORKSPACE</span><span>● READY</span></div>'
-            f'<div class="terminal-body"><div class="terminal-block"><small>01 / {e(t["panel_source"])}</small><ul>{files}</ul></div>'
-            f'<div class="terminal-transfer">↓ {e(t["panel_arrow"])}</div>'
-            f'<div class="terminal-block green"><small>02 / {e(t["panel_instance"])}</small><div class="unit-grid">{units}</div></div>'
-            f'</div><div class="terminal-foot">PROJECT-LOCAL · Q/01</div></div></section>'
-            f'<section class="statement"><div class="wrap"><span>※</span><p>{e(t["statement"])}</p></div></section>'
-            f'{before_after(locale)}'
-            f'{fit_panel(fit, article_href)}'
-            f'<section class="page-section wrap"><div class="section-heading"><span class="eyebrow">EXPLORE / 03</span>'
-            f'<h2>{e(p["section_more"])}</h2></div><div class="card-grid">{cards}</div></section>')
+    d = home_data(locale)
+    data = json.loads((HERE/"battle_records.json").read_text(encoding="utf-8"))
+    assert len({row["id"] for row in data["records"] + data["verification"]}) == len(data["records"] + data["verification"])
+    command = "npx skills add cat9999aaa/qiming-skill --skill qiming"
+    lead = e(d["lead"]).replace("&lt;q&gt;",'<span class="rd-highlight">').replace("&lt;/q&gt;","</span>").replace("&lt;r&gt;",'<span class="rd-highlight violet">').replace("&lt;/r&gt;","</span>")
+    drop = '<svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 0C8 7 0 15 0 21a12 11 0 0 0 24 0C24 15 16 7 12 0Z"/></svg>'
+    button_labels = dict(t, prompt_copy=d["copy"], prompt_copied=d["copied"])
+    panels = "".join(f'<div class="install__panel" data-install-panel="{key}"{"" if key=="agent" else " hidden"}><div class="install__command"><code class="install__code">{e(value)}</code>{copy_button(value,button_labels)}</div></div>' for key,value in (("agent",d["agentPrompt"]),("terminal",command)))
+    install_tabs = "".join(f'<button class="install__tab" data-install-tab="{key}" role="tab" aria-selected="{str(key=="terminal").lower()}">{e(d[key])}</button>' for key in ("agent","terminal"))
+    panels = panels.replace('data-install-panel="agent"','data-install-panel="agent" hidden').replace('data-install-panel="terminal" hidden','data-install-panel="terminal"')
+    rows = []
+    for row in data["records"]:
+        before,after = row["before"],row["after"]
+        if before<=0 or after<0: raise ValueError("invalid measurement")
+        ratio=after/before
+        precision=6 if row["unit"]=="ms" else 0
+        rows.append(f'<div class="rd-bench-row"><span>{e(d[row["label"]])}</span><div class="rd-meter" aria-label="{e(d["before"])}"><i style="--bar:{min(ratio,1)*100:.3f}%"></i></div><span class="rd-delta">{(ratio-1)*100:+.1f}%</span><span class="rd-values">{before:.{precision}f} → {after:.{precision}f} {e(row["unit"])}</span></div>')
+    bounties = []
+    for row in data.get("bounties", []):
+        if not str(row.get("source", "")).startswith("https://"):
+            raise ValueError("bounty evidence must be a public HTTPS source")
+        bounties.append(f'<div class="rd-bench-row"><span>{e(row["title"][locale])}</span><span>{e(row["outcome"][locale])}</span><span>{e(row["amount"])}</span><a href="{e(row["source"])}">↗</a></div>')
+    bounty_rows = "".join(bounties) if bounties else f'<p class="rd-caption">{e(d["bountyNone"])}</p>'
+    controls = "".join(f'<button type="button" data-action="{key}">{e(d[key])}</button>' for key in ("play","pause","replay","next"))
+    def demo(kind):
+        safe_labels = json.dumps({key:d[key] for key in ("done","dedup","bytes","retry","recommend","verify")},ensure_ascii=False)
+        return (f'<section class="band" id="{kind}"><div class="band__rail"><h2>{e(d["qTitle" if kind=="qiming" else "rTitle"])}</h2><p class="band__lead">{e(d["qLead" if kind=="qiming" else "rLead"])}</p></div><div class="band__body rd-demo" data-demo="{kind}" data-labels="{e(safe_labels)}"><div class="rd-demo-controls">{controls}</div><div class="rd-signal" data-track aria-hidden="true"></div><div class="rd-demo-view"><div class="rd-terminal"><b>{e(d["input"])}</b><pre data-input></pre></div><div class="rd-terminal"><b>{e(d["output"])}</b><pre data-output></pre></div></div><p class="rd-live" data-status aria-live="polite"></p></div></section>')
+    return (f'<section class="rd-hero"><h1><span class="rd-word">{drop}{e(d["q"])}</span><span class="plus">+</span><span class="rd-word violet">{drop}{e(d["r"])}</span></h1><p class="rd-lead">{lead}</p><p class="rd-note">{e(d["note"])}</p><div class="install"><div class="install__bar"><div class="install__tabs" role="tablist">{install_tabs}</div></div>{panels}</div><div class="rd-links"><a href="https://github.com/cat9999aaa/qiming-skill">★ GitHub ↗</a><a href="{route(locale,"start")}">{e(d["start"])} ↗</a><a href="#battle-records">{e(d["bench"])} ↓</a></div></section>'
+      f'<section class="band" id="battle-records"><div class="band__rail"><h2>{e(d["bench"])}</h2><p class="band__lead">{e(d["benchLead"])}</p><a href="https://github.com/cat9999aaa/qiming-skill/blob/main/site/battle_records.json">{e(d["bench"])} JSON ↗</a></div><div class="band__body"><div class="rd-bench-head"><span>{e(d["bench"])}</span><span>{e(d["before"])}</span><span>Δ</span><span>raw</span></div>{"".join(rows)}<p class="rd-caption">{e(d["scope"].replace("2027-01-02",data["updated"]))}</p></div></section>'+demo("qiming")+demo("reforge")+f'<section class="band" id="bounties"><div class="band__rail"><h2>{e(d["bounties"])}</h2><p class="band__lead">{e(d["bountyNote"])}</p></div><div class="band__body">{bounty_rows}</div></section>')
 
 
 def start(locale: str, t: dict, p: dict, repo_url: str | None) -> str:
@@ -502,14 +500,14 @@ def render(locale: str, t: dict, repo_url: str | None, site_url: str, page: str 
   <link rel="icon" href="/assets/favicon.ico" sizes="any">
   <link rel="icon" href="/assets/dual-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{asset_url('style.css')}">
-  <script type="application/ld+json">{structured}</script>
+{f'<link rel="stylesheet" href="{asset_url("blood-adapted.css")}">' if page=="home" and not article else ""}<script type="application/ld+json">{structured}</script>
   <script src="{asset_url('app.js')}" defer></script>
 </head>
-<body{f' class="article-page"' if article else ''}>
+<body{' class="article-page"' if article else ' class="rd-page"' if page=="home" else ''}>
   <a class="skip-link" href="#main">{e(t['skip'])}</a>
-  {header(locale, page, p)}
+  {home_header(locale) if page=="home" and not article else header(locale, page, p)}
   <main id="main">{longform_article(article, locale, p['labels'], articles) if article else page_body(locale, page, t, p, fit, repo_url, articles)}</main>
-  {footer(locale, p, t)}
+  {home_footer(locale,p) if page=="home" and not article else footer(locale, p, t)}
 </body>
 </html>
 '''
@@ -557,7 +555,7 @@ def build(out: Path, repo_url: str | None, site_url: str) -> None:
             (target / "index.html").write_text(render(locale, content[locale], repo_url, site_url, "articles", pages[locale], fits[locale], articles, item), encoding="utf-8")
     assets = out / "assets"
     assets.mkdir(parents=True, exist_ok=True)
-    for name in ("style.css", "app.js", "logo.svg", "favicon.ico", "dual-drops.svg", "dual-mark.svg"):
+    for name in ("style.css", "app.js", "logo.svg", "favicon.ico", "dual-drops.svg", "dual-mark.svg", "blood-adapted.css", "blood-license.txt"):
         shutil.copyfile(HERE / "assets" / name, assets / name)
     (out / "release.json").write_text(json.dumps({"repo_url": repo_url, "site_url": site_url, "published": bool(repo_url), **{key: value for key, value in json.loads((HERE.parent / "skills/qiming/assets/contracts/version.json").read_text(encoding="utf-8")).items() if key in {"version", "release", "release_channel"}}}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nSitemap: {site_url}/sitemap.xml\n", encoding="utf-8")

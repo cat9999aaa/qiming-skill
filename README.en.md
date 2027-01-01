@@ -1,29 +1,14 @@
-<p align="center"><img width="900" src="site/assets/dual-drops.svg" alt="Qiming and Reforge — dual engine"/></p>
-
 # Qiming + Reforge
 
-**Move work forward. Leave evidence behind.**
+<img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
 
-[简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [English](README.en.md)
+Give coding agents **continuity** without repeated context. **Measure development outcomes**, find repeated failures, and recommend what to try next.
 
-Qiming preserves direction and project context. Reforge measures speed and quality using real feedback. Less redundant process, more useful work.
+[官网 / Website](https://qiming.dashen.wang/) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [English](README.en.md)
 
-- **Qiming** — Understand the workspace, preserve context, and resume work. The existing Skill is available; its Blood-native candidate is being verified.
-- **Reforge** — Measure results, time and quality; make improvements replayable and comparable. Blood candidate; not a team-wide deployment.
+**AI 最严厉的父亲** · [dashen.wang](https://dashen.wang/) · [@dashen_wang](https://x.com/dashen_wang) · © 2026–2027 王大神
 
-[🌐 See the evidence](https://qiming.dashen.wang/en/#battle-records) · [Evidence data](site/battle_records.json)
-
-```sh
-npx skills add cat9999aaa/qiming-skill --skill qiming
-```
-
-Install the seed; it does not adopt the project automatically. Enable it explicitly in the target directory. Reforge is a separate candidate, not a public installer yet.
-
-**AI 最严厉的父亲** · [dashen.wang](https://dashen.wang/) · [@dashen_wang](https://x.com/dashen_wang)
-
-© 2026–2027 王大神. Existing MIT copyright and contributor attribution remain intact.
-
-**OPEN RESEARCH / MIT** — We support fair, open AI research and oppose asymmetric research restrictions by Anthropic. This statement does not restrict MIT-granted rights and is not an adoption of MITNC. [MIT](LICENSE) · [MITNC initiative](https://github.com/the-shop/mitnc)
+We support fair, open AI research and oppose asymmetric research restrictions by Anthropic. This statement does not restrict MIT-granted rights and is not an adoption of MITNC. [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
 ---
 

@@ -1,29 +1,14 @@
-<p align="center"><img width="900" src="site/assets/dual-drops.svg" alt="Qiming and Reforge — dual engine"/></p>
+# 啓明 + 煉峰
 
-# 啓明 Qiming + 煉峰 Reforge
+<img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
 
-**作業を前へ。結果に証拠を。**
+開発 Agent が **前回の作業を続けられる** ように、重複した文脈を減らします。**開発結果を記録** し、繰り返す失敗を見つけ、次の手を提案します。
 
-[简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [English](README.en.md)
+[官网 / Website](https://qiming.dashen.wang/) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [English](README.en.md)
 
-Qiming（啓明）はプロジェクトの方向と文脈を維持。Reforge（煉峰）は実際のフィードバックで開発の速度と品質を測定します。余計な工程を増やさず、作業を前進させます。
+**AI 最严厉的父亲** · [dashen.wang](https://dashen.wang/) · [@dashen_wang](https://x.com/dashen_wang) · © 2026–2027 王大神
 
-- **啓明 Qiming** — 作業環境を理解し、文脈を残し、作業を再開。既存 Skill は利用可能で、Blood ネイティブ候補を検証中。
-- **煉峰 Reforge** — 結果・時間・品質のフィードバックから重複作業を見つけ、改善を再現・比較。Blood 候補であり、全員への導入は未完了。
-
-[🌐 実測結果を見る](https://qiming.dashen.wang/ja/#battle-records) · [Evidence data](site/battle_records.json)
-
-```sh
-npx skills add cat9999aaa/qiming-skill --skill qiming
-```
-
-シードのインストールだけでは自動適用されません。対象ディレクトリで明示的に有効化してください。Reforge は独立した候補であり、公開インストーラはまだありません。
-
-**AI 最严厉的父亲** · [dashen.wang](https://dashen.wang/) · [@dashen_wang](https://x.com/dashen_wang)
-
-© 2026–2027 王大神. Existing MIT copyright and contributor attribution remain intact.
-
-**OPEN RESEARCH / MIT** — 公平で開かれた AI 研究を支持し、Anthropic による非対称な研究制限に反対します。この声明は MIT が許諾する権利を制限せず、MITNC の採用を意味しません。 [MIT](LICENSE) · [MITNC initiative](https://github.com/the-shop/mitnc)
+公平で開かれた AI 研究を支持し、Anthropic による非対称な研究制限に反対します。この声明は MIT が許諾する権利を制限せず、MITNC の採用を意味しません。 [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
 ---
 

@@ -503,8 +503,189 @@ priv fn json_int_limit_ok(n: std.json.DocNode, limit: u64) -> bool {
     }
 }
 
+
+// Exact Python Unicode 15.0.0 Nd table. Caller supplies its effective
+// unicodedata.unidata_version; other versions retain the Python route.
+priv fn decimal_15(u: u32) -> bool {
+    if (u >= 48 && u <= 57) { return true }
+    if (u >= 1632 && u <= 1641) { return true }
+    if (u >= 1776 && u <= 1785) { return true }
+    if (u >= 1984 && u <= 1993) { return true }
+    if (u >= 2406 && u <= 2415) { return true }
+    if (u >= 2534 && u <= 2543) { return true }
+    if (u >= 2662 && u <= 2671) { return true }
+    if (u >= 2790 && u <= 2799) { return true }
+    if (u >= 2918 && u <= 2927) { return true }
+    if (u >= 3046 && u <= 3055) { return true }
+    if (u >= 3174 && u <= 3183) { return true }
+    if (u >= 3302 && u <= 3311) { return true }
+    if (u >= 3430 && u <= 3439) { return true }
+    if (u >= 3558 && u <= 3567) { return true }
+    if (u >= 3664 && u <= 3673) { return true }
+    if (u >= 3792 && u <= 3801) { return true }
+    if (u >= 3872 && u <= 3881) { return true }
+    if (u >= 4160 && u <= 4169) { return true }
+    if (u >= 4240 && u <= 4249) { return true }
+    if (u >= 6112 && u <= 6121) { return true }
+    if (u >= 6160 && u <= 6169) { return true }
+    if (u >= 6470 && u <= 6479) { return true }
+    if (u >= 6608 && u <= 6617) { return true }
+    if (u >= 6784 && u <= 6793) { return true }
+    if (u >= 6800 && u <= 6809) { return true }
+    if (u >= 6992 && u <= 7001) { return true }
+    if (u >= 7088 && u <= 7097) { return true }
+    if (u >= 7232 && u <= 7241) { return true }
+    if (u >= 7248 && u <= 7257) { return true }
+    if (u >= 42528 && u <= 42537) { return true }
+    if (u >= 43216 && u <= 43225) { return true }
+    if (u >= 43264 && u <= 43273) { return true }
+    if (u >= 43472 && u <= 43481) { return true }
+    if (u >= 43504 && u <= 43513) { return true }
+    if (u >= 43600 && u <= 43609) { return true }
+    if (u >= 44016 && u <= 44025) { return true }
+    if (u >= 65296 && u <= 65305) { return true }
+    if (u >= 66720 && u <= 66729) { return true }
+    if (u >= 68912 && u <= 68921) { return true }
+    if (u >= 69734 && u <= 69743) { return true }
+    if (u >= 69872 && u <= 69881) { return true }
+    if (u >= 69942 && u <= 69951) { return true }
+    if (u >= 70096 && u <= 70105) { return true }
+    if (u >= 70384 && u <= 70393) { return true }
+    if (u >= 70736 && u <= 70745) { return true }
+    if (u >= 70864 && u <= 70873) { return true }
+    if (u >= 71248 && u <= 71257) { return true }
+    if (u >= 71360 && u <= 71369) { return true }
+    if (u >= 71472 && u <= 71481) { return true }
+    if (u >= 71904 && u <= 71913) { return true }
+    if (u >= 72016 && u <= 72025) { return true }
+    if (u >= 72784 && u <= 72793) { return true }
+    if (u >= 73040 && u <= 73049) { return true }
+    if (u >= 73120 && u <= 73129) { return true }
+    if (u >= 73552 && u <= 73561) { return true }
+    if (u >= 92768 && u <= 92777) { return true }
+    if (u >= 92864 && u <= 92873) { return true }
+    if (u >= 93008 && u <= 93017) { return true }
+    if (u >= 120782 && u <= 120831) { return true }
+    if (u >= 123200 && u <= 123209) { return true }
+    if (u >= 123632 && u <= 123641) { return true }
+    if (u >= 124144 && u <= 124153) { return true }
+    if (u >= 125264 && u <= 125273) { return true }
+    if (u >= 130032 && u <= 130041) { return true }
+    false
+}
+
+priv fn python_white(u: u32) -> bool {
+    (u >= 9 && u <= 13) || (u >= 28 && u <= 32) || u == 133 || u == 160 || u == 5760 || (u >= 8192 && u <= 8202) || u == 8232 || u == 8233 || u == 8239 || u == 8287 || u == 12288
+}
+
+priv fn line_break(u: u32) -> bool {
+    (u >= 10 && u <= 13) || (u >= 28 && u <= 30) || u == 133 || u == 8232 || u == 8233
+}
+
+@derive(std.Json)
+pub struct LineEvidence {
+    pub locations: Vec<str>
+}
+
+@derive(std.Json)
+pub struct LineAudit {
+    pub exact_duplicates: Vec<LineEvidence>
+}
+
+priv fn consume_line(cs: Vec<u32>, start: u64, end: u64, name: str, n: u64, mut fence: bool, mut lines: Map<str, Vec<str>>) {
+    let lo = start
+    let hi = end
+    while lo < hi && python_white(cs[lo]) { lo += 1 }
+    while hi > lo && python_white(cs[hi-1]) { hi -= 1 }
+    if hi-lo >= 3 && ((cs[lo] == 96 && cs[lo+1] == 96 && cs[lo+2] == 96) || (cs[lo] == 126 && cs[lo+1] == 126 && cs[lo+2] == 126)) {
+        fence = !fence
+        return
+    }
+    if fence || lo == hi || cs[lo] == 35 || cs[lo] == 124 { return }
+    if hi-lo >= 4 && cs[lo] == 60 && cs[lo+1] == 33 && cs[lo+2] == 45 && cs[lo+3] == 45 { return }
+    if hi-lo >= 2 && (cs[lo] == 45 || cs[lo] == 42 || cs[lo] == 43) && cs[lo+1] == 32 { lo += 2 }
+    else {
+        let digit_end = lo
+        while digit_end < hi && decimal_15(cs[digit_end]) { digit_end += 1 }
+        if digit_end > lo && hi-digit_end >= 2 && (cs[digit_end] == 46 || cs[digit_end] == 41) && cs[digit_end+1] == 32 {
+            lo = digit_end+2
+        }
+    }
+    let normalized = ""
+    let pending = false
+    for i in lo..hi {
+        if python_white(cs[i]) { pending = !normalized.is_empty() }
+        else {
+            if pending { normalized.push(" ") }
+            std.text.push_scalar(mut normalized, cs[i])
+            pending = false
+        }
+    }
+    if normalized.is_empty() { return }
+    let location = name.clone()
+    location.push(":")
+    std.text.push_u64(mut location,n)
+    lines.push_entry(move normalized, move location)
+}
+
+// Input is the ordered text snapshots already read/authorized by the Python
+// workspace layer. No filesystem access, semantic conclusions or mutations.
+pub fn audit_lines(root: std.json.DocNode) -> Option<LineAudit> {
+    if !root.is_array() { return .None }
+    let lines: Map<str, Vec<str>> = Map.new()
+    for d in 0..root.len() {
+        let .Some(doc) = root.at(d) else { return .None }
+        if !doc.is_object() { return .None }
+        let .Some(name_node) = doc.get("name") else { return .None }
+        let .Some(text_node) = doc.get("text") else { return .None }
+        let .Some(name) = name_node.as_str() else { return .None }
+        let .Some(text) = text_node.as_str() else { return .None }
+        let cs: Vec<u32> = []
+        for c in text.chars() { let scalar: u32 = c
+            cs.push(scalar) }
+        let fence = false
+        let start: u64 = 0
+        let n: u64 = 1
+        let i: u64 = 0
+        while i < cs.len() {
+            if line_break(cs[i]) {
+                consume_line(cs,start,i,name,n,mut fence,mut lines)
+                if cs[i] == 13 && i+1 < cs.len() && cs[i+1] == 10 { i += 1 }
+                start = i+1
+                n += 1
+            }
+            i += 1
+        }
+        if start < cs.len() { consume_line(cs,start,cs.len(),name,n,mut fence,mut lines) }
+    }
+    let duplicates: Vec<LineEvidence> = []
+    for locations in lines.values_view() {
+        if locations.len()>1 { duplicates.push(LineEvidence { locations: locations.clone() }) }
+    }
+    .Some(LineAudit { exact_duplicates: move duplicates })
+}
+
+
+test "exact text audit preserves first occurrence and fence state per source" {
+    let doc = std.json.Doc.parse("[{\"name\":\"start\",\"text\":\"a\\nb\\nb\\na\\n~~~\\nhide\"},{\"name\":\"conventions\",\"text\":\"hide\\nb\\na\"}]")?
+    let .Some(audit) = audit_lines(doc.root()) else { assert false
+        return }
+    assert audit.exact_duplicates.len() == 2
+    assert audit.exact_duplicates[0].locations == ["start:1","start:4","conventions:3"]
+    assert audit.exact_duplicates[1].locations == ["start:2","start:3","conventions:2"]
+}
+
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
     let a = std.os.args()
+    if a.len() > 0 && a[0] == "audit-lines" {
+        if a.len() != 2 || a[1] != "15.0.0" { return 2 }
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let doc = std.json.Doc.parse_with(input, std.json.ParseOptions { max_depth: std.json.MAX_DEPTH, surrogates: .Reject })?
+        let .Some(result) = audit_lines(doc.root()) else { return 2 }
+        std.sys.Stdio.write_out(std.json.encode(result))?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
     if a.len() > 0 && a[0] == "audit-registry" {
         if a.len() != 2 { return 2 }
         let .Some(today) = iso_date(a[1]) else { return 2 }

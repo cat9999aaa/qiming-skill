@@ -64,3 +64,21 @@ unpaired surrogate escapes, and the documented depth fallback. On Linux with
 the verified v0.0.28 compiler, the preceding native executable fails 37/74
 checks; the new native build passes 74/74. These are correctness checks, not
 performance measurements or proof of complete Python/native equivalence.
+
+The experimental native `audit-lines 15.0.0` subcommand accepts a JSON
+array of ordered `{"name":"startup.md","text":"..."}` snapshots on stdin.
+It returns only `exact_duplicates` location groups in first occurrence order,
+matching the Python text check (not semantic analysis). The host still owns
+source access, UTF-8 decoding, manifest/registry validation and source
+fingerprints. Pass the actual Python `unicodedata.unidata_version`; only
+15.0.0 is supported by this native candidate. Other Unicode versions or an
+unsupported/error input must retain the Python route. The default Python
+audit is unchanged. No filesystem writes or rule retirement are performed.
+
+Run `python3 check_exact_lines.py ./qiming-rule` with Python Unicode 15.0.0.
+The reference test uses the actual `audit_constraints` function and exercises
+line endings, Unicode decimal digits and whitespace, literal-space prefixes,
+fence state, ordering, seeded compositions and unsupported inputs. The older
+binary rejected all 125 valid cases; the new native binary passed all 125
+on Linux, plus all seven invalid/unsupported-input checks (132/132).
+This is correctness evidence, not a performance benchmark.

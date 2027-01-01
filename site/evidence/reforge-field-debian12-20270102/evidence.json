@@ -1,0 +1,152 @@
+{
+  "schema": "reforge-field-adoption/1",
+  "date_beijing": "2027-01-02",
+  "scope": "One real public release workflow repair; not a synthetic demonstration, not customer/commerce data, not whole-team productivity.",
+  "task": "qiming-v1.0.1-debian12",
+  "official_release": {
+    "tag": "v1.0.1",
+    "source_commit": "90411e1fec4026118fa8facf9c4167822bfdc391",
+    "published_at": "2027-01-01T20:07:19Z",
+    "url": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v1.0.1",
+    "binary_sha256": "c9ff345641700fd3b84153f954c0a0c69be67372b63b525a594fe5de6f757fe1",
+    "source_issue": "https://github.com/cat9999aaa/qiming-skill/pull/18"
+  },
+  "ci_log_observations": [
+    {
+      "run": 53190490136,
+      "job": 164714495579,
+      "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53190490136/job/164714495579",
+      "label": "source_check_failed",
+      "observed_reason": "checkout ownership mismatch",
+      "start_utc": "2027-01-01T19:50:18.9072763Z",
+      "end_utc": "2027-01-01T19:50:18.9454879Z",
+      "elapsed_seconds_from_log_timestamps": 0.038,
+      "end_observation": "2027-01-01T19:50:18.9454879Z fatal: detected dubious ownership in repository at '<ephemeral-public-checkout>'"
+    },
+    {
+      "run": 53190802286,
+      "job": 164715472773,
+      "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53190802286/job/164715472773",
+      "label": "permission_test_failed",
+      "observed_reason": "root execution invalidated read-only directory fault injection",
+      "start_utc": "2027-01-01T19:53:10.9472289Z",
+      "end_utc": "2027-01-01T19:54:23.2206033Z",
+      "elapsed_seconds_from_log_timestamps": 72.273,
+      "end_observation": "2027-01-01T19:54:23.2206033Z AssertionError: real failed replacement returns partial",
+      "compile_interval_seconds": 45.954,
+      "compile_interval_start_utc": "2027-01-01T19:53:20.5711547Z",
+      "compile_interval_end_utc": "2027-01-01T19:54:06.5257386Z"
+    },
+    {
+      "run": 53191221459,
+      "job": 164716814402,
+      "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53191221459/job/164716814402",
+      "label": "ownership_under_nonroot_failed",
+      "observed_reason": "checkout metadata still belonged to root",
+      "start_utc": "2027-01-01T19:56:41.0968328Z",
+      "end_utc": "2027-01-01T19:56:45.9761405Z",
+      "elapsed_seconds_from_log_timestamps": 4.88,
+      "end_observation": "2027-01-01T19:56:45.9761405Z error: Could not access 'HEAD'"
+    },
+    {
+      "run": 53191465323,
+      "job": 164717616279,
+      "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53191465323/job/164717616279",
+      "label": "preflight_build_success",
+      "observed_reason": "Debian 12, ordinary uid, full test and assets",
+      "start_utc": "2027-01-01T19:59:14.2905951Z",
+      "end_utc": "2027-01-01T20:01:38.1142184Z",
+      "elapsed_seconds_from_log_timestamps": 143.824,
+      "end_observation": "2027-01-01T20:01:38.1142184Z PASS: release assets install verified locally; corrupt asset and unsupported libc refused."
+    },
+    {
+      "run": 53191465323,
+      "job": 164718970167,
+      "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53191465323/job/164718970167",
+      "label": "preflight_runtime_success",
+      "observed_reason": "fresh Debian 12 install, native init inspect and reforge compare",
+      "start_utc": "2027-01-01T20:01:52.6776148Z",
+      "end_utc": "2027-01-01T20:01:52.8073017Z",
+      "elapsed_seconds_from_log_timestamps": 0.13,
+      "end_observation": "2027-01-01T20:01:52.8073017Z candidate"
+    },
+    {
+      "run": 53192120550,
+      "job": 164719660312,
+      "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53192120550/job/164719660312",
+      "label": "tag_build_success",
+      "observed_reason": "exact release tag, Debian 12 full test and assets",
+      "start_utc": "2027-01-01T20:04:04.2415911Z",
+      "end_utc": "2027-01-01T20:05:56.0295927Z",
+      "elapsed_seconds_from_log_timestamps": 111.788,
+      "end_observation": "2027-01-01T20:05:56.0295927Z PASS: release assets install verified locally; corrupt asset and unsupported libc refused."
+    },
+    {
+      "run": 53192120550,
+      "job": 164720651367,
+      "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53192120550/job/164720651367",
+      "label": "tag_runtime_success",
+      "observed_reason": "independent runtime test of artifact",
+      "start_utc": "2027-01-01T20:06:13.9739864Z",
+      "end_utc": "2027-01-01T20:06:14.1009295Z",
+      "elapsed_seconds_from_log_timestamps": 0.127,
+      "end_observation": "2027-01-01T20:06:14.1009295Z candidate"
+    },
+    {
+      "run": 53192120550,
+      "job": 164720738736,
+      "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53192120550/job/164720738736",
+      "label": "draft_promotion_failed",
+      "observed_reason": "provider HTTP 500 after verified assets and draft creation",
+      "start_utc": "2027-01-01T20:06:23.0861673Z",
+      "end_utc": "2027-01-01T20:06:26.4256083Z",
+      "elapsed_seconds_from_log_timestamps": 3.339,
+      "end_observation": "2027-01-01T20:06:26.4256083Z HTTP 500 (https://api.github.com/repos/cat9999aaa/qiming-skill/releases/506855329)"
+    }
+  ],
+  "counts": {
+    "preflight_failures": 3,
+    "preflight_successes": 1,
+    "provider_status_failures_after_asset_verification": 1,
+    "official_public_release": 1
+  },
+  "classification": {
+    "required_control": "Observed technical controls in source/CI logs; count is not a human approval count.",
+    "scope_change": "A new explicitly changed candidate and execution context; not an unchanged repeated workflow.",
+    "workflow_approval": "No record of a duplicate identical human/workflow approval in this case. Do not invent one.",
+    "overdesign": "No evidence for a native overdesign event classification in selected public logs; retain directly observed engineering rework separately.",
+    "unknown_duration": "Omit minutes when timing is unknown; include extra duration='unknown'. Native audit defaults omitted minutes to 0 for numeric accumulation, not real measured zero.",
+    "interval": "Measured start-to-end log marker interval of selected stage; no queue time, setup, other steps or savings inferred."
+  },
+  "single_observed_waste": {
+    "description": "A full Blood compile in the root-container context before real permission-interruption testing failed (root can write through chmod(0555)). Existing checkout/UID validation needed to happen in the final execution identity before compiler start.",
+    "failed_stage_interval_seconds": 72.273,
+    "compile_log_interval_seconds": 45.954,
+    "source": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53190802286/job/164715472773",
+    "optimization": "Use the final build identity from the start, with the existing UID, actual checkout ownership and exact HEAD checks before package fetch/build. The final #18 already implements these same-job checks. Do not add a separate approval layer or remove tests.",
+    "actual_saved_minutes": "unknown; no controlled same-case before/after comparison"
+  },
+  "reward": {
+    "comparison_run": false,
+    "why": "No matched baseline measuring the same cases under identical machine/runner conditions. Failed environment setup does not constitute comparable performance baseline.",
+    "verified_outcome": "Immutable public release v1.0.1; standalone official binary independently downloaded, checksum verified, actual glibc 2.36 loader --version succeeds. Final clean Debian 12 CI build and runtime succeeded.",
+    "measured_net_speedup": "unknown"
+  },
+  "privacy": "All external source references are public project CI/PR/release artifacts; no raw private logs, customer data, machine identifiers, credentials or private project paths.",
+  "real_reforge_adoption": {
+    "cli_version": "qiming-native 1.0.1",
+    "cli_binary_sha256": "c9ff345641700fd3b84153f954c0a0c69be67372b63b525a594fe5de6f757fe1",
+    "command": "qiming reforge audit events.jsonl",
+    "event_count": 11,
+    "events_sha256": "cfaa3fbf4926e671afbad086e1a3dac6ecfded5e2c5bc363695c89984d7bb924",
+    "audit_sha256": "a961bafa449ed800473bdcfb1b764958e6597485c7e70da1ca08a96768c904e7",
+    "audit_output": {
+      "duplicate_workflow_requests": 0,
+      "required_controls": 8,
+      "overdesign_observations": 0,
+      "avoidable_minutes_estimate": 0.0,
+      "decision": "review-only"
+    },
+    "note": "Zero estimated avoidable minutes means no measurable duplicated approval in selected classified events; actual failed CI stage intervals are recorded separately. No compare, no policy changes."
+  }
+}

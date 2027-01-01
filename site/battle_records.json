@@ -142,6 +142,43 @@
   ],
   "verification": [
     {
+      "id": "reforge-real-release-audit-20270102",
+      "date": "2027-01-02",
+      "tool": "reforge",
+      "source": "https://github.com/cat9999aaa/qiming-skill/blob/main/site/evidence/reforge-field-debian12-20270102/evidence.json",
+      "native_cli_version": "1.0.1",
+      "binary_sha256": "c9ff345641700fd3b84153f954c0a0c69be67372b63b525a594fe5de6f757fe1",
+      "events_file": "site/evidence/reforge-field-debian12-20270102/events.jsonl",
+      "audit_file": "site/evidence/reforge-field-debian12-20270102/audit.json",
+      "events_sha256": "cfaa3fbf4926e671afbad086e1a3dac6ecfded5e2c5bc363695c89984d7bb924",
+      "event_count": 11,
+      "audit_output": {
+        "duplicate_workflow_requests": 0,
+        "required_controls": 8,
+        "overdesign_observations": 0,
+        "avoidable_minutes_estimate": 0.0,
+        "decision": "review-only"
+      },
+      "title": {
+        "zh-CN": "炼峰 · 真实开发回放",
+        "zh-TW": "煉峰 · 真實開發回放",
+        "en": "Reforge · real release retrospective",
+        "ja": "煉峰 · 実リリースの振り返り"
+      },
+      "result": {
+        "zh-CN": "11 条真实 CI 事件，8 项必要技术核验、0 次重复审批",
+        "zh-TW": "11 條真實 CI 事件，8 項必要技術核驗、0 次重複審批",
+        "en": "11 real CI events; 8 required checks; 0 duplicate approvals",
+        "ja": "実 CI イベント11件、必要な確認8件、重複承認0件"
+      },
+      "condition": {
+        "zh-CN": "v1.0.1 的 Debian 12 修复。一次失败步骤日志区间 72.273 秒，其中编译间隔 45.954 秒；原因是 root 运行使只读目录故障测试失真。将既有检查移到编译前的最终普通 UID 环境。没有对照样本，不报告节省时长或提速；炼峰只读审计，无规则变更。",
+        "zh-TW": "v1.0.1 的 Debian 12 修復。一次失敗步驟日誌區間 72.273 秒，其中編譯間隔 45.954 秒；原因是 root 執行使唯讀目錄故障測試失真。將既有檢查移到編譯前的最終普通 UID 環境。沒有對照樣本，不報告節省時長或提速；煉峰唯讀稽核，未變更規則。",
+        "en": "Debian 12 repair for v1.0.1. A failed CI step had a 72.273-second log interval including a 45.954-second compile interval: root invalidated the read-only-directory fault test. Run existing checks under the final ordinary UID before compiling. No matched baseline, claimed savings or acceleration; read-only audit, no rule changes.",
+        "ja": "v1.0.1 の Debian 12 修正。失敗した CI ステップのログ区間は72.273秒、コンパイル区間は45.954秒。root 実行で読み取り専用ディレクトリの異常系試験が成立しなかった。既存の確認を最終的な一般 UID でコンパイル前に行う。対照データはなく、短縮・高速化を主張しない。読み取り専用監査、ルール変更なし。"
+      }
+    },
+    {
       "id": "qiming-reforge-debian12-compat-v1.0.1",
       "date": "2027-01-02",
       "tool": "qiming + reforge",

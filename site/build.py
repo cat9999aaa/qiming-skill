@@ -262,6 +262,19 @@ def native_install_command(config: dict) -> str:
     return f'git clone https://github.com/cat9999aaa/qiming-skill.git\ncd qiming-skill\ngit checkout --detach {config["source_commit"]}\nnative/scripts/build.sh\nexport PATH="$PWD/native/build:$PATH"'
 
 
+def native_platforms(config: dict, d: dict, t: dict) -> str:
+    labels=dict(t,prompt_copy=d["copy"],prompt_copied=d["copied"])
+    def command(value):
+        return f'<div class="install__command"><code class="install__code">{e(value)}</code>{copy_button(value,labels)}</div>'
+    install=native_install_command(config)
+    linux_value,path=(install.split("\n",1) if config["published"] else (install,""))
+    optional=f'<p>{e(d["pathOptional"])}</p>{command(path)}' if path else ""
+    linux=f'<details class="platform-install" open><summary>{e(d["linuxLabel"])}</summary><p>{e(d["linuxAvailable"] if config["published"] else d["linuxPreview"])}</p>{command(linux_value)}{optional}</details>'
+    unsupported="".join(f'<details class="platform-install"><summary>{e(d[key+"Label"])}</summary><p>{e(d[key+"Unavailable"])}</p></details>' for key in ("mac","windows"))
+    mobile=f'<details class="platform-install"><summary>{e(d["mobileLabel"])}</summary><p>{e(d["mobileAvailable"] if config["published"] else d["mobilePreview"])}</p>{command(linux_value)}</details>'
+    return f'<div class="platform-options">{linux}{unsupported}{mobile}</div>'
+
+
 def home_data(locale: str) -> dict:
     return json.loads((HERE / "home_dual.json").read_text(encoding="utf-8"))[locale]
 
@@ -285,15 +298,14 @@ def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
     assert len({row["id"] for row in data["records"] + data["verification"]}) == len(data["records"] + data["verification"])
     release=native_release()
     command = "qiming init --root . --dry-run\nqiming init --root ."
-    install_command = native_install_command(release)
     reforge_command = "qiming reforge audit reforge/examples/events.jsonl\nqiming reforge learn spec.json"
-    d=dict(d, terminal=d["qimingCli"], nativeInstall=d["nativeInstall"] if release["published"] else d["sourceBuild"])
+    d=dict(d, terminal=d["qimingCli"], nativeInstall=d["platformInstall"])
     version=release["stable_tag"] if release["published"] else release["preview_version"]
     status=d["stableVersion"] if release["published"] else d["previewVersion"]
     lead = e(d["lead"]).replace("&lt;q&gt;",'<span class="rd-highlight">').replace("&lt;/q&gt;","</span>").replace("&lt;r&gt;",'<span class="rd-highlight violet">').replace("&lt;/r&gt;","</span>")
     drop = '<svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 0C8 7 0 15 0 21a12 11 0 0 0 24 0C24 15 16 7 12 0Z"/></svg>'
     button_labels = dict(t, prompt_copy=d["copy"], prompt_copied=d["copied"])
-    panels = "".join(f'<div class="install__panel" data-install-panel="{key}"{"" if key=="agent" else " hidden"}><div class="install__command"><code class="install__code">{e(value)}</code>{copy_button(value,button_labels)}</div></div>' for key,value in (("agent",d["agentPrompt"]),("terminal",command),("reforgeCli",reforge_command),("nativeInstall",install_command)))
+    panels = "".join(f'<div class="install__panel" data-install-panel="{key}"{"" if key=="agent" else " hidden"}><div class="install__command"><code class="install__code">{e(value)}</code>{copy_button(value,button_labels)}</div></div>' for key,value in (("agent",d["agentPrompt"]),("terminal",command),("reforgeCli",reforge_command)))+f'<div class="install__panel" data-install-panel="nativeInstall" hidden>{native_platforms(release,d,t)}</div>'
     install_tabs = "".join(f'<button class="install__tab" data-install-tab="{key}" role="tab" aria-selected="{str(key=="terminal").lower()}">{e(d[key])}</button>' for key in ("agent","terminal","reforgeCli","nativeInstall"))
     panels = panels.replace('data-install-panel="agent"','data-install-panel="agent" hidden').replace('data-install-panel="terminal" hidden','data-install-panel="terminal"')
     rows = []
@@ -342,13 +354,13 @@ def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
 def start(locale: str, t: dict, p: dict, repo_url: str | None) -> str:
     d=home_data(locale);release=native_release()
     version=release["stable_tag"] if release["published"] else release["preview_version"]
-    title=d["nativeInstall"] if release["published"] else d["sourceBuild"]
+    title=d["platformInstall"]
     note=d["installNote"] if release["published"] else d["buildNote"]
     def command_panel(heading, commands, hint):
         blocks="".join(f'<div class="install__command"><code class="install__code">{e(command)}</code>{copy_button(command,t)}</div>' for command in commands)
         return f'<section class="band"><div class="band__rail"><h2>{e(heading)}</h2><p class="band__lead">{e(hint)}</p></div><div class="band__body install">{blocks}</div></section>'
     return (f'<section class="rd-doc-content"><div class="rd-doc-version"><strong>{e(d["stableVersion"] if release["published"] else d["previewVersion"])} · {e(version)}</strong> · <a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a></div>'
-        +command_panel(title,[native_install_command(release)],note)
+        +f'<section class="band"><div class="band__rail"><h2>{e(title)}</h2><p class="band__lead">{e(note)}</p></div><div class="band__body install">{native_platforms(release,d,t)}</div></section>'
         +command_panel(d["initTitle"],["qiming init --root . --dry-run","qiming init --root ."],d["initNote"])
         +command_panel(d["reforgeTitle"],["qiming reforge audit reforge/examples/events.jsonl","qiming reforge learn spec.json"],d["reforgeNote"])
         +command_panel(d["helpTitle"],["qiming version","qiming --lang en --help","qiming check-update --channel stable"],d["helpNote"])

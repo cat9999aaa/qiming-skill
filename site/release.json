@@ -5,7 +5,11 @@
   "native": {
     "preview_version": "1.0.0",
     "source_url": "https://github.com/cat9999aaa/qiming-skill/tree/f297310884d2e213e44a1824c2f54c141e151985/native",
-    "stable_tag": null,
-    "linux_install_url": null
+    "stable_tag": "v1.0.0",
+    "linux_install_url": "https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh",
+    "release_source_commit": "7f2d5c5c9a1ef2627b773c3650c1d89b6b2f9d7f",
+    "linux_binary_bytes": 7509984,
+    "linux_binary_sha256": "afc8d534494d56b535275c08936ebdc2c37cb8b905ae12fbb344afe587b3052a",
+    "installer_sha256": "68dee4c82ec7914339e054b3e381d026cadf9512e3019367c2c0d8865312e282"
   }
 }

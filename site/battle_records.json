@@ -142,6 +142,31 @@
   ],
   "verification": [
     {
+      "id": "qiming-release-published-v1",
+      "date": "2027-01-02",
+      "tool": "qiming + reforge",
+      "source": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v1.0.0",
+      "binary_sha256": "afc8d534494d56b535275c08936ebdc2c37cb8b905ae12fbb344afe587b3052a",
+      "title": {
+        "zh-CN": "正式发布 v1.0.0",
+        "zh-TW": "正式發佈 v1.0.0",
+        "en": "v1.0.0: public release",
+        "ja": "v1.0.0 正式公開"
+      },
+      "result": {
+        "zh-CN": "Linux x86_64 · 7,509,984 字节",
+        "zh-TW": "Linux x86_64 · 7,509,984 位元組",
+        "en": "Linux x86_64 · 7,509,984 bytes",
+        "ja": "Linux x86_64 · 7,509,984 バイト"
+      },
+      "condition": {
+        "zh-CN": "正式 Release 提供独立程序、安装器、第三方许可及 SHA-256。耗时样本来自同源本地构建，原始数据分别标识二进制。",
+        "zh-TW": "正式 Release 提供獨立程式、安裝器、第三方授權與 SHA-256。耗時樣本來自同源本機建置，原始資料分別識別二進位檔。",
+        "en": "The release includes a standalone executable, installer, notices and SHA-256 checksums. Timings below identify the separately built benchmark executable from the same source.",
+        "ja": "単体実行ファイル、インストーラ、ライセンス表示、SHA-256 を公開。計測は同一ソースのローカルビルドで実施し、実行ファイルのハッシュを記録。"
+      }
+    },
+    {
       "id": "qiming-reforge-v1-native-34",
       "date": "2027-01-02",
       "tool": "qiming + reforge",

@@ -10,7 +10,19 @@ Give coding agents **continuity** without repeated context. **Measure developmen
 
 We support fair, open AI research and oppose asymmetric research restrictions by Anthropic. This statement does not restrict MIT-granted rights and is not an adoption of MITNC. [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
----
+## Use the native CLI
+
+From your project, preview the files Qiming would add, then adopt it. Your existing work stays in place.
+
+```sh
+qiming init --root . --dry-run
+qiming init --root .
+```
+
+This is the Blood development branch, tested on Linux x86_64. [Build it from source](native/README.md). A stable binary has not yet been released. Running the CLI does not require Python, npm or a model subscription.
+
+<details>
+<summary>Legacy v0.3: the Skill-based project seed</summary>
 
 ## Qiming Skill
 
@@ -69,3 +81,5 @@ The two smoke checks used synthetic project records. They are not the complete 3
 Operational guides: [English quickstart](skills/qiming/references/quickstart.en.md), [tools](skills/qiming/references/tools.en.md), [profile](skills/qiming/references/profile.en.md), [adaptation](skills/qiming/references/adapt.en.md). Other references and generated guidance remain primarily Chinese.
 
 Version/update checks: `python3 .qiming/qiming-user/scripts/qiming.py version --workspace-manifest .qiming/workspace.json` and `python3 .qiming/qiming-user/scripts/qiming.py check-update --workspace-manifest .qiming/workspace.json`. [Guide](skills/qiming/references/updates.en.md). This release uses the preview channel; checks never overwrite project rules.
+
+</details>

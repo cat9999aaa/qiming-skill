@@ -428,11 +428,13 @@ priv fn request(input:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock,
     if field(row,"protocol")!=.Some("qiming.tool/1") || !args.is_object() { return emit(id,invalid("Invalid request protocol or arguments"))? }
     let op=field(row,"op") ?? ""
     let manifest=field(row,"workspace_manifest") ?? ""
-    if op=="init" || op=="bootstrap" || op=="materialize" || op=="bind" || op=="refresh_context" { return qiming_native.onboard.protocol(id,op,manifest,args)? }
+    if op=="init" || op=="bootstrap" || op=="materialize" || op=="bind" || op=="refresh_context" || op=="binding_preview" || op=="binding_status" { return qiming_native.onboard.protocol(id,op,manifest,args)? }
     if op=="log_event" { return qiming_native.worklog.protocol(id,op,manifest,args)? }
     if op=="plan" || op=="apply" || op=="reconcile" { return qiming_native.transactions.protocol(id,op,manifest,args)? }
     if op=="lock_status" || op=="lock_break" { return qiming_native.transactions.locks_protocol(id,op,manifest,args)? }
+    if op=="reindex" {return index_protocol(id,manifest,args)?}
     let r=match op {
+        "validate"=>validation(manifest,args)
         "check_update" => check_update_native(manifest,field(args,"channel") ?? "")
         "search" => search_native(manifest,args)
         "scan" => scan_native(manifest,args)

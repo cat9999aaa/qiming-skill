@@ -112,6 +112,40 @@ with tempfile.TemporaryDirectory() as t:
         for query in ('','主页','海上','world','2026','内容'):
             compare(['--stdin'],t,req('search',{'collections':cols,'query':query},m))
     assert before==fp(a)
+    import sqlite3, stat
+    py=[sys.executable,ORACLE]; bv=[NATIVE]
+    def index_rows():
+        con=sqlite3.connect(m.parent/'index.sqlite')
+        try:
+            assert con.execute('pragma integrity_check').fetchone()==('ok',)
+            return con.execute('SELECT * FROM records ORDER BY collection_id,root,path').fetchall()
+        finally: con.close()
+    for cols in (['work'],['work','yaml'],['nonexistent']):
+        request=req('reindex',{'collections':cols},m)
+        old=run([*py,'--stdin'],t,request); expected=index_rows()
+        native=run([*bv,'--stdin'],t,request)
+        assert native==old and expected==index_rows(),(native,old)
+        assert stat.S_IMODE((m.parent/'index.sqlite').stat().st_mode)==0o600
+        passed+=1
+    assert not list(m.parent.glob('.qiming-index-*'))
+    # The index is disposable, not part of source authority.
+    (m.parent/'index.sqlite').unlink();assert before==fp(a)
+    guid=json.loads(m.read_text())['workspace_id']
+    for opts in ({},{'include_references':True},{'targets':[{'root':'project','path':'.qiming/work/case-0.json','collection':'work'}]},{'targets':[{'root':'project','path':'src/alias'},{'root':'project','path':'not-found'},{'root':'nonesuch','path':'local'}]},{'targets':[{'root':'project','path':'yaml/x0.yaml','codec':'yaml','collection':'yaml'}]}):
+        compare(['--stdin'],t,req('validate',opts,m))
+    fp0=w/'case-0.json'; original=fp0.read_bytes();member=json.loads(original)
+    member['relations']=[{'kind':'part_of','target':{'workspace_id':guid,'id':'z0'}},{'kind':'part_of','target':{'workspace_id':'external','id':'b'}}]
+    fp0.write_text(json.dumps(member));compare(['--stdin'],t,req('validate',{'include_references':True},m))
+    fp0.write_bytes(original)
+    instpath=m.parent/json.loads(m.read_text())['instance']['manifest'];inst=json.loads(instpath.read_text())
+    resource=next(x for x in inst['resources'] if x['required']);rp=instpath.parent/resource['path'];orig=rp.read_bytes()
+    rp.write_bytes(orig+b'\ncustom');compare(['--stdin'],t,req('validate',{},m))
+    rp.unlink();compare(['--stdin'],t,req('validate',{},m));rp.write_bytes(orig)
+    assert before==fp(a)
+    acct=w/'account.json'
+    acct.write_text(json.dumps({'type':'account','id':'test-fixture','name':'fixture','credential_ref':{'provider':'vault','id':'opaque'},'example':{'password':'fictional-test-data'}}))
+    compare(['--stdin'],t,req('validate',{'targets':[{'root':'project','path':'.qiming/work/account.json'}]},m));acct.unlink()
+    assert before==fp(a)
     # Existing authored UTF-8 source lines must map to their original locations.
     for n in ('startup.md','conventions.md'): (m.parent/n).write_text("## 不算標題\n- 重複 文本\n" + chr(96)*3 + "sh\n重複 文本\n" + chr(96)*3 + "\n")
     compare(['--stdin'],t,req('audit_constraints',{'as_of':'2027-01-02'},m))

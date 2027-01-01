@@ -1,13 +1,13 @@
 # 启明：原生工作区协议对照
 
-本次原生统一构建已接入 22/34 个原 JSON 操作。此表记录的是工作区协议，不代表整个产品已完全移植。开发测试用旧实现作外部对照，原生程序运行时不启动 Python、Node 或 shell。不同 CLI 模块仍可单独合并。
+本次原生统一构建已接入 26/34 个原 JSON 操作。此表记录的是工作区协议，不代表整个产品已完全移植。开发测试用旧实现作外部对照，原生程序运行时不启动 Python、Node 或 shell。不同 CLI 模块仍可单独合并。
 
 原版有 **34 个 JSON 操作**（`skills/qiming/scripts/qiming.py` 的全部 register 调用）、4 个快捷命令（init、log、version、check-update）和文件/标准输入两个 JSON 入口。旧命令行的实例内记录、协议字段和用户的项目目录不应被移植改名或覆盖。
 
 | 功能 | 统一程序已接入 | 尚待接入 |
 |---|---|---|
-| 实例及检查 | inspect, scope_check, version, capability_report, audit_constraints, bind, refresh_context, check_update | binding_preview, binding_status |
-| 采集与查询 | scan, search（JSON、YAML、带 frontmatter 的 Markdown） | validate, reindex |
+| 实例及检查 | inspect, scope_check, version, capability_report, audit_constraints, bind, refresh_context, check_update, binding_preview, binding_status | — |
+| 采集与查询 | scan, search（JSON、YAML、带 frontmatter 的 Markdown）, validate, reindex | — |
 | 创建与写入 | init, bootstrap, materialize, plan, apply, reconcile, log_event, lock_status, lock_break | — |
 | 更新与迁移 | | upgrade_preview, upgrade, plan_migration |
 | 打包与恢复 | inspect_bundle, restore_preview, restore_record | bundle, restore |

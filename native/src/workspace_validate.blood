@@ -1,0 +1,155 @@
+namespace qiming_native.workspace
+
+priv fn py_s(s:str)->str {
+    let delim=if s.contains("'") && !s.contains("\""){"\""}else{"'"}
+    let out=delim.clone()
+    for c in s.chars(){
+        let u:u32=c
+        match u{
+            9=>out.push("\\t"),10=>out.push("\\n"),13=>out.push("\\r"),92=>out.push("\\\\"),
+            _=>{if u<32||u==127 {out.push("\\x");std.text.push_hex_u64(mut out,u.to_u64(),2)}else{if (u==39&&delim=="'")||(u==34&&delim=="\""){out.push("\\")};std.text.push_scalar(mut out,u)}}
+        }
+    }
+    out.push(delim);out
+}
+priv fn py_v(n:std.json.DocNode)->str {
+    if n.is_str(){return py_s(n.as_str() ?? "")}
+    if n.is_bool(){return if n.as_bool() ?? false{"True"}else{"False"}}
+    if n.is_null(){return "None"}
+    let vals:Vec<str>=[]
+    if n.is_object(){let it=n.fields();while it.next(n) is .Some(f){vals.push("${py_s(f.key_str())}: ${py_v(f.value)}")};return "{${std.text.join(vals,", ")}}"}
+    if n.is_array(){for i in 0..n.len(){if n.at(i) is .Some(v){vals.push(py_v(v))}};return "[${std.text.join(vals,", ")}]"};n.encode()
+}
+priv fn hint(code:str)->str {if code=="SECRET_VALUE_FORBIDDEN"{"Use credential_ref with a provider and opaque ID; never paste the credential value."}else{"Inspect the named record and diagnostic details before retrying."}}
+priv fn issue(code:str,msg:str,loc:str)->str {
+    let location=if loc==""{"null"}else{quote(loc)}
+    "{\"code\":${quote(code)},\"message\":${quote(msg)},\"locator\":$location,\"retryable\":false,\"details\":{},\"hint\":${quote(hint(code))}}"
+}
+priv fn is_file(p:str)->bool needs {std.sys.Fs}{try{std.sys.Fs.stat(p)?.kind is .File}catch{_=>false}}
+priv fn integrity(mp:str,m:std.json.DocNode,issues:Vec<str>,warnings:Vec<str>)->(Vec<str>,Vec<str>) needs {std.sys.Fs} {
+    let bad=issues.clone();let warns=warnings.clone();let base=parent(mp)
+    if field(m,"protocol")!=.Some("qiming.workspace/1"){
+        bad.push(issue("UNSUPPORTED_PROTOCOL","Workspace manifest protocol is unsupported",mp));bad.push(issue("SCHEMA_INVALID","unsupported workspace protocol",mp));return (bad,warns)
+    }
+    let .Some(p)=field(m,"profile") else{bad.push(issue("SCHEMA_INVALID","workspace profile path missing",mp));return (bad,warns)}
+    let pp=control_file(base,p)
+    let .Some(ps)=file_json(pp) else{bad.push(issue("SCHEMA_INVALID",if pp==""{"profile path must remain in the control directory"}else if !exists(pp){"[Errno 2] No such file or directory: '$pp'"}else{"Invalid workspace profile"},mp));return (bad,warns)}
+    let pd=try{std.json.Doc.parse(ps)?}catch{_=>{return (bad,warns)}}
+    if field(pd.root(),"protocol")!=.Some("qiming.profile/1"){bad.push(issue("SCHEMA_INVALID","unsupported profile protocol",mp));return (bad,warns)}
+    if !(pd.root().get("collections") is .Some(c) && c.is_object()) || !(pd.root().get("mappings") is .Some(mp0)&&mp0.is_object()){bad.push(issue("SCHEMA_INVALID","profile collections and mappings must be objects",mp));return (bad,warns)}
+    if field(m,"state")!=.Some("ready"){return(bad,warns)}
+    for k in ["workspace_entry","conventions"] {
+        let rel=field(m,k) ?? "None";let target=control_file(base,rel)
+        if target==""{bad.push(issue("SCHEMA_INVALID","instance resource path escapes control directory",mp));return(bad,warns)}
+        if !is_file(target){bad.push(issue("BROKEN_ENTRY","Missing workspace $k",rel))}
+    }
+    let .Some(inst)=m.get("instance") else{bad.push(issue("BROKEN_ENTRY","Ready workspace lacks instance",""));return(bad,warns)}
+    if !inst.is_object(){bad.push(issue("BROKEN_ENTRY","Ready workspace lacks instance",""));return(bad,warns)}
+    let path=control_file(base,field(inst,"manifest") ?? ".");let entry=control_file(base,field(inst,"entry") ?? ".")
+    if path=="" || entry=="" {bad.push(issue("SCHEMA_INVALID","instance resource path escapes control directory",mp));return(bad,warns)}
+    if !is_file(entry){bad.push(issue("BROKEN_ENTRY","Missing instance entry: $entry",entry))}
+    if !is_file(path){bad.push(issue("BROKEN_ENTRY","Missing instance manifest: $path",path));return(bad,warns)}
+    let .Some(src)=file_json(path) else{bad.push(issue("SCHEMA_INVALID","Invalid instance manifest",mp));return(bad,warns)}
+    let doc=try{std.json.Doc.parse(src)?}catch{_=>{return(bad,warns)}};let n=doc.root()
+    if field(n,"protocol")!=.Some("qiming.instance/1")||field(n,"instance_id")!=field(inst,"id"){bad.push(issue("BROKEN_ENTRY","Instance identity mismatch",path))}
+    if n.get("resources") is .Some(resources){
+        for i in 0..resources.len(){let .Some(row)=resources.at(i) else{continue}
+            if !(row.get("required") is .Some(x)&&truth(x)){continue}
+            let rel=field(row,"path") ?? "";let rp=control_file(parent(path),rel)
+            if rp==""{bad.push(issue("SCHEMA_INVALID","instance resource path escapes control directory",mp));return(bad,warns)}
+            if !is_file(rp){bad.push(issue("BROKEN_ENTRY","Missing required resource: $rel",rp));continue}
+            let bytes=try{std.sys.Fs.read(rp)?}catch{_=>{bad.push(issue("SCHEMA_INVALID","Cannot read resource",mp));continue}}
+            let hash=digest(bytes)
+            if field(row,"sha256")!=.Some(hash.clone()){warns.push("{\"code\":\"LOCAL_MODIFICATION\",\"message\":${quote("Resource differs from its recorded fingerprint: $rel")},\"locator\":${quote(rp)},\"retryable\":false,\"details\":{\"expected_sha256\":${raw(row,"sha256","null")},\"actual_sha256\":${quote(hash)}},\"severity\":\"warning\",\"hint\":\"Local customization is preserved; this does not verify the changed content. Review it before execution or upgrade.\"}")}
+        }
+    }
+    (bad,warns)
+}
+priv fn known_key(k:str)->bool {match k{"password"|"passwd"|"secret"|"token"|"api_key"|"access_key"|"private_key"|"client_secret"|"otp_seed"|"recovery_codes"=>true,_=>false}}
+priv fn account_fields(n:std.json.DocNode,path:str,mut out:Vec<str>){
+    if n.is_object(){let it=n.fields();while it.next(n) is .Some(f){
+        let key=f.key_str();let k=std.text.replace(std.text.lower(key),"-","_");let sub="$path/$key"
+        if known_key(k)||(path.ends_with("/credential_ref")&&k!="provider"&&k!="id"&&k!="object_id"){out.push(issue("SECRET_VALUE_FORBIDDEN","Credential value must use a dedicated provider",sub))}
+        else{account_fields(f.value,sub,mut out)}
+    }}else if n.is_array(){for j in 0..n.len(){if n.at(j) is .Some(a){account_fields(a,"$path/$j",mut out)}}}
+    else if n.is_str() && qiming_native.logcheck.secret(n,false){
+        let s=n.as_str() ?? "";let msg=if s.starts_with("https://")||s.starts_with("http://"){"Credential-bearing URL is not allowed in an ordinary record"}else{"Credential-like value must be replaced with a provider reference"};out.push(issue("SECRET_VALUE_FORBIDDEN",msg,path))
+    }
+}
+priv fn walk_graph(id:str,edges:Map<str,Vec<str>>,mut done:Set<str>,mut active:Set<str>,mut out:Vec<str>,ws:str){
+    if active.contains(id){out.push(issue("RELATION_CYCLE","part_of relation contains a cycle","(${py_s(ws)}, ${py_s(id)})"));return}
+    if done.contains(id){return};active.insert(id.clone())
+    let children:Vec<str> = edges.get(id) ?? [];{for ch in children{if edges.contains(ch){walk_graph(ch,edges,mut done,mut active,mut out,ws)}}}
+    active.remove(id);let _=done.insert(id.clone())
+}
+priv fn validation(mp:str,args:std.json.DocNode)->Reply needs {std.sys.Fs,std.sys.Clock} {
+    let results:Vec<str>=[];let bad:Vec<str>=[];let warnings:Vec<str>=[];let cov="null"
+    let include=args.get("include_references") is .Some(ir) && truth(ir)
+    let msrc= file_json(mp) ?? "{}";let md=try{std.json.Doc.parse(msrc)?}catch{_=>{return invalid("Invalid workspace manifest")}};let m=md.root()
+    if !exists(mp){bad.push(issue("SCHEMA_INVALID","[Errno 2] No such file or directory: '$mp'",mp))}
+    else{let check=integrity(mp,m,bad,warnings);bad=check.0;warnings=check.1}
+    if args.get("targets") is .Some(targets){
+        for i in 0..targets.len(){let .Some(t)=targets.at(i) else{continue};let loc=py_v(t)
+            let .Some(alias)=field(t,"root") else{bad.push(issue("SCHEMA_INVALID","'root'",loc));continue}
+            let .Some(rel)=field(t,"path") else{bad.push(issue("SCHEMA_INVALID","'path'",loc));continue}
+            let root=rooted(mp,m,alias);if root==""{bad.push(issue("SCHEMA_INVALID","unknown root alias: $alias",loc));continue}
+            if std.path.is_abs(rel)||rel.split("/").contains("..")||rel.contains("\0"){bad.push(issue("SCHEMA_INVALID","relative path escapes registered root",loc));continue}
+            let path=std.path.normalize(std.path.join(root,rel))
+            if path!=root && !under(resolve(parent(path)),root){bad.push(issue("SCHEMA_INVALID","relative path resolves outside registered root",loc));continue}
+            if (try{std.sys.Fs.lstat(path)?.kind is .Symlink}catch{_=>false}){bad.push(issue("SCHEMA_INVALID","record path is a symlink",loc));continue}
+            let text=try{std.sys.Fs.read_text(path)?}catch{_=>{bad.push(issue("SCHEMA_INVALID","[Errno 2] No such file or directory: '$path'",loc));continue}}
+            let body=decode_source(text,field(t,"codec") ?? "json")
+            let doc=try{std.json.Doc.parse(body)?}catch{_=>{bad.push(issue("SCHEMA_INVALID","Invalid record format",loc));continue}}
+            let n=doc.root()
+            if !n.is_object() || !unique_tree(n){bad.push(issue("SCHEMA_INVALID","record must be an object",loc));continue}
+            let sha=digest(text);let verified=false
+            if n.get("verification") is .Some(v){for j in 0..v.len(){if v.at(j) is .Some(x)&&field(x,"result")==.Some("pass")&&field(x,"subject_fingerprint")==.Some(sha.clone()){verified=true}}}
+            results.push("{\"locator\":{\"kind\":\"file\",\"root\":${quote(alias)},\"path\":${quote(rel)}},\"structural_valid\":true,\"record_fingerprint\":${quote(sha)},\"current_verification\":${std.json.encode(verified)}}")
+            if field(n,"type")==.Some("account"){account_fields(n,"",mut bad);if n.get("credential_ref") is .Some(ref0) && !ref0.is_null(){
+                if !ref0.is_object() || field(ref0,"provider").is_none() || (field(ref0,"id").is_none() && field(ref0,"object_id").is_none()){bad.push(issue("SCHEMA_INVALID","credential_ref requires provider and opaque id","/credential_ref"))}
+            }}
+            if field(t,"collection") is .Some(coll) && coll!="" {
+                let .Some(ps)=file_json(control_file(parent(mp),field(m,"profile") ?? "")) else{bad.push(issue("SCHEMA_INVALID","Invalid workspace profile",loc));continue}
+                let pd=try{std.json.Doc.parse(ps)?}catch{_=>{continue}}
+                let .Some(cs)=pd.root().get("collections") else{continue};let .Some(c)=cs.get(coll) else{bad.push(issue("SCHEMA_INVALID","unknown collection: $coll",loc));continue}
+                if field(c,"root")!=.Some(alias.clone()){bad.push(issue("SCHEMA_INVALID","record root does not match collection",loc));continue}
+                let .Some(maps)=pd.root().get("mappings") else{continue};let .Some(mapping)=maps.get(field(c,"mapping") ?? "") else{bad.push(issue("SCHEMA_INVALID","collection mapping is missing",loc));continue}
+                let data=decode_source(text,field(c,"codec") ?? "json");let cdoc=try{std.json.Doc.parse(data)?}catch{_=>{bad.push(issue("SCHEMA_INVALID","Invalid record format",loc));continue}}
+                let rowtext=mapped_json(cdoc.root(),mapping);let norm=try{std.json.Doc.parse(rowtext)?}catch{_=>{bad.push(issue("SCHEMA_INVALID","Invalid member mapping",loc));continue}}
+                if (field(norm.root(),"id") ?? "")==""{bad.push(issue("SCHEMA_INVALID","member requires stable id in authority record",loc));continue}
+                if (field(norm.root(),"name") ?? "")==""{bad.push(issue("SCHEMA_INVALID","Member name is missing",path))}
+            }
+        }
+    }
+    if include {
+        let ed=try{std.json.Doc.parse("{}")?}catch{_=>{return invalid("Invalid arguments")}}
+        let group=source_records(mp,ed.root(),true)
+        if group.code!=0 && group.code!=4 {bad.push(issue("COVERAGE_INCOMPLETE","Reference validation did not inspect every authority record",mp))}
+        else{
+            let dd=try{std.json.Doc.parse(group.result)?}catch{_=>{return invalid("Invalid source set")}}
+            let r=dd.root();cov=raw(r,"coverage","null")
+            if r.get("rows") is .Some(rows){
+                let seen:Map<str,u64>=Map.new();let keys:Vec<str>=[];let ws=field(m,"workspace_id") ?? ""
+                for i in 0..rows.len(){if rows.at(i) is .Some(row){let id=field(row,"id") ?? ""
+                    if seen.contains(id){if row.get("record_locator") is .Some(rl){bad.push(issue("DUPLICATE_ID","Member ID has more than one authority record: $id",py_v(rl)))}}
+                    else{seen.insert(id.clone(),i);keys.push(id.clone())}
+                }}
+                let edges:Map<str,Vec<str>>=Map.new()
+                for id in keys{let ix=seen.get(id) ?? 0;let .Some(row)=rows.at(ix) else{continue};let targets:Vec<str>=[]
+                    if row.get("relations") is .Some(rs){for j in 0..rs.len(){if rs.at(j) is .Some(rr){
+                        let target="";let other="";if rr.get("target") is .Some(t){target=field(t,"id") ?? "";other=field(t,"workspace_id") ?? ""}
+                        if other!=ws||!seen.contains(target){bad.push(issue("REFERENCE_UNRESOLVED","Relation target is outside the available member set","(${py_s(ws)}, ${py_s(id)})"))}
+                        if other==ws && field(rr,"kind")==.Some("part_of"){targets.push(target.clone())}
+                    }}}
+                    edges.insert(id.clone(),targets)
+                }
+                let done:Set<str>=Set.new();let active:Set<str>=Set.new()
+                for id in keys{walk_graph(id,edges,mut done,mut active,mut bad,ws)}
+            }
+            if r.get("coverage") is .Some(cc) && cc.get("errors") is .Some(err) && (err.len()>0 || (cc.get("truncated") is .Some(t)&&truth(t))){bad.push(issue("COVERAGE_INCOMPLETE","Reference validation did not inspect every authority record",py_v(err)))}
+        }
+    }
+    let status=if bad.len()>0{"error"}else if warnings.len()>0{"ok_with_warnings"}else{"ok"}
+    for w in warnings{bad.push(w.clone())}
+    Reply{code:if status=="error"{2}else{0},status:status.clone(),result:"{\"records\":[${std.text.join(results,",")}],\"include_references\":${std.json.encode(include)},\"reference_coverage\":$cov}",diagnostics:"[${std.text.join(bad,",")}]"}
+}

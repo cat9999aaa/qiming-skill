@@ -14,7 +14,9 @@ pub fn print_help(lang: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoErr
 }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
-    let args = std.os.args()
+    let original=std.os.args()
+    let args:Vec<str>=[]
+    if original.len()>0 && original[0].starts_with("--lang="){args.push("--lang");args.push(std.text.strip_prefix(original[0],"--lang=") ?? "");for i in 1..original.len(){args.push(original[i].clone())}}else{for arg in original {args.push(arg.clone())}}
     let explicit_lang = args.len() >= 2 && args[0] == "--lang"
     let lang = if explicit_lang { args[1].clone() } else { std.sys.Env.var_non_empty("QIMING_LANG") ?? "zh-CN" }
     if explicit_lang && lang != "zh-CN" && lang != "zh-TW" && lang != "en" && lang != "ja" { return 2 }
@@ -24,6 +26,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         std.sys.Stdio.write_out("qiming-native 0.1.0-dev\n")?
         return 0
     }
+    if a.len()==2 && a[0]!="reforge" && (a[1]=="--help" || a[1]=="-h"){return command_help(a[0],lang)?}
     if a[0] == "rules" { return qiming_core.dispatch(a.slice(1, a.len()))? }
     if a[0] == "reforge" {
         let forwarded:Vec<str> = []
@@ -34,6 +37,6 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
     if a[0] == "init" { return qiming_native.onboard.dispatch(a)? }
     if a[0] == "log" { return qiming_native.worklog.dispatch(a)? }
     if a[0] == "check-update" || a[0] == "version" || a[0] == "--request" || a[0] == "--stdin" { return qiming_native.workspace.dispatch(a)? }
-    std.sys.Stdio.eprintln("Unknown command. Run: qiming --help")
+    std.sys.Stdio.eprintln(t4(lang,"未知命令。用 qiming --help 查看用法。","未知命令。用 qiming --help 查看用法。","Unknown command. Run: qiming --help","不明なコマンドです。qiming --help で使い方を確認してください。"))
     2
 }

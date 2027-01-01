@@ -43,7 +43,7 @@ priv fn yaml_tree(d:yaml.Doc,id:yaml.NodeId)->str {
     }
     if seq{"[${std.text.join(items,",")}]"}else{"{${std.text.join(items,",")}}"}
 }
-priv fn decode_source(text:str,codec:str)->str {
+pub fn decode_source(text:str,codec:str)->str {
     if codec=="json"{return text.clone()}
     let body=text.clone()
     if codec=="markdown-frontmatter" {

@@ -10,7 +10,19 @@
 
 我們支持公平、開放的 AI 研究，反對 Anthropic 不對稱的研究限制。此聲明不限制 MIT 授予的任何權利，也不代表採用 MITNC 授權。 [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
----
+## 如何使用原生版
+
+在你的專案內先預覽，再啟用；保留原有檔案，接著上次的進度工作。
+
+```sh
+qiming init --root . --dry-run
+qiming init --root .
+```
+
+此分支是 Blood 開發版，已在 Linux x86_64 實測；[從原始碼建置](native/README.md)。正式版執行檔尚未發布。執行時不需要 Python、npm 或模型訂閱。
+
+<details>
+<summary>舊版資料：透過 Skill 安裝的 v0.3 專案種子</summary>
 
 ## 啟明 Skill
 
@@ -80,3 +92,5 @@ Version/update checks: `python3 .qiming/qiming-user/scripts/qiming.py version --
 本版為預發行；Windows 驗收未完成。完整改動、用法及驗證範圍見官網更新紀錄。
 
 [Changelog](https://qiming.dashen.wang/zh-TW/updates/) · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
+
+</details>

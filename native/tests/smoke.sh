@@ -8,10 +8,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 sh "$root/native/scripts/install.sh" "$exe" "$tmp/prefix" >/dev/null
 run() { env -i HOME="$tmp" PATH=/nonexistent "$tmp/prefix/bin/qiming" "$@"; }
-test "$(run --version)" = 'qiming-native 0.1.0-dev'
+test "$(run --version)" = "qiming-native $(cat "$root/native/VERSION")"
 for lang in zh-CN zh-TW en ja; do
     run --lang "$lang" --help > "$tmp/$lang" && grep -q 'qiming reforge compare' "$tmp/$lang"
+    for cmd in init log version check-update rules; do run --lang="$lang" "$cmd" --help > "$tmp/cmd-$lang-$cmd"; grep -q "qiming $cmd" "$tmp/cmd-$lang-$cmd"; done
 done
+grep -q '既存プロジェクト' "$tmp/cmd-ja-init" && grep -q 'existing project' "$tmp/cmd-en-init" && grep -q '已有项目' "$tmp/cmd-zh-CN-init" && grep -q '現有專案' "$tmp/cmd-zh-TW-init"
 grep -q '啟明' "$tmp/zh-TW" && grep -q '启明' "$tmp/zh-CN" && grep -q 'プロジェクト' "$tmp/ja" && grep -q 'project' "$tmp/en"
 if run --lang xx --help >/dev/null 2>&1; then exit 1; fi
 if run bogus >/dev/null 2>&1; then exit 1; fi

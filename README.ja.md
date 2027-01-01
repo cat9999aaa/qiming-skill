@@ -10,7 +10,19 @@
 
 公平で開かれた AI 研究を支持し、Anthropic による非対称な研究制限に反対します。この声明は MIT が許諾する権利を制限せず、MITNC の採用を意味しません。 [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
----
+## ネイティブ版の使い方
+
+対象プロジェクトで変更のプレビューを確認してから導入します。既存のファイルを残し、前回の続きから作業できます。
+
+```sh
+qiming init --root . --dry-run
+qiming init --root .
+```
+
+このブランチは Blood の開発版です。Linux x86_64 で動作確認済み。[ソースからビルド](native/README.md)してください。安定版バイナリはまだ公開していません。実行に Python、npm、モデル契約は不要です。
+
+<details>
+<summary>旧版資料：Skill で導入する v0.3 のプロジェクト用シード</summary>
 
 ## 啓明 Qiming Skill
 
@@ -80,3 +92,5 @@ Version/update checks: `python3 .qiming/qiming-user/scripts/qiming.py version --
 プレビュー版です。Windows の検証は未完了です。詳細と使い方、検証範囲は公式更新履歴をご覧ください。
 
 [Changelog](https://qiming.dashen.wang/ja/updates/) · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
+
+</details>

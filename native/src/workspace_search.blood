@@ -58,7 +58,8 @@ priv struct MatchRow {rank:u8, identity:str, value:str}
 priv fn recovery(what:str,path:str)->Reply {
     Reply{code:3,status:"conflict",result:"null",diagnostics:"[{\"code\":\"RECOVERY_REQUIRED\",\"message\":${quote(what)},\"locator\":${quote(path)},\"retryable\":false,\"details\":{},\"hint\":\"Inspect the named record and diagnostic details before retrying.\"}]"}
 }
-priv fn search_native(mp_in:str,req:std.json.DocNode)->Reply needs {std.sys.Fs,std.sys.Clock} {
+priv fn search_native(mp_in:str,req:std.json.DocNode)->Reply needs {std.sys.Fs,std.sys.Clock} { source_records(mp_in,req,false) }
+priv fn source_records(mp_in:str,req:std.json.DocNode,authority:bool)->Reply needs {std.sys.Fs,std.sys.Clock} {
     let mp=resolve(mp_in);let .Some(ms)=file_json(mp) else{return invalid("Invalid workspace manifest")}
     let md=try{std.json.Doc.parse(ms)?}catch{_=>{return invalid("Invalid workspace manifest")}};let m=md.root()
     if field(m,"protocol")!=.Some("qiming.workspace/1"){return invalid("unsupported workspace protocol")}
@@ -78,7 +79,7 @@ priv fn search_native(mp_in:str,req:std.json.DocNode)->Reply needs {std.sys.Fs,s
     if limit<1 || limit>100{return invalid("search limit must be 1..100")}
     let selected=if req.get("collections") is .Some(_){array_strings(req,"collections") ?? []}else{keys_in_order(colls)}
     let marker=std.path.join(parent(mp),"migration.json")
-    if exists(marker) {
+    if !authority && exists(marker) {
         let .Some(data)=file_json(marker) else{return recovery("Migration marker cannot be read",marker)}
         let doc=try{std.json.Doc.parse(data)?}catch{_=>{return recovery("Migration marker cannot be read",marker)}}
         let affected=array_strings(doc.root(),"affected_collections") ?? [];let hit=selected.len()==0
@@ -88,14 +89,14 @@ priv fn search_native(mp_in:str,req:std.json.DocNode)->Reply needs {std.sys.Fs,s
     let restrictions:Vec<str>=[]
     if p.get("scope_rules") is .Some(sr){restrictions=array_strings(sr,"exclude") ?? []}
     let max_rows:i64=-1
-    if p.get("retrieval") is .Some(cfg){max_rows=integer_field(cfg,"max_candidates",-1)}
+    if !authority && p.get("retrieval") is .Some(cfg){max_rows=integer_field(cfg,"max_candidates",-1)}
     let redirects_path=std.path.join(parent(mp),"redirects.json")
     let rd=try{std.json.Doc.parse(if exists(redirects_path){file_json(redirects_path) ?? ""}else{"{}"})?}catch{_=>{return invalid("Invalid redirect registry")}}
     let rid=field(m,"workspace_id") ?? "";let query=field(req,"query") ?? "";let folded=case_key(query)
     let hist=if req.get("include_history") is .Some(h){truth(h)}else{false}
     let actual=if selected.len()==0 {keys_in_order(colls)}else{selected.clone()}
     let visited:u64=0;let trunc=false;let errors:Vec<str>=[];let skipped:Vec<str>=[];let skipfiles:Vec<str>=[]
-    let tokens:Vec<str>=[];let matches:Vec<MatchRow>=[]
+    let authority_rows:Vec<str>=[];let tokens:Vec<str>=[];let matches:Vec<MatchRow>=[]
     for key in actual{
         let .Some(c)=colls.get(key) else{errors.push("unknown collection: $key");continue}
         let alias=field(c,"root") ?? "";let root=rooted(mp,m,alias);if root==""{return invalid("unknown root alias: $alias")}
@@ -119,6 +120,14 @@ priv fn search_native(mp_in:str,req:std.json.DocNode)->Reply needs {std.sys.Fs,s
             let row=rowdoc.root();let id=field(row,"id") ?? "";if id==""{errors.push(rel.clone());continue}
             if rd.root().get("$rid:$id") is .Some(_){continue}
             let hash=digest(text);tokens.push("$rid:$id:$hash")
+            if authority {
+                let loc="{\"kind\":\"file\",\"root\":${quote(alias)},\"path\":${quote(rel)},\"collection\":${quote(key)}}"
+                let fields:Map<str,str> =Map.new()
+                fields.insert("workspace_id",quote(rid));fields.insert("id",quote(id));fields.insert("record_locator",loc);fields.insert("sha256",quote(hash))
+                fields.insert("type",raw(row,"type","\"custom\""));fields.insert("scope",raw(row,"scope","\"workspace\""))
+                fields.insert("relations",raw(sd.root(),"relations","[]"))
+                authority_rows.push(patch(row,fields));continue
+            }
             if !scopes.contains(field(row,"scope") ?? "workspace"){continue}
             if with_cats && !cats.contains(field(row,"category") ?? "") {continue}
             if types.len()>0 && !types.contains(field(row,"type") ?? "custom"){continue}
@@ -141,6 +150,12 @@ priv fn search_native(mp_in:str,req:std.json.DocNode)->Reply needs {std.sys.Fs,s
         if trunc{break}
     }
     tokens.sort();let snapshot=digest(std.text.join(tokens,"\n"))
+    if authority {
+        let coverage="{\"collections\":${std.json.encode(actual)},\"visited\":$visited,\"truncated\":${std.json.encode(trunc)},\"errors\":${std.json.encode(errors)},\"skipped\":${std.json.encode(skipped)},\"skipped_files\":[${std.text.join(skipfiles,",")}],\"skipped_count\":${skipfiles.len()}}"
+        let val="{\"rows\":[${std.text.join(authority_rows,",")}],\"snapshot\":${quote(snapshot)},\"coverage\":$coverage}"
+        if trunc || errors.len()>0 || skipped.len()>0 {return Reply{code:4,status:"partial",result:move val,diagnostics:"[{\"code\":\"INCOMPLETE_COVERAGE\",\"message\":\"Search coverage incomplete: ${skipped.len()} skipped files, ${errors.len()} errors.\",\"hint\":\"Inspect result.coverage.skipped_files and errors. Plain Markdown needs explicit adaptation; no member IDs were invented.\"}]"}}
+        return ok(val)
+    }
     let signature_raw="{\"categories\":${raw(req,"categories","null")},\"scopes\":${std.json.encode(scopes)},\"query\":${quote(query)},\"types\":${raw(req,"types","null")},\"ref\":${raw(req,"ref","null")},\"collections\":${std.json.encode(selected)},\"include_history\":${std.json.encode(hist)},\"limit\":$limit}"
     let sg=try{std.json.Doc.parse(signature_raw)?}catch{_=>{return invalid("Invalid search request")}}
     let signature=digest(compact_json(sg.root()))

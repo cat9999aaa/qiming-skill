@@ -9,26 +9,32 @@ case "$prefix" in /*) :;; *) echo 'QIMING_PREFIX must be an absolute path.' >&2;
 name=qiming-linux-x86_64
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT HUP INT TERM
 if test "$#" -eq 2 && test "$1" = '--local-assets'; then
-    cp "$2/$name" "$2/$name.sha256" "$d/"
+    cp "$2/$name" "$2/$name.sha256" "$2/qiming-NOTICES.txt" "$2/qiming-NOTICES.txt.sha256" "$d/"
 elif test "$#" -eq 0; then
     base='https://github.com/cat9999aaa/qiming-skill/releases/latest/download'
     if test -n "${QIMING_RELEASE_TAG:-}"; then
         case "$QIMING_RELEASE_TAG" in *[!a-zA-Z0-9._-]*|.|..) echo 'Invalid release tag.' >&2; exit 2;; esac
         base="https://github.com/cat9999aaa/qiming-skill/releases/download/$QIMING_RELEASE_TAG"
     fi
-    for f in "$name" "$name.sha256"; do curl -fsSL --proto '=https' --proto-redir '=https' "$base/$f" -o "$d/$f"; done
+    for f in "$name" "$name.sha256" qiming-NOTICES.txt qiming-NOTICES.txt.sha256; do curl -fsSL --proto '=https' --proto-redir '=https' "$base/$f" -o "$d/$f"; done
 else
     echo 'Usage: install.sh [--local-assets DIR]' >&2; exit 2
 fi
-expected=$(awk -v n="$name" 'NR==1 && NF==2 && $2==n && length($1)==64 && $1 !~ /[^0-9a-f]/ {s=$1} END {if (NR!=1 || !s) exit 1; print s}' "$d/$name.sha256")
-observed=$(sha256sum "$d/$name" | cut -d' ' -f1)
-test "$observed" = "$expected" || { echo 'Checksum mismatch; nothing installed.' >&2; exit 1; }
+for asset in "$name" qiming-NOTICES.txt; do
+    expected=$(awk -v n="$asset" 'NR==1 && NF==2 && $2==n && length($1)==64 && $1 !~ /[^0-9a-f]/ {s=$1} END {if (NR!=1 || !s) exit 1; print s}' "$d/$asset.sha256")
+    observed=$(sha256sum "$d/$asset" | cut -d' ' -f1)
+    test "$observed" = "$expected" || { echo 'Checksum mismatch; nothing installed.' >&2; exit 1; }
+done
 chmod 755 "$d/$name"
 version=$("$d/$name" --version)
 case "$version" in qiming-native\ *) :;; *) echo 'Unexpected executable; nothing installed.' >&2; exit 1;; esac
-mkdir -p "$prefix/bin"
+mkdir -p "$prefix/bin" "$prefix/share/qiming"
 stage=$(mktemp "$prefix/bin/.qiming.XXXXXXXX")
 trap 'rm -f "$stage"; rm -rf "$d"' EXIT HUP INT TERM
+docs=$(mktemp "$prefix/share/qiming/.notices.XXXXXXXX")
+trap 'rm -f "$stage" "$docs"; rm -rf "$d"' EXIT HUP INT TERM
+install -m 644 "$d/qiming-NOTICES.txt" "$docs"
+mv -f "$docs" "$prefix/share/qiming/NOTICES.txt"
 install -m 755 "$d/$name" "$stage"
 mv -f "$stage" "$prefix/bin/qiming"
 printf '%s\nInstalled: %s\nTry: %s --help\n' "$version" "$prefix/bin/qiming" "$prefix/bin/qiming"

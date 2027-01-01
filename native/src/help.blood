@@ -1,0 +1,17 @@
+namespace qiming_native
+
+priv fn t4(lang:str,cn:str,tw:str,en:str,ja:str)->str{
+    match lang {"en"=>en.clone(), "ja"=>ja.clone(), "zh-TW"=>tw.clone(), _=>cn.clone()}
+}
+pub fn command_help(command:str,lang:str)->u8 needs {std.sys.Stdio} fails {std.sys.IoError} {
+    let blurb="";let usage=""
+    match command {
+        "init"=>{blurb=t4(lang,"把启明接入已有项目。先加 --dry-run 看会写入哪些文件；再次接入会保留你的修改。","把啟明接入現有專案。先加 --dry-run 看會寫入哪些檔案；再次接入會保留你的修改。","Add Qiming to an existing project. Preview files with --dry-run; running again preserves your edits.","既存プロジェクトに啓明を導入。--dry-run で変更先を確認できます。再実行時は編集内容を保持します。");usage="qiming init --root PATH [--preset general|dev|writing] [--name NAME] [--goal GOAL] [--hosts auto|codex,claude,gemini,cursor,opencode] [--entry all|agents|none] [--dry-run]"}
+        "log"=>{blurb=t4(lang,"给一条已有工作记录添加进展。同一个事件标识重试不会重复记录。","在既有工作紀錄中新增進度。同一事件識別碼重試不會重複記錄。","Append progress to an existing work record. Reusing the same event ID is idempotent.","既存の作業記録に進捗を追記します。同じイベント ID を再送しても重複しません。");usage="qiming log WORK_PATH SUMMARY --workspace-manifest PATH [--kind observation|decision|action|handoff] [--event-id ID] [--intent-ref INTENT]"}
+        "version"=>{blurb=t4(lang,"读取项目实例的本地版本和来源，不联网。要看程序本身的版本，用 qiming --version。","讀取專案實例的本地版本及來源，不連網。要看程式版本，請用 qiming --version。","Read project and package versions locally. For the executable version, use qiming --version.","プロジェクトとパッケージのバージョンをオフラインで確認します。実行ファイルの版は qiming --version で表示します。");usage="qiming version [--workspace-manifest PATH]"}
+        "check-update"=>{blurb=t4(lang,"只读查询官方 GitHub Release。不安装、不改文件。网络不可用时返回未知。","唯讀查詢官方 GitHub Release。不安裝、不改檔案。離線時回傳未知。","Check the official GitHub Releases without installing or modifying files. Reports unknown if offline.","GitHub の公式リリースを照会します。インストールやファイル変更は行いません。オフライン時は不明と表示します。");usage="qiming check-update [--channel stable|preview] [--workspace-manifest PATH]"}
+        "rules"=>{blurb=t4(lang,"只读检查规则是否重复、冲突或过期；输入从标准输入读取。","唯讀檢查規則是否重複、衝突或過期；由標準輸入讀取。","Read the rules on stdin and identify duplicates, conflicts or expiry without changing them.","標準入力からルールを読み取り、重複、矛盾、期限切れを照合します。書き換えは行いません。");usage="qiming rules audit-registry YYYY-MM-DD < registry.json"}
+        _=>{return 2}
+    }
+    std.sys.Stdio.write_out("$blurb\n\n$usage\n")?;0
+}

@@ -1,0 +1,71 @@
+namespace qiming_native.workspace
+// Stage a complete interoperable SQLite database; replace the derived index only
+// after a successful commit and durable 0600 write. No production files are used.
+priv fn db_field(row:std.json.DocNode,key:str)->bsqlite.OwnedVal {
+    if row.get(key) is .Some(n) {
+        if n.is_str(){return .Text(std.bytes.of_str(n.as_str() ?? ""))}
+        if n.is_number() && n.as_i64() is .Some(i){return .Int(i)}
+        if n.is_bool(){return .Int(if n.as_bool() ?? false{1}else{0})}
+    }
+    .Null
+}
+priv fn populate_index(path:str,rows:std.json.DocNode) needs {std.sys.Fs} fails {bsqlite.Error} {
+    let db=bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let _=db.exec("CREATE TABLE records (workspace_id TEXT, id TEXT, collection_id TEXT, root TEXT, path TEXT, scope TEXT, type TEXT, name TEXT, summary TEXT, fingerprint TEXT)")?
+    let _=db.exec("BEGIN")?
+    for i in 0..rows.len(){
+        let .Some(r)=rows.at(i) else{continue};let .Some(loc)=r.get("record_locator") else{continue}
+        let vals:Vec<bsqlite.OwnedVal>=[db_field(r,"workspace_id"),db_field(r,"id"),db_field(loc,"collection"),db_field(loc,"root"),db_field(loc,"path"),db_field(r,"scope"),db_field(r,"type"),db_field(r,"name"),db_field(r,"summary"),db_field(r,"sha256")]
+        let _=db.exec_params("INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",vals.view_of())?
+    }
+    let _=db.exec("COMMIT")?
+}
+priv fn material_index(dest:str,rows:std.json.DocNode)->bool needs {std.sys.Fs,std.sys.Random} {
+    let base=parent(dest)
+    if !(try {std.sys.Fs.make_dir_all(base)?;true}catch{_=>false}){return false}
+    let id=try{std.Uuid.v4()?.text()}catch{_=>{return false}}
+    let tmp=std.path.join(base,".qiming-index-$id")
+    if !(try {std.sys.Fs.create_dir_mode(tmp,448)?;true}catch{_=>false}){return false}
+    defer {try{std.sys.Fs.remove_tree(tmp)?} catch{_=>{}}}
+    let staged=std.path.join(tmp,"records.sqlite")
+    if !(try{populate_index(staged,rows)?;true}catch{_=>false}){return false}
+    let bytes=try{std.sys.Fs.read(staged)?}catch{_=>{return false}}
+    let f=try{std.sys.AtomicFile.create(dest,384)?}catch{_=>{return false}}
+    try{f.write_all(bytes)?}catch{_=>{f.abort();return false}}
+    try{f.commit_durable(.Stable)?;true}catch{_=>false}
+}
+priv fn idx_reply(id:str,r:Reply,changed:str)->(u8,str) {
+    let response="{\"protocol\":\"qiming.tool/1\",\"request_id\":${quote(id)},\"status\":${quote(r.status)},\"result\":${r.result},\"diagnostics\":${r.diagnostics},\"changed\":$changed,\"run_id\":null}\n"
+    (r.code,response)
+}
+priv fn index_run(id:str,manifest:str,args:std.json.DocNode)->(u8,str) needs {std.sys.Fs,std.sys.Clock,std.sys.Random} {
+    let q=source_records(manifest,args,true)
+    if q.code!=0 && q.code!=4{return idx_reply(id,q,"[]")}
+    let mp=resolve(manifest);let base=parent(mp)
+    let .Some(ms)=file_json(mp) else{return idx_reply(id,invalid("Invalid workspace manifest"),"[]")}
+    let md=try{std.json.Doc.parse(ms)?}catch{_=>{return idx_reply(id,invalid("Invalid workspace manifest"),"[]")}}
+    let .Some(ps)=file_json(control_file(base,field(md.root(),"profile") ?? "")) else{return idx_reply(id,invalid("Invalid workspace profile"),"[]")}
+    let pd=try{std.json.Doc.parse(ps)?}catch{_=>{return idx_reply(id,invalid("Invalid workspace profile"),"[]")}}
+    let rel="index.sqlite";if pd.root().get("retrieval") is .Some(cfg){rel=field(cfg,"index_path") ?? "index.sqlite"}
+    if std.path.is_abs(rel)||rel.split("/").contains(".."){return idx_reply(id,invalid("index path must remain in control directory"),"[]")}
+    let dest=resolve(std.path.join(base,rel))
+    if !under(dest,base){return idx_reply(id,invalid("index path escapes control directory"),"[]")}
+    let sd=try{std.json.Doc.parse(q.result)?}catch{_=>{return idx_reply(id,invalid("Invalid derived metadata"),"[]")}}
+    let r=sd.root()
+    let .Some(rows)=r.get("rows") else{return idx_reply(id,invalid("Invalid derived metadata"),"[]")}
+    if !material_index(dest,rows){return idx_reply(id,problem("IO_ERROR","Unable to rebuild SQLite index; existing index not replaced"),"[]")}
+    let result="{\"index_ref\":${quote(dest)},\"source_set_fingerprint\":${raw(r,"snapshot","null")},\"coverage\":${raw(r,"coverage","{}")}}"
+    let changed="[{\"path\":${quote(dest)},\"action\":\"replaced-derived-index\"}]"
+    idx_reply(id,Reply{code:q.code,status:q.status.clone(),result:move result,diagnostics:q.diagnostics.clone()},changed)
+}
+priv fn index_protocol(id:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.sys.Random} fails {std.sys.IoError} {
+    let out=index_run(id,manifest,args);std.sys.Stdio.write_out(out.1)?;out.0
+}
+// Also called after archive/delete to rebuild the derived SQLite file without
+// invoking a process or mixing another protocol response into stdout.
+pub fn rebuild_index(manifest:str,collections:Vec<str>)->str needs {std.sys.Fs,std.sys.Clock,std.sys.Random} {
+    let input="{\"collections\":${std.json.encode(collections)}}"
+    let d=try{std.json.Doc.parse(input)?}catch{_=>{return idx_reply("",invalid("Invalid collections"),"[]").1}}
+    index_run("",manifest,d.root()).1
+}

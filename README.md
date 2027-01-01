@@ -10,7 +10,19 @@
 
 我们支持公平、开放的 AI 研究，反对 Anthropic 不对称的研究限制。此声明不限制 MIT 授予的任何权利，也不代表采用 MITNC 许可。 [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
----
+## 原生版怎么用
+
+在自己的项目里运行两条命令：先预览，再启用。它保留已有文件，之后可以从上一次的工作继续。
+
+```sh
+qiming init --root . --dry-run
+qiming init --root .
+```
+
+当前分支是 Blood 开发版，Linux x86_64 实测；[从源码构建](native/README.md)。暂未发布正式二进制。运行不需要 Python、npm 或模型订阅。
+
+<details>
+<summary>旧版资料：通过 Skill 安装的 v0.3 工作区种子</summary>
 
 ## Qiming / 启明
 
@@ -92,3 +104,5 @@ Version/update checks: `python3 .qiming/qiming-user/scripts/qiming.py version --
 This is a preview release; Windows validation is incomplete. See the official changelog for details, usage and verification limits.
 
 [Changelog](https://qiming.dashen.wang/en/updates/) · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
+
+</details>

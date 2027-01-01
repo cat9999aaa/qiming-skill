@@ -72,6 +72,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The fresh runner has no workspace receipts for the two locked official packages.
+          "$BLOOD_BIN" pkg fetch
+          git diff --exit-code HEAD -- package.lock
           "$BLOOD_BIN" --frozen pkg fetch
           native/scripts/build.sh
           native/scripts/verify-native.sh "$QIMING_BUILD_DIR/qiming"

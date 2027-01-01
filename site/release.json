@@ -3,13 +3,14 @@
   "site_url": "https://qiming.dashen.wang",
   "published": true,
   "native": {
-    "preview_version": "1.0.0",
-    "source_url": "https://github.com/cat9999aaa/qiming-skill/tree/f297310884d2e213e44a1824c2f54c141e151985/native",
-    "stable_tag": "v1.0.0",
-    "linux_install_url": "https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh",
-    "release_source_commit": "7f2d5c5c9a1ef2627b773c3650c1d89b6b2f9d7f",
-    "linux_binary_bytes": 7509984,
-    "linux_binary_sha256": "afc8d534494d56b535275c08936ebdc2c37cb8b905ae12fbb344afe587b3052a",
-    "installer_sha256": "68dee4c82ec7914339e054b3e381d026cadf9512e3019367c2c0d8865312e282"
+    "preview_version": "1.0.1",
+    "source_url": "https://github.com/cat9999aaa/qiming-skill/tree/90411e1fec4026118fa8facf9c4167822bfdc391/native",
+    "stable_tag": "v1.0.1",
+    "linux_install_url": "https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.1/install.sh",
+    "release_source_commit": "90411e1fec4026118fa8facf9c4167822bfdc391",
+    "linux_binary_bytes": 7702944,
+    "linux_binary_sha256": "c9ff345641700fd3b84153f954c0a0c69be67372b63b525a594fe5de6f757fe1",
+    "installer_sha256": "9de3bf74ec5438a9a51a3e26bd5c222bcd779fca78e710a653d6b3536804fea9",
+    "linux_glibc_min": "2.36"
   }
 }

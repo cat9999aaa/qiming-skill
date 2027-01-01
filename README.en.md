@@ -30,6 +30,8 @@ Run this in the target project:
 npx skills add cat9999aaa/qiming-skill --skill qiming
 ```
 
+The updated CLI supports Simplified Chinese (default), Traditional Chinese, English and Japanese. Set `QIMING_LANG` to `zh-CN`, `zh-TW`, `en` or `ja`, or override per command with `--lang en`. Only help and human-readable CLI messages are localized; machine JSON, diagnostic fields, user records and project rules remain unchanged.
+
 Then tell your agent:
 
 > `$qiming` Adopt Qiming in this directory. Read the existing files and project rules first. Preserve the structure, then create this project's own entry and next step.

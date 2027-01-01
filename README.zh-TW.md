@@ -30,6 +30,8 @@
 npx skills add cat9999aaa/qiming-skill --skill qiming
 ```
 
+新版命令列介面支援簡中（預設）、繁中、英文、日文。將環境變數 `QIMING_LANG` 設為 `zh-CN`、`zh-TW`、`en` 或 `ja`，或每次用 `--lang zh-TW` 覆寫。僅說明與人讀提示在地化；機器 JSON、診斷欄位、使用者紀錄及專案規則不翻譯。
+
 再告訴 Agent：
 
 > `$qiming` 在目前目錄啟用啟明。先閱讀既有資料和專案規則，保留原結構，建立本專案的獨立實例與下一步。

@@ -34,6 +34,8 @@ Official source: https://github.com/cat9999aaa/qiming-skill. From the project wh
 npx skills add cat9999aaa/qiming-skill --skill qiming
 ```
 
+新版命令行界面支持简体中文（默认）、繁体中文、英文、日文。将环境变量 `QIMING_LANG` 设置为 `zh-CN`、`zh-TW`、`en` 或 `ja`，或每次用 `--lang en` 覆盖（如 `qiming.py --lang en --help`）。仅帮助和人读提示本地化；机器 JSON、诊断字段、用户记录和项目规则不被翻译。
+
 This installs a Skill through the [Skills CLI](https://github.com/vercel-labs/skills). It does not adopt or modify the project by itself. Choose the agent when the installer prompts you. First use needs Python 3.11+; YAML and frontmatter support use the pinned PyYAML version in `skills/qiming/scripts/requirements.lock`.
 
 Then, in the target project directory, tell your agent:

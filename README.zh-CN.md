@@ -30,6 +30,8 @@
 npx skills add cat9999aaa/qiming-skill --skill qiming
 ```
 
+新版命令行界面支持简体中文（默认）、繁体中文、英文、日文。将环境变量 `QIMING_LANG` 设置为 `zh-CN`、`zh-TW`、`en` 或 `ja`，或每次用 `--lang en` 覆盖（如 `qiming.py --lang en --help`）。仅帮助和人读提示本地化；机器 JSON、诊断字段、用户记录和项目规则不被翻译。
+
 然后对 Agent 说：
 
 > `$qiming` 在当前目录启用启明。先看已有资料和项目规则，保留原结构，建立本项目的独立实例与下一步。

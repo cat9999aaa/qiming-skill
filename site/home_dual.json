@@ -62,7 +62,19 @@
     "reforgeTitle": "炼峰：审计与学习",
     "reforgeNote": "audit 使用仓库示例 JSONL；learn 要提供自己的 spec.json、runner 和独立 judge。仅运行可信本地命令；不自动切换模型。",
     "helpTitle": "版本与语言",
-    "helpNote": "简体中文默认，可用 --lang zh-TW、en、ja。机器 JSON 和项目数据不翻译。"
+    "helpNote": "简体中文默认，可用 --lang zh-TW、en、ja。机器 JSON 和项目数据不翻译。",
+    "platformInstall": "安装 / 平台",
+    "linuxLabel": "Linux x86_64 / glibc",
+    "linuxAvailable": "已验证的 Linux 原生安装命令：在 Linux x86_64 / glibc 终端执行。",
+    "linuxPreview": "Linux x86_64 / glibc 开发预览：按源码指南构建。",
+    "pathOptional": "若 qiming 不在 PATH 中，在同一终端执行：",
+    "macLabel": "macOS",
+    "macUnavailable": "macOS 原生安装包尚未发布。不要执行 Linux 安装命令。可连接自己的 Linux x86_64 / glibc 服务器。",
+    "windowsLabel": "Windows",
+    "windowsUnavailable": "Windows 原生安装包尚未发布。不要在 Windows 终端直接执行 Linux 安装命令。可连接自己的 Linux x86_64 / glibc 服务器。",
+    "mobileLabel": "手机 / 平板",
+    "mobileAvailable": "手机不运行此 Linux 二进制。复制下面的 Linux 安装命令，发送到自己的 Linux x86_64 / glibc 服务器，在服务器终端执行。",
+    "mobilePreview": "手机不运行此二进制。将 Linux 服务器源码指南复制到自己的 Linux x86_64 / glibc 服务器。"
   },
   "zh-TW": {
     "q": "啟明",
@@ -127,7 +139,19 @@
     "reforgeTitle": "煉峰：審計與學習",
     "reforgeNote": "audit 使用倉庫範例 JSONL；learn 要提供自己的 spec.json、runner 和獨立 judge。僅執行可信本機命令；不自動切換模型。",
     "helpTitle": "版本與語言",
-    "helpNote": "簡體中文預設，可用 --lang zh-TW、en、ja。機器 JSON 和專案資料不翻譯。"
+    "helpNote": "簡體中文預設，可用 --lang zh-TW、en、ja。機器 JSON 和專案資料不翻譯。",
+    "platformInstall": "安裝 / 平台",
+    "linuxLabel": "Linux x86_64 / glibc",
+    "linuxAvailable": "已驗證的 Linux 原生安裝指令：於 Linux x86_64 / glibc 終端執行。",
+    "linuxPreview": "Linux x86_64 / glibc 開發預覽：依原始碼指南建置。",
+    "pathOptional": "若 qiming 不在 PATH 中，於同一終端執行：",
+    "macLabel": "macOS",
+    "macUnavailable": "macOS 原生安裝包尚未發佈。請勿執行 Linux 安裝指令。可連接自己的 Linux x86_64 / glibc 伺服器。",
+    "windowsLabel": "Windows",
+    "windowsUnavailable": "Windows 原生安裝包尚未發佈。請勿在 Windows 終端直接執行 Linux 安裝指令。可連接自己的 Linux x86_64 / glibc 伺服器。",
+    "mobileLabel": "手機 / 平板",
+    "mobileAvailable": "手機不執行此 Linux 二進位檔。複製下方 Linux 安裝指令，傳送至自己的 Linux x86_64 / glibc 伺服器，於伺服器終端執行。",
+    "mobilePreview": "手機不執行此二進位檔。將 Linux 原始碼指南傳送至自己的 Linux x86_64 / glibc 伺服器。"
   },
   "en": {
     "q": "Qiming",
@@ -192,7 +216,19 @@
     "reforgeTitle": "Reforge: audit and learn",
     "reforgeNote": "audit uses the repository JSONL sample; learn requires your own spec.json, runner and independent judge. Execute only trusted local commands. No automatic model switching.",
     "helpTitle": "Version and language",
-    "helpNote": "Simplified Chinese by default; --lang zh-TW, en or ja. Machine JSON and project records are not translated."
+    "helpNote": "Simplified Chinese by default; --lang zh-TW, en or ja. Machine JSON and project records are not translated.",
+    "platformInstall": "install / platform",
+    "linuxLabel": "Linux x86_64 / glibc",
+    "linuxAvailable": "Verified native Linux installer. Run it in a Linux x86_64 / glibc terminal.",
+    "linuxPreview": "Linux x86_64 / glibc development preview: follow the source-build guide.",
+    "pathOptional": "If qiming is not on PATH, run in the same terminal:",
+    "macLabel": "macOS",
+    "macUnavailable": "No native macOS installer has been released. Do not run the Linux installer on macOS. You can connect to your own Linux x86_64 / glibc server.",
+    "windowsLabel": "Windows",
+    "windowsUnavailable": "No native Windows installer has been released. Do not run the Linux installer directly in a Windows terminal. You can connect to your own Linux x86_64 / glibc server.",
+    "mobileLabel": "Phone / tablet",
+    "mobileAvailable": "This Linux binary does not run on your phone. Copy the Linux installation command below to your own Linux x86_64 / glibc server and run it there.",
+    "mobilePreview": "This binary does not run on your phone. Send the Linux source-build guide to your own Linux x86_64 / glibc server."
   },
   "ja": {
     "q": "啓明",
@@ -257,6 +293,18 @@
     "reforgeTitle": "煉峰：監査と学習",
     "reforgeNote": "audit はリポジトリ内の JSONL 例を使用。learn には自分の spec.json、runner、独立 judge が必要です。信頼できるローカルコマンドのみを実行し、モデル切替は自動ではありません。",
     "helpTitle": "バージョンと言語",
-    "helpNote": "既定は簡体字中国語。--lang zh-TW、en、ja に対応。機械用 JSON とプロジェクト記録は翻訳しません。"
+    "helpNote": "既定は簡体字中国語。--lang zh-TW、en、ja に対応。機械用 JSON とプロジェクト記録は翻訳しません。",
+    "platformInstall": "インストール / 環境",
+    "linuxLabel": "Linux x86_64 / glibc",
+    "linuxAvailable": "検証済みLinuxネイティブインストーラ。Linux x86_64 / glibc の端末で実行します。",
+    "linuxPreview": "Linux x86_64 / glibc 開発プレビュー：ソースの手順に従ってビルドします。",
+    "pathOptional": "qiming が PATH にない場合は、同じ端末で実行してください：",
+    "macLabel": "macOS",
+    "macUnavailable": "macOS ネイティブインストーラは未公開です。Linux 用を macOS で実行しないでください。自身の Linux x86_64 / glibc サーバーへ接続できます。",
+    "windowsLabel": "Windows",
+    "windowsUnavailable": "Windows ネイティブインストーラは未公開です。Windows の端末で Linux 用を直接実行しないでください。自身の Linux x86_64 / glibc サーバーへ接続できます。",
+    "mobileLabel": "スマートフォン / タブレット",
+    "mobileAvailable": "スマートフォンではこの Linux バイナリは動作しません。下の Linux インストールコマンドを自身の Linux x86_64 / glibc サーバーへコピーし、サーバー端末で実行してください。",
+    "mobilePreview": "スマートフォンではこのバイナリは動作しません。Linux のビルド手順を自身の Linux x86_64 / glibc サーバーへ送ってください。"
   }
 }

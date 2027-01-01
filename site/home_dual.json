@@ -37,7 +37,9 @@
     "agentPrompt": "在当前项目安装并启用 Qiming Skill，保留已有文件和指令，从项目记录接续。",
     "bounties": "赏金实战",
     "bountyNote": "真实公开任务：结果、金额与证据。",
-    "bountyNone": "目前没有可公开核实的赏金结果。"
+    "bountyNone": "目前没有可公开核实的赏金结果。",
+    "reforgeCli": "炼峰 CLI",
+    "reforgeDocs": "炼峰用法"
   },
   "zh-TW": {
     "q": "啟明",
@@ -77,7 +79,9 @@
     "agentPrompt": "在目前專案安裝並啟用 Qiming Skill，保留既有檔案及指示，從專案紀錄接續。",
     "bounties": "賞金實戰",
     "bountyNote": "真實公開任務：結果、金額與證據。",
-    "bountyNone": "目前沒有可公開核實的賞金結果。"
+    "bountyNone": "目前沒有可公開核實的賞金結果。",
+    "reforgeCli": "煉峰 CLI",
+    "reforgeDocs": "煉峰用法"
   },
   "en": {
     "q": "Qiming",
@@ -117,7 +121,9 @@
     "agentPrompt": "Install and enable Qiming Skill in the current project. Preserve existing files and instructions, then resume from project records.",
     "bounties": "Bounty runs",
     "bountyNote": "Public tasks: result, amount and evidence.",
-    "bountyNone": "No publicly verifiable bounty results yet."
+    "bountyNone": "No publicly verifiable bounty results yet.",
+    "reforgeCli": "Reforge CLI",
+    "reforgeDocs": "Reforge docs"
   },
   "ja": {
     "q": "啓明",
@@ -157,6 +163,8 @@
     "agentPrompt": "現在のプロジェクトで Qiming Skill をインストールして有効化してください。既存のファイルと指示を保持し、プロジェクトの記録から作業を再開します。",
     "bounties": "バウンティ実戦",
     "bountyNote": "公開タスクの結果・金額・証拠。",
-    "bountyNone": "公開検証できるバウンティ結果はまだありません。"
+    "bountyNone": "公開検証できるバウンティ結果はまだありません。",
+    "reforgeCli": "Reforge CLI",
+    "reforgeDocs": "Reforge の使い方"
   }
 }

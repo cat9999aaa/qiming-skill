@@ -1,7 +1,10 @@
 """Small, provider-neutral heuristic-learning loop; never publishes a policy."""
-import argparse
 import hashlib
 import json
+if __package__:
+    from .cli_help import select, parser
+else:
+    from cli_help import select, parser
 import shutil
 import subprocess
 import tempfile
@@ -90,8 +93,9 @@ def run(spec, base):
             "holdout_baseline": old_holdout, "holdout_candidate": new_holdout}
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("spec", type=Path)
-    args = p.parse_args()
+    argv, t = select()
+    p = parser(t, "rsi")
+    p.add_argument("spec", type=Path, help=t("spec"))
+    args = p.parse_args(argv)
     print(json.dumps(run(json.loads(args.spec.read_text()), args.spec.resolve().parent),
                      ensure_ascii=False, indent=2))

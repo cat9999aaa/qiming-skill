@@ -6,9 +6,11 @@
 
 **Ship the work, not the bureaucracy.**
 
-[简体中文](README.md) · **English** · [日本語](README.ja.md)
+[简体中文](README.md) · [繁體中文](README.zh-TW.md) · **English** · [日本語](README.ja.md)
 
 </div>
+
+CLI help supports Simplified Chinese (default), Traditional Chinese, English and Japanese. Put `--lang zh-CN|zh-TW|en|ja` before other arguments, or set `QIMING_LANG`. Machine-readable JSON stays unchanged. Native comparator: `./native/reforge --lang en --help`.
 
 Approval Debt is a continuously maintained toolkit for autonomous engineering teams. It helps identify repeated local workflow approvals, duplicated context and testing, pointless handoffs, and unrequested architecture. It does not grant permissions or replace provider/host security controls.
 

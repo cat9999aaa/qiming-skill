@@ -6,11 +6,13 @@
 
 **别把完成任务变成审批流程的开发任务。**
 
-**简体中文** · [English](README.en.md) · [日本語](README.ja.md)
+**简体中文** · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [日本語](README.ja.md)
 
 ![Version](https://img.shields.io/badge/version-0.2-amber) ![Python](https://img.shields.io/badge/Python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
 </div>
+
+CLI 帮助支持简中（默认）、繁中、英文和日文：将 `--lang zh-TW|en|ja|zh-CN` 放在其他参数之前，或设置 `QIMING_LANG`。机器可读 JSON 不变。原生比较器可运行 `./native/reforge --lang en --help`。
 
 ## ⚡ 这是什么？
 

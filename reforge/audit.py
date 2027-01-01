@@ -1,6 +1,9 @@
 """Read-only analysis of explicitly classified workflow events."""
-import argparse
 import json
+if __package__:
+    from .cli_help import select, parser
+else:
+    from cli_help import select, parser
 import math
 import re
 from pathlib import Path
@@ -43,9 +46,10 @@ def analyze(events):
     return {"duplicate_workflow_requests": repeats, "required_controls": required, "overdesign_observations": overdesign, "avoidable_minutes_estimate": minutes, "decision": "review-only"}
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("events", type=Path)
-    args = p.parse_args()
+    argv, t = select()
+    p = parser(t, "audit")
+    p.add_argument("events", type=Path, help=t("events"))
+    args = p.parse_args(argv)
     with args.events.open(encoding="utf-8") as f:
         events = [json.loads(line) for line in f if line.strip()]
     print(json.dumps(analyze(events), ensure_ascii=False, indent=2))

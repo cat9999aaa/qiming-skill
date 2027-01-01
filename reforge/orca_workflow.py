@@ -1,6 +1,10 @@
 """Small wrapper for supported Orca CLI commands; no new permission system."""
 import argparse
 import subprocess
+if __package__:
+    from .cli_help import select, parser as localized_parser
+else:
+    from cli_help import select, parser as localized_parser
 
 def timeout(value):
     n=int(value)
@@ -9,21 +13,26 @@ def timeout(value):
     return n
 
 def build_command(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", default="orca", help="use orca-ide on Linux outside Orca")
+    argv,t=select(argv)
+    parser=localized_parser(t,"orca")
+    parser.add_argument("--binary", default="orca", help=t("binary"))
     sub=parser.add_subparsers(dest="action", required=True)
     p=sub.add_parser("profile", help="set the execution mode for one named bot")
-    p.add_argument("--bot",required=True)
-    p.add_argument("--mode",choices=("self","workers","default"),required=True)
-    p.add_argument("--environment")
-    p=sub.add_parser("send",help="submit one authorized message to a chat")
-    p.add_argument("--session",required=True)
-    p.add_argument("--text",required=True)
-    p.add_argument("--environment")
-    p=sub.add_parser("wait",help="wait for the original returned request ID")
-    p.add_argument("--request",required=True)
-    p.add_argument("--environment")
-    p.add_argument("--timeout",type=timeout,default=60)
+    p.add_argument("--bot",required=True,help=t("bot"))
+    p.add_argument("--mode",choices=("self","workers","default"),required=True,help=t("mode"))
+    p.add_argument("--environment",help=t("environment"))
+    p=sub.add_parser("send",help=t("send"), description=t("send"), add_help=False)
+    p.add_argument("-h","--help",action="help",help=t("help"))
+    p._optionals.title=t("options")
+    p.add_argument("--session",required=True,help=t("session"))
+    p.add_argument("--text",required=True,help=t("text"))
+    p.add_argument("--environment",help=t("environment"))
+    p=sub.add_parser("wait",help=t("wait"), description=t("wait"), add_help=False)
+    p.add_argument("-h","--help",action="help",help=t("help"))
+    p._optionals.title=t("options")
+    p.add_argument("--request",required=True,help=t("request"))
+    p.add_argument("--environment",help=t("environment"))
+    p.add_argument("--timeout",type=timeout,default=60,help=t("timeout"))
     args=parser.parse_args(argv)
     if args.action=="profile":
         body=["bot","set","--bot",args.bot,"--code-work",args.mode]

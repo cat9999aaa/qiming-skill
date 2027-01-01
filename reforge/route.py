@@ -1,6 +1,9 @@
 """Recommend a different already-configured model only for repeated no-progress reasoning errors."""
-import argparse
 import json
+if __package__:
+    from .cli_help import select, parser
+else:
+    from cli_help import select, parser
 
 def next_model(events, available, threshold=2):
     """Events are ordered; error classification comes from actual trusted observations."""
@@ -21,10 +24,11 @@ def next_model(events, available, threshold=2):
     return next((m for m in available if m != last["model"]), None) if count >= threshold else None
 
 if __name__ == "__main__":
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("events")
-    p.add_argument("models", nargs="+")
-    p.add_argument("--threshold",type=int,default=2)
-    args=p.parse_args()
+    argv, t = select()
+    p = parser(t, "route")
+    p.add_argument("events",help=t("events"))
+    p.add_argument("models", nargs="+",help=t("models"))
+    p.add_argument("--threshold",type=int,default=2,help=t("threshold"))
+    args=p.parse_args(argv)
     with open(args.events,encoding="utf8") as f:
         print(json.dumps({"next_model":next_model(json.load(f),args.models,args.threshold)},ensure_ascii=False))

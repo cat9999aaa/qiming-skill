@@ -52,6 +52,17 @@ pub fn compare(rows: Vec<Pair>) -> Verdict {
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let args = std.os.args()
+    if (args.len() == 1 && args[0] == "--help") || (args.len() == 3 && args[0] == "--lang" && args[2] == "--help") {
+        let lang = if args.len() == 1 { "zh-CN" } else { args[1] }
+        let desc = if lang == "zh-CN" { "比较已验证的同一案例集结果，从 stdin 读取 JSON，输出 candidate 或 baseline。\n" }
+            else if lang == "zh-TW" { "比較已驗證的同一案例集結果，從 stdin 讀取 JSON，輸出 candidate 或 baseline。\n" }
+            else if lang == "en" { "Compare verified results for the same cases; read JSON from stdin and print candidate or baseline.\n" }
+            else if lang == "ja" { "同じ評価ケースの検証済み結果を比較。標準入力から JSON を読み、candidate または baseline を出力します。\n" }
+            else { return 2 }
+        std.sys.Stdio.write_out(desc)?
+        std.sys.Stdio.write_out("reforge compare | reforge --lang zh-CN|zh-TW|en|ja --help\n")?
+        return 0
+    }
     if args.len() != 1 || args[0] != "compare" { return 2 }
     let data = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
     let rows = std.json.decode<Vec<Pair>>(data)?

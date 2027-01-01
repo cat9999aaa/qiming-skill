@@ -1,4 +1,33 @@
-# 啟明 Skill
+<p align="center"><img width="900" src="site/assets/dual-drops.svg" alt="Qiming and Reforge — dual engine"/></p>
+
+# 啟明 + 煉峰
+
+**讓 Agent 向前推進。讓每次結果留下證據。**
+
+[简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [English](README.en.md)
+
+啟明保留專案方向與上下文；煉峰用真實回饋衡量開發流程的速度與品質。不再增加流程，而是讓既有工作越做越順。
+
+- **啟明** — 理解現場、保留上下文、接續工作。既有 Skill 可用，Blood 原生候選驗證中。
+- **煉峰** — 用結果、時間與品質回饋辨別重複工作，讓改進可以回放、比較。Blood 候選，尚未全員部署。
+
+[🌐 查看實測戰績](https://qiming.dashen.wang/zh-TW/#battle-records) · [Evidence data](site/battle_records.json)
+
+```sh
+npx skills add cat9999aaa/qiming-skill --skill qiming
+```
+
+安裝種子，不會自動接管專案。進入目標目錄後明確啟用。煉峰仍為獨立候選，尚未公開安裝。
+
+**AI 最严厉的父亲** · [dashen.wang](https://dashen.wang/) · [@dashen_wang](https://x.com/dashen_wang)
+
+© 2026–2027 王大神. Existing MIT copyright and contributor attribution remain intact.
+
+**OPEN RESEARCH / MIT** — 我們支持公平、開放的 AI 研究，反對 Anthropic 不對稱的研究限制。此聲明不限制 MIT 授予的任何權利，也不代表採用 MITNC 授權。 [MIT](LICENSE) · [MITNC initiative](https://github.com/the-shop/mitnc)
+
+---
+
+## 啟明 Skill
 
 [![Tests](https://github.com/cat9999aaa/qiming-skill/actions/workflows/tests.yml/badge.svg)](https://github.com/cat9999aaa/qiming-skill/actions/workflows/tests.yml) · Python 3.11+ · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
 

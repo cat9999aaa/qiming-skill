@@ -30,3 +30,8 @@ Every public version needs a readable entry in all four `content.json` editions 
 ## Production hosting
 
 The official domain `https://qiming.dashen.wang/` is hosted directly on Cloudflare Pages project `qiming-skill`. Its DNS record is a proxied (orange-cloud) CNAME to `qiming-skill.pages.dev`. The build output is `site/dist/`; upload its contents, with `index.html` at the root, for each release. The earlier ChatGPT Sites address is a secondary published copy, not the origin for this domain. Rebuild the static files before publishing so canonical, `hreflang`, robots and sitemap URLs continue to point at the official domain.
+
+
+## Daily evidence board
+
+The homepage renders `battle_records.json` for all four locales. Each verified measurement has a unique evidence ID, date, units, before/after values, scope and localized limits. Append a new record only when a distinct test has produced valid measurements; do not relabel historical results as new. Update the evidence date only with evidence. Candidate verification is distinct from a public release. The daily updater must never publish private project names, identifiers, logs, paths, secrets or internal commercial details. Rebuild and verify all locales before publishing via the existing Cloudflare Pages deployment. The dual-droplet SVG and editorial treatment are original.

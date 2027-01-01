@@ -205,8 +205,8 @@ def header(locale: str, page: str, p: dict) -> str:
         for code, label in LANG_LABELS.items())
     return (f'<div class="top-signal"><span>QIMING // YOUR WORKSPACE, CONTINUED</span><span>● LOCAL FIRST</span></div>'
             f'<header class="site-header" id="top"><div class="wrap header-inner">'
-            f'<a class="brand" href="{route(locale)}"><img src="/assets/logo.svg" width="42" height="42" alt="">'
-            f'<span><b>启明</b><small>QIMING SKILL</small></span></a>'
+            f'<a class="brand" href="{route(locale)}"><img src="/assets/dual-mark.svg" width="42" height="42" alt="">'
+            f'<span><b>启明</b><small>QIMING + REFORGE</small></span></a>'
             f'<nav class="desktop-nav" aria-label="Primary">{desktop}</nav>'
             f'<div class="language-menu" aria-label="Languages">{languages}</div>'
             f'{link(locale, "start", p["labels"]["start"], "header-cta")}</div></header>'
@@ -216,10 +216,10 @@ def header(locale: str, page: str, p: dict) -> str:
 def footer(locale: str, p: dict, t: dict) -> str:
     links = "".join(link(locale, key, p["labels"][key]) for key in ("start", "how", "domains", "cases", "articles", "prompts", "feedback", "story", "updates", "faq"))
     return (f'<footer class="site-footer"><div class="wrap footer-grid"><div>'
-            f'<a class="brand" href="{route(locale)}"><img src="/assets/logo.svg" width="42" height="42" alt="">'
-            f'<span><b>启明</b><small>QIMING SKILL</small></span></a><p>{e(t["footer_line"])}</p></div>'
+            f'<a class="brand" href="{route(locale)}"><img src="/assets/dual-mark.svg" width="42" height="42" alt="">'
+            f'<span><b>启明</b><small>QIMING + REFORGE</small></span></a><p>{e(t["footer_line"])}</p></div>'
             f'<nav aria-label="Footer">{links}</nav></div><div class="wrap footer-bottom">'
-            f'<span>© 2026 QIMING</span><span>{e(t["footer_status"])}</span><a href="#top">↑ TOP</a></div></footer>')
+            f'<span>© 2026–2027 王大神 · AI 最严厉的父亲</span><span>{e(t["footer_status"])}</span><a href="#top">↑ TOP</a></div></footer>')
 
 
 def onboarding(locale):
@@ -244,12 +244,42 @@ def working_details(locale, article_href, fit):
             f'<p class="guide-link-row" id="full-guide"><a href="{e(article_href)}">{e(fit["long_label"])} ↗</a><span>{e(fit["long_note"])}</span></p></section>')
 
 
+def dual_dashboard(locale: str, t: dict) -> str:
+    data = json.loads((HERE / "battle_records.json").read_text(encoding="utf-8"))
+    d = data["locales"][locale]
+    if set(data["locales"]) != set(LOCALES):
+        raise ValueError("battle records require four locales")
+    ids = [record["id"] for record in data["records"] + data["verification"]]
+    if len(ids) != len(set(ids)):
+        raise ValueError("battle record IDs must be unique; do not repeat historical evidence")
+    command = "npx skills add cat9999aaa/qiming-skill --skill qiming"
+    metrics = []
+    for row in data["records"]:
+        before, after = row["before"], row["after"]
+        if before <= 0 or after < 0:
+            raise ValueError("invalid measurement")
+        change = (after / before - 1) * 100
+        peak = max(before, after)
+        precision = 6 if row["unit"] == "ms" else 0
+        values = [f"{value:.{precision}f} {row['unit']}" for value in (before, after)]
+        bars = "".join(f'<div class="battle-bar"><span>{e(d[key])}</span><i style="--bar:{value/peak*100:.3f}%"></i><b>{e(label)}</b></div>' for key,value,label in zip(("before","after"),(before,after),values,strict=True))
+        metrics.append(f'<article class="battle-card"><span class="battle-status">● {e(d["local"])} / {e(row["date"])}</span><h3>{e(d[row["label"]])}</h3><strong class="battle-number">{change:+.1f}%</strong>{bars}<p>{e(d[row["note"]])}</p></article>')
+    checks = []
+    for row in data["verification"]:
+        source = row.get("source")
+        source_link = f'<a href="{e(source)}">{e(d["source"])} ↗</a>' if source else f'<span>{e(d["source"])}</span>'
+        if source and not source.startswith("https://github.com/cat9999aaa/qiming-skill/"):
+            raise ValueError("unsupported public evidence source")
+        checks.append(f'<article class="battle-card check-card {e(row["tool"])}"><span class="battle-status">◉ {e(d["candidate"])} / {e(row["date"])}</span><h3>{e(d[row["tool"]])}</h3><p>{e(d[row["note"]])}</p>{source_link}</article>')
+    return (f'<section class="dual-hero wrap"><div><p class="dual-kicker"><span>✳</span> {e(d["kicker"])} / FIELD SYSTEMS</p><h1>{e(d["headline"])}</h1><p class="dual-lead">{e(d["lead"])}</p><div class="dual-actions"><a class="dual-primary" href="{route(locale,"start")}">{e(d["install"])} ↗</a><a class="dual-secondary" href="#battle-records">{e(d["proof"])} ↓</a></div></div><div class="dual-visual"><img src="/assets/dual-drops.svg" width="1000" height="500" alt=""><span>01 / QIMING <b>+</b> 02 / REFORGE</span></div><div class="dual-install"><span>GET STARTED / 01</span><div><code>{e(command)}</code>{copy_button(command,t)}</div><small>{e(d["install_note"])}</small></div><div class="dual-tools"><article><i class="drop rose"></i><h2>{e(d["qiming"])}</h2><p>{e(d["qiming_desc"])}</p></article><article><i class="drop violet"></i><h2>{e(d["reforge"])}</h2><p>{e(d["reforge_desc"])}</p></article></div></section>'
+            f'<section class="battle wrap" id="battle-records"><div class="battle-head"><div><p class="dual-kicker">002 / EVIDENCE</p><h2>{e(d["records"])}</h2></div><span>DATA / {e(data["updated"])}</span></div><p>{e(d["records_note"])}</p><div class="battle-grid">{"".join(metrics+checks)}</div><p class="battle-boundary">{e(d["no_claim"])}</p><div class="dual-credits"><div><span class="dual-kicker">MADE BY</span><h3>{e(d["author"])}</h3><a href="https://dashen.wang/">dashen.wang ↗</a> · <a href="https://x.com/dashen_wang">@dashen_wang ↗</a></div><div><span class="dual-kicker">OPEN RESEARCH / MIT</span><p>{e(d["policy"])}</p><a href="https://github.com/cat9999aaa/qiming-skill/blob/main/LICENSE">MIT License ↗</a> · <a href="https://github.com/the-shop/mitnc">MITNC initiative ↗</a></div></div></section>')
+
 def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
     files = "".join(f'<li>{e(item)}</li>' for item in t["panel_files"])
     units = "".join(f'<span>{e(item)}</span>' for item in t["panel_units"])
     cards = "".join(link_card(locale, key, p, i) for i, key in enumerate(("how", "domains", "cases"), 1))
-    return (f'<section class="hero wrap"><div class="hero-copy"><span class="eyebrow">✦ {e(t["hero_tag"])}</span>'
-            f'<h1>{e(" ".join(t["hero_lines"]))}</h1><p class="hero-lead">{e(t["hero_lead"])}</p>'
+    return (dual_dashboard(locale, t) + f'<section class="hero wrap legacy-hero"><div class="hero-copy"><span class="eyebrow">✦ {e(t["hero_tag"])}</span>'
+            f'<h2>{e(" ".join(t["hero_lines"]))}</h2><p class="hero-lead">{e(t["hero_lead"])}</p>'
             f'<div class="hero-actions">{link(locale, "start", t["hero_primary"], "button primary")}'
             f'{link(locale, "cases", t["hero_secondary"], "button secondary")}</div>'
             f'<p class="scope-note">{e(p["scope_note"])}</p></div>'
@@ -470,7 +500,7 @@ def render(locale: str, t: dict, repo_url: str | None, site_url: str, page: str 
   <meta property="og:locale" content="{OG_LOCALES[locale]}">
   <title>{e(title)}</title>
   <link rel="icon" href="/assets/favicon.ico" sizes="any">
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/dual-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{asset_url('style.css')}">
   <script type="application/ld+json">{structured}</script>
   <script src="{asset_url('app.js')}" defer></script>
@@ -527,7 +557,7 @@ def build(out: Path, repo_url: str | None, site_url: str) -> None:
             (target / "index.html").write_text(render(locale, content[locale], repo_url, site_url, "articles", pages[locale], fits[locale], articles, item), encoding="utf-8")
     assets = out / "assets"
     assets.mkdir(parents=True, exist_ok=True)
-    for name in ("style.css", "app.js", "logo.svg", "favicon.ico"):
+    for name in ("style.css", "app.js", "logo.svg", "favicon.ico", "dual-drops.svg", "dual-mark.svg"):
         shutil.copyfile(HERE / "assets" / name, assets / name)
     (out / "release.json").write_text(json.dumps({"repo_url": repo_url, "site_url": site_url, "published": bool(repo_url), **{key: value for key, value in json.loads((HERE.parent / "skills/qiming/assets/contracts/version.json").read_text(encoding="utf-8")).items() if key in {"version", "release", "release_channel"}}}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nSitemap: {site_url}/sitemap.xml\n", encoding="utf-8")

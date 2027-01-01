@@ -440,13 +440,81 @@ test "raw registry fingerprints preserve signed float zero" {
     assert fingerprint(a.root())? != fingerprint(d.root())?
 }
 
+// Match the existing CPython JSON integer conversion policy. This is not a
+// business-rule size limit: an explicit 0 preserves the reference's unlimited
+// setting, and callers may forward the effective reference setting by env.
+priv fn python_int_limit(raw: str) -> Option<u64> {
+    if raw.is_empty() { return .Some(4300) }
+    let i: u64 = 0
+    while i < raw.len() {
+        let b = raw.byte(i)
+        if !((b >= 9 && b <= 13) || b == 32) { break }
+        i += 1
+    }
+    if i == raw.len() { return .None }
+    let negative = raw.byte(i) == 45
+    if negative || raw.byte(i) == 43 { i += 1 }
+    if i == raw.len() { return .None }
+    let value: u64 = 0
+    while i < raw.len() {
+        let b = raw.byte(i)
+        if b < 48 || b > 57 { return .None }
+        let digit = (b - 48).to_u64()
+        if value > (2147483647 - digit) / 10 { return .None }
+        value = value * 10 + digit
+        i += 1
+    }
+    if (negative && value != 0) || (value != 0 && value < 640) {
+        return .None
+    }
+    .Some(value)
+}
+
+// The reference parser converts every number, including unused fields and
+// earlier occurrences of duplicate keys. Check all those lexemes before
+// lifecycle or grouping can discard them. Floats are not subject to the limit.
+priv fn json_int_limit_ok(n: std.json.DocNode, limit: u64) -> bool {
+    if limit == 0 { return true }
+    match n.kind() {
+        .Number => {
+            let raw = n.raw_bytes()
+            for i in 0..raw.len {
+                if raw[i] == 46 || raw[i] == 101 || raw[i] == 69 { return true }
+            }
+            let sign: u64 = if raw.len > 0 && raw[0] == 45 { 1 } else { 0 }
+            raw.len - sign <= limit
+        }
+        .Array => {
+            for i in 0..n.len() {
+                let .Some(child) = n.at(i) else { return false }
+                if !json_int_limit_ok(child, limit) { return false }
+            }
+            true
+        }
+        .Object => {
+            let it = n.fields()
+            while true {
+                let .Some(field) = it.next(n) else { break }
+                if !json_int_limit_ok(field.value, limit) { return false }
+            }
+            true
+        }
+        _ => true
+    }
+}
+
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
     let a = std.os.args()
     if a.len() > 0 && a[0] == "audit-registry" {
         if a.len() != 2 { return 2 }
         let .Some(today) = iso_date(a[1]) else { return 2 }
         let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
-        let doc = std.json.Doc.parse(input)?
+        let raw_limit = std.sys.Env.var_non_empty("PYTHONINTMAXSTRDIGITS") ?? ""
+        let .Some(limit) = python_int_limit(raw_limit) else { return 2 }
+        // Refuse lossily decoded lone surrogates. A native caller retains the
+        // Python route for unsupported input, not a new business restriction.
+        let doc = std.json.Doc.parse_with(input, std.json.ParseOptions { max_depth: std.json.MAX_DEPTH, surrogates: .Reject })?
+        if !json_int_limit_ok(doc.root(), limit) { return 2 }
         let .Some(result) = audit_registry(doc.root(), today)? else { return 2 }
         std.sys.Stdio.write_out(std.json.encode(result))?
         std.sys.Stdio.write_out("\n")?
@@ -456,7 +524,10 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError
         if a.len() != 2 { return 2 }
         let .Some(today) = iso_date(a[1]) else { return 2 }
         let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
-        let doc = std.json.Doc.parse(input)?
+        let raw_limit = std.sys.Env.var_non_empty("PYTHONINTMAXSTRDIGITS") ?? ""
+        let .Some(limit) = python_int_limit(raw_limit) else { return 2 }
+        let doc = std.json.Doc.parse_with(input, std.json.ParseOptions { max_depth: std.json.MAX_DEPTH, surrogates: .Reject })?
+        if !json_int_limit_ok(doc.root(), limit) { return 2 }
         let .Some(result) = audit_lifecycle(doc.root(), today) else { return 2 }
         std.sys.Stdio.write_out(std.json.encode(result))?
         std.sys.Stdio.write_out("\n")?

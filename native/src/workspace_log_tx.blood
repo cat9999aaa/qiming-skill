@@ -1,0 +1,95 @@
+namespace qiming_native.worklogtx
+
+pub struct Reply { pub code:u8, pub status:str, pub result:str, pub diag:str, pub changed:str }
+pub fn q(s:str)->str { std.json.encode(s) }
+pub fn sha(s:str)->str { std.enc.hex_32(std.crypto.sha256(s)) }
+pub fn problem(code:u8,k:str,m:str)->Reply {
+    let status=if code==2 { "error" } else if code==4 { "partial" } else { "conflict" }
+    let hint=match k {
+        "WRITE_CONFLICT"=>"Re-read the file and compare changes before preparing a new plan.",
+        "INVALID_INPUT"=>"Check operation arguments against references/tools.md and references/quickstart.md.",
+        "SCOPE_MISMATCH"=>"Check profile.json collection root, directory, codec and exclusions.",
+        "SECRET_VALUE_FORBIDDEN"=>"Use credential_ref with a provider and opaque ID; never paste the credential value.",
+        _=>"Inspect the named record and diagnostic details before retrying."
+    }
+    Reply {code:code,status:status,result:"null",changed:"[]",diag:"[{\"code\":${q(k)},\"message\":${q(m)},\"locator\":null,\"retryable\":false,\"details\":{},\"hint\":${q(hint)}}]"}
+}
+pub fn ok(value:str,changed:str)->Reply { Reply {code:0,status:"ok",result:value.clone(),diag:"[]",changed:changed.clone()} }
+pub fn exists(p:str)->bool needs {std.sys.Fs} { try { let _=std.sys.Fs.lstat(p)?;true } catch { _=>false } }
+priv fn dir(p:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    if !exists(p) { try { std.sys.Fs.create_dir_mode(p,448)? } catch { _=>{} } }
+    if !(std.sys.Fs.lstat(p)?.kind is .Dir) {fail std.sys.io(.Invalid,"not a real directory")}
+}
+priv fn write_new(p:str,data:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(p),.CreateNew,384)?
+    try {std.sys.Fs.write_all(fd,data)?;std.sys.Fs.sync(fd,.Stable)?} catch {e=>{std.sys.Fs.close_quiet(fd);fail e}}
+    std.sys.Fs.close(fd)?
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(try {std.path.parent(p)?} catch {_=>"."}))?
+}
+priv fn durable(p:str,data:str,mode:u32) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let f=std.sys.AtomicFile.create(p,mode)?
+    try {f.write_all(data)?} catch {e=>{f.abort();fail e}}
+    f.commit_durable(.Stable)?
+}
+pub struct Input {pub base:str,pub manifest:str,pub manifestbytes:str,pub profile:str,pub profilebytes:str,pub ws:str,pub target:str,pub root:str,pub relative:str,pub before:str,pub after:str,pub intent:str,pub event_id:str}
+priv fn intact(i:Input)->bool needs {std.sys.Fs} {
+    try {
+        let st=std.sys.Fs.lstat(i.target)?
+        (st.kind is .File) && st.nlink==1 && std.sys.Fs.resolve(i.target)?==i.target && std.sys.Fs.read_text(i.target)?==i.before && std.sys.Fs.read_text(i.profile)?==i.profilebytes && std.sys.Fs.read_text(i.manifest)?==i.manifestbytes
+    } catch {_=>false}
+}
+priv fn journal(plan:str,state:str,step:str,backup:str)->str {
+    "{\"protocol\":\"qiming.journal/1\",\"plan_fingerprint\":${q(sha(plan))},\"plan\":$plan,\"state\":${q(state)},\"steps\":[${q(step)}],\"created_parents\":[],\"backups\":[${q(backup)}]}\n"
+}
+priv fn locked(i:Input,ops:str,planid:str,at:str)->Reply needs {std.sys.Fs} {
+    if exists(std.path.join(i.base,"migration.json")) {return problem(3,"RECOVERY_REQUIRED","Incomplete migration blocks new writes")}
+    if !intact(i) {return problem(3,"WRITE_CONFLICT","Work record or workspace mapping changed since it was read")}
+    let staging=std.path.join(i.base,".staging")
+    let stage_rel=".staging/log-$planid.json"
+    let stage=std.path.join(i.base,stage_rel)
+    let back=std.path.join(ops,"$planid.bak-0")
+    let jp=std.path.join(ops,"$planid.json")
+    let old=sha(i.before)
+    let next=sha(i.after)
+    let ch="{\"action\":\"replace\",\"content_ref\":${q(stage_rel)},\"desired_sha256\":${q(next)},\"expected_sha256\":${q(old)},\"target\":{\"kind\":\"file\",\"path\":${q(i.relative)},\"root\":${q(i.root)}}}"
+    // Keys are alphabetical as in legacy plan_fingerprint(sort_keys=True).
+    let plan="{\"changes\":[$ch],\"created_at\":${q(at)},\"expected_outcome\":null,\"intent_ref\":${q(i.intent)},\"parents_to_create\":[],\"plan_id\":${q(planid)},\"profile_sha256\":${q(sha(i.profilebytes))},\"protocol\":\"qiming.plan/1\",\"workspace_id\":${q(i.ws)}}"
+    let has_journal=false
+    try {
+        dir(staging)?
+        write_new(stage,i.after)?
+        write_new(back,i.before)?
+        if exists(jp){return problem(3,"WRITE_CONFLICT","Transaction ID is already in use")}
+        durable(jp,journal(plan,"prepared","pending",back),384)?
+        has_journal=true
+        if !intact(i) { let e=problem(3,"WRITE_CONFLICT","Work record or workspace mapping changed since it was read");e.result="{\"journal_ref\":${q(jp)}}";return e }
+        let m=std.sys.Fs.lstat(i.target)?.mode.to_u32()
+        durable(i.target,i.after,m & 511u32)?
+        durable(jp,journal(plan,"completed","done",back),384)?
+        std.sys.Fs.remove(stage)?
+        let details="[{\"path\":${q(i.target)},\"before_sha256\":${q(old)},\"after_sha256\":${q(next)}}]"
+        ok("{\"journal_ref\":${q(jp)},\"steps\":[\"done\"],\"event_id\":${q(i.event_id)}}",details)
+    } catch { _=>{
+        if has_journal || exists(jp) {
+            let r=problem(4,"RECOVERY_REQUIRED","Read the operation journal before resuming or rolling back")
+            r.result="{\"journal_ref\":${q(jp)}}"
+            return r
+        }
+        problem(3,"WRITE_CONFLICT","Unable to stage the work event")
+    }}
+}
+pub fn append(i:Input) -> Reply needs {std.sys.Fs,std.sys.Env,std.sys.Random,std.sys.Clock} {
+    let id=try {std.Uuid.v4()?.text()} catch {_=>{return problem(2,"IO_ERROR","Unable to allocate a transaction ID")}}
+    let planid="plan_${id}"
+    let at=std.time.format_rfc3339(std.sys.Clock.wall())
+    let ops=std.path.join(i.base,"operations")
+    let lock=std.path.join(ops,".lock")
+    try {dir(ops)?} catch {_=>{return problem(3,"WRITE_CONFLICT","Invalid operations directory")}}
+    let (pid,_)=std.sys.Fs.temp_seed("qiming-worklog")
+    let host=try {std.sys.Env.hostname()?} catch {_=>{return problem(2,"IO_ERROR","Unable to identify the local lock owner")}}
+    let lockdata="{\"host\":${q(host)},\"pid\":$pid,\"run_id\":${q(planid)},\"created_at\":${q(at)}}"
+    try {write_new(lock,lockdata)?} catch {_=>{if exists(lock){return problem(3,"LOCKED","Operation lock is held; age alone never proves that its owner is dead.")};return problem(2,"IO_ERROR","Cannot acquire workspace operation lock")}}
+    let r=locked(i,ops,planid,at)
+    try {std.sys.Fs.remove(lock)?} catch {_=> {return problem(4,"RECOVERY_REQUIRED","Could not release the operation lock; inspect the workspace journal")}}
+    r
+}

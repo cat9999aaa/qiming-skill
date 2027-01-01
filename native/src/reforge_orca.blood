@@ -49,3 +49,4 @@ pub fn orca_run(argv:Vec<str>) -> u8 needs {std.sys.Process} fails {std.sys.IoEr
     let result=std.sys.Process.run_status(cmd)?
     match result.status { .Code(c)=>c, .Signal(n)=>if n<128 { n+128 } else {255}, .Unknown=>1 }
 }
+

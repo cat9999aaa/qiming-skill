@@ -1,0 +1,121 @@
+namespace qiming_native.logcheck
+pub fn field(n:std.json.DocNode,k:str)->str {
+    let .Some(v)=n.get(k) else {return ""}
+    v.as_str() ?? ""
+}
+pub fn unique(n:std.json.DocNode)->bool {
+    if n.is_object() {let keys:Set<str> = Set.new();let it=n.fields();while it.next(n) is .Some(f) {if !keys.insert(f.key_str()) || !unique(f.value){return false}}}
+    if n.is_array(){for j in 0..n.len(){if n.at(j) is .Some(v) {if !unique(v){return false}}}}
+    true
+}
+priv fn ascii_alnum(a:u8)->bool {(a>=48 && a<=57)||(a>=65 && a<=90)||(a>=97 && a<=122)}
+pub fn valid_id(s:str)->bool {if s.len()==0 || s.len()>128{return false};for i in 0..s.len(){let c=std.text.byte(s,i);if !ascii_alnum(c) && c!=45 && c!=46 && c!=95 {return false}};true}
+priv fn secret_key(s:str)->bool {match s {"password"|"passwd"|"secret"|"token"|"api_key"|"access_key"|"private_key"|"client_secret"|"otp_seed"|"recovery_codes"=>true,_=>false}}
+priv fn word_run(s:str,at:u64,k:u8)->u64 {
+    let p=at
+    while p<s.len(){let a=std.text.byte(s,p);let allowed=match k {
+        0=>ascii_alnum(a)||a==95||a==45,1=>ascii_alnum(a),2=>ascii_alnum(a)||a==95,3=>(a>=48&&a<=57)||(a>=65&&a<=90),_=>ascii_alnum(a)||a==45
+    };if !allowed{break};p+=1}
+    p-at
+}
+priv fn secret_string(s:str)->bool {
+    if std.text.contains(s,"-----BEGIN ")&&std.text.contains(s,"PRIVATE KEY-----"){return true}
+    for i in 0..s.len(){
+        if std.text.matches_at(s,i,"sk-") && word_run(s,i+3,0)>=20 {return true}
+        if std.text.matches_at(s,i,"ghp_") && word_run(s,i+4,1)>=20 {return true}
+        if std.text.matches_at(s,i,"github_pat_") && word_run(s,i+11,2)>=20 {return true}
+        if std.text.matches_at(s,i,"AKIA") && word_run(s,i+4,3)>=16 {return true}
+        if std.text.matches_at(s,i,"xox") && i+5<=s.len(){let b=std.text.byte(s,i+3);if (b==98||b==97||b==112||b==114||b==115)&&std.text.byte(s,i+4)==45&&word_run(s,i+5,4)>=15{return true}}
+    }
+    if std.text.starts_with(s,"https://") || std.text.starts_with(s,"http://"){
+        let a=std.text.split(s,"://");if a.len()<2{return false}
+        let part=std.text.split(a[1],"#")[0].clone()
+        let head=std.text.split(part,"?")[0].clone()
+        if std.text.contains(std.text.split(head,"/")[0],"@"){return true}
+        let qs=std.text.split(part,"?")
+        if qs.len()>1{
+            for row in std.text.split(qs[1],"&"){
+                let pieces=std.text.split(row,"=")
+                if pieces.len()<2||pieces[1]==""{continue}
+                let clean="";std.enc.push_percent_decode_form_lossy(mut clean,pieces[0])
+                let k=std.text.replace(std.text.lower(clean),"-","_")
+                if secret_key(k)||k=="key"||k=="sig"||k=="signature"||k=="access_token"||k=="auth"||k=="authorization"{return true}
+            }
+        }
+    }
+    false
+}
+pub fn secret(n:std.json.DocNode,ref_obj:bool)->bool {
+    if n.is_object(){
+        let it=n.fields();while it.next(n) is .Some(f){
+            let k=std.text.replace(std.text.lower(f.key_str()),"-","_")
+            if secret_key(k)||(ref_obj && k!="provider"&&k!="id"&&k!="object_id")||secret(f.value,k=="credential_ref"){return true}
+        }
+    }else if n.is_array(){for i in 0..n.len(){if n.at(i) is .Some(v){if secret(v,false){return true}}}}
+    else if n.as_str() is .Some(s){return secret_string(s)}
+    false
+}
+pub fn rel_ok(p:str)->bool {
+    if p=="" || std.path.is_abs(p)||std.text.contains(p,"\0"){return false}
+    for x in std.text.split(p,"/"){if x==".." {return false}}
+    true
+}
+priv fn parts(s:str)->Vec<str> {let v:Vec<str> = [];for t in std.text.split(s,"/"){if t!=""&&t!="."{v.push(t.clone())}};v}
+priv fn chars(s:str)->Vec<u32> {
+    let out:Vec<u32> = [];let i=0u64
+    while i<s.len(){let d=std.text.decode_char(s,i);out.push(std.text.scalar_at(s,i));i+=d.len}
+    out
+}
+priv fn comp(s:str,p:str)->bool {
+    let xs=chars(s);let ps=chars(p);let i=0u64;let j=0u64;let star=ps.len();let checkpoint=0u64
+    while i<xs.len(){
+        if j<ps.len() && ps[j]==42 {star=j;j+=1;checkpoint=i;continue}
+        if j<ps.len() && ps[j]==63 {i+=1;j+=1;continue}
+        let matchchar=false;let end=j+1
+        if j<ps.len(){
+            matchchar=ps[j]==xs[i]
+            if ps[j]==91{
+                let at=j+1;let neg=at<ps.len()&&ps[at]==33;if neg{at+=1}
+                let k=at;if k<ps.len()&&ps[k]==93{k+=1}
+                while k<ps.len()&&ps[k]!=93{k+=1}
+                if k<ps.len(){
+                    let hit=false
+                    while at<k{if at+2<k&&ps[at+1]==45{if ps[at]<=xs[i]&&xs[i]<=ps[at+2]{hit=true};at+=3}else{if ps[at]==xs[i]{hit=true};at+=1}}
+                    matchchar=hit!=neg;end=k+1
+                }
+            }
+        }
+        if matchchar{i+=1;j=end;continue}
+        if star==ps.len() || checkpoint==xs.len(){return false}
+        checkpoint+=1;i=checkpoint;j=star+1
+    }
+    while j<ps.len()&&ps[j]==42{j+=1}
+    j==ps.len()
+}
+priv fn glob(s:Vec<str>,p:Vec<str>)->bool {
+    let old:Vec<bool> = [];for j in 0..(p.len()+1){old.push(j==0)}
+    for j in 0..p.len(){if p[j]=="**"{old[j+1]=old[j]} }
+    for elem in s{let cur:Vec<bool> = [false];for j in 0..p.len(){cur.push(if p[j]=="**"{cur[j]||old[j+1]}else{old[j]&&comp(elem,p[j])})};old=cur}
+    old[p.len()]
+}
+priv fn excluded(p:str,ls:std.json.DocNode)->bool {
+    if !ls.is_array(){return true}
+    let xs=parts(p)
+    for j in 0..ls.len(){let .Some(n)=ls.at(j) else{return true};let .Some(pattern)=n.as_str() else{return true}
+        let prefix=std.text.join(parts(pattern),"/");if glob(xs,parts(pattern))||std.text.starts_with(p,"$prefix/"){return true}
+        if !std.text.contains(pattern,"/"){for x in xs{if comp(x,pattern){return true}}}
+    }
+    false
+}
+pub fn contains(profile:std.json.DocNode,work:std.json.DocNode,rel:str)->bool {
+    if !rel_ok(rel){return false}
+    let r=parts(rel);let d=parts(field(work,"directory"))
+    if r.len()<=d.len(){return false}
+    for i in 0..d.len(){if r[i]!=d[i]{return false}}
+    let tail=r.slice(d.len(),r.len());let local=std.text.join(tail,"/")
+    let pattern=if work.get("pattern").is_some(){field(work,"pattern")}else{"**/*.json"}
+    if !glob(tail,parts(pattern)){return false}
+    if profile.get("scope_rules") is .Some(scope){if scope.get("exclude") is .Some(e){if excluded(rel,e){return false}}}
+    if work.get("exclude") is .Some(e){if excluded(local,e){return false}}
+    true
+}

@@ -86,7 +86,7 @@ class CLI(unittest.TestCase):
             fn=Path(base)/"native-spec.json"
             fn.write_text(json.dumps(spec))
             return self.parsed("learn",fn)
-        # Exercise two existing reference tests verbatim. Their expected results
+        # Reuse the existing reference test with accepting and rejecting judges. Results
         # come from independent external processes, not fixtures scored by Reforge.
         with patch.object(test_rsi,"run",native):
             test_rsi.RSITests("test_real_subprocess_and_holdout").test_real_subprocess_and_holdout()
@@ -105,3 +105,4 @@ class CLI(unittest.TestCase):
                 self.assertFalse((p/"seed"/"result").exists())
 if __name__=="__main__":
     unittest.main(argv=[__file__],verbosity=2)
+

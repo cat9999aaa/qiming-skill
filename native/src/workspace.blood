@@ -418,7 +418,7 @@ priv fn restore_preview_native(args:std.json.DocNode)->Reply needs {std.sys.Fs} 
     Reply {code:4,status:"partial",result:move value,diagnostics:"[]"}
 }
 
-priv fn request(input:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock } fails {std.sys.IoError} {
+priv fn request(input:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Random } fails {std.sys.IoError} {
     let doc: Option<std.json.Doc> =try { .Some(std.json.Doc.parse(input)?) } catch { _ => .None }
     let .Some(d)=move doc else { return emit("",invalid("Unable to read a valid JSON request"))? }
     let row=d.root()
@@ -428,7 +428,12 @@ priv fn request(input:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock 
     if field(row,"protocol")!=.Some("qiming.tool/1") || !args.is_object() { return emit(id,invalid("Invalid request protocol or arguments"))? }
     let op=field(row,"op") ?? ""
     let manifest=field(row,"workspace_manifest") ?? ""
+    if op=="init" || op=="bootstrap" || op=="materialize" || op=="bind" || op=="refresh_context" { return qiming_native.onboard.protocol(id,op,manifest,args)? }
+    if op=="log_event" { return qiming_native.worklog.protocol(id,op,manifest,args)? }
+    if op=="plan" || op=="apply" || op=="reconcile" { return qiming_native.transactions.protocol(id,op,manifest,args)? }
     let r=match op {
+        "search" => search_native(manifest,args)
+        "scan" => scan_native(manifest,args)
         "capability_report" => compare_host(args)
         "inspect_bundle" => {let .Some(dir)=field(args,"bundle_root") else {return emit(id,invalid("'bundle_root'"))?};inspect_bundle(dir)}
         "restore_preview" => restore_preview_native(args)
@@ -441,7 +446,7 @@ priv fn request(input:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock 
     }
     emit(id,r)?
 }
-pub fn dispatch(args:Vec<str>) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock } fails { std.sys.IoError } {
+pub fn dispatch(args:Vec<str>) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Random } fails { std.sys.IoError } {
     if args.len()==1 && args[0]=="--stdin" {
         let input: Option<str> =try { .Some(std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?) } catch { _ => .None }
         let .Some(s)=move input else { return emit("",invalid("Unable to read a valid JSON request"))? }

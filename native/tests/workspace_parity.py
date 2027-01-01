@@ -12,6 +12,10 @@ def compare(args, cwd, stdin=None):
     global passed
     expect = run([sys.executable, ORACLE, *args],cwd,stdin)
     got = run([NATIVE, *args],cwd,stdin)
+    if stdin and '"scan"' in stdin:
+        for obj in [expect[1], got[1]]:
+            for obs in (obj.get('result') or {}).get('observations',[]):
+                stamp=obs.pop('observed_at'); assert datetime.datetime.fromisoformat(stamp.replace('Z','+00:00')).tzinfo
     if stdin and '"restore_record"' in stdin:
         for obj in [expect[1],got[1]]:
             stamp=obj['result'].pop('observed_at')
@@ -31,6 +35,10 @@ with tempfile.TemporaryDirectory() as t:
     assert m.exists() and foreign.exists()
     nested=a/'nested';nested.mkdir();(nested/'.git').mkdir(); child=a/'src';child.mkdir()
     reqfile=t/'一次请求.json';reqfile.write_text(req('inspect',{'start_dir':str(child)}))
+    # Fixtures under a registered root: directories, a Unicode pathname, regular file, symlink, hidden/excluded root.
+    f=child/'札記.txt';f.write_text('測試✓')
+    (child/'alias').symlink_to(f)
+    (child/'forward').mkdir();(child/'forward'/'x').write_text("x")
     before=fp(a)
     for c in (t,a,child,b,nested): compare(['version'],c)
     for mp in (m,foreign): compare(['version','--workspace-manifest',str(mp)],t)
@@ -57,6 +65,12 @@ with tempfile.TemporaryDirectory() as t:
             opts={'as_of':date}
             if rules is not None: opts['rules']=rules
             compare(['--stdin'],t,req('audit_constraints',opts,m))
+    for opts in ({}, {'roots':['project'],'relative_paths':['src']},{'roots':['project'],'relative_paths':['src'],'budget':{'depth':0}},
+                 {'roots':['project'],'relative_paths':['src/札記.txt','src/alias']},{'roots':['project'],'relative_paths':['src/missing']},
+                 {'roots':['project'],'relative_paths':['src/../src']},{'roots':['not-a-root']},
+                 {'roots':['project'],'budget':{'entries':0}},{'roots':['project'],'budget':{'seconds':0}},
+                 {'roots':['project'],'relative_paths':['src'],'budget':{'entries':2}},{'roots':['project'],'budget':{'depth':-1}}):
+        compare(['--stdin'],t,req('scan',opts,m))
     bundle=t/'备份'
     members={'workspace/.qiming/workspace.json':json.dumps({'protocol':'qiming.workspace/1','workspace_id':'ws-a','roots':{'work':{'location':'..','access':'read-write'},'other':{'location':'../fixtures','access':'read-only'}},'extra':'保留✨'}).encode(), 'workspace/unicode.bin':bytes(range(256))}
     for name,data in members.items(): f=bundle/name; f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(data)
@@ -70,7 +84,21 @@ with tempfile.TemporaryDirectory() as t:
         descr.write_text(json.dumps(desc));compare(['--stdin'],t,req('inspect_bundle',{'bundle_root':str(bundle)}))
     descr.write_text(json.dumps(descriptor));(bundle/'workspace/unicode.bin').write_bytes(b'edited')
     compare(['--stdin'],t,req('inspect_bundle',{'bundle_root':str(bundle)}))
+    # Differential checks against a populated real-format project; never publish its records.
     assert before==fp(a)
+    w=m.parent/'work'; w.mkdir(exist_ok=True)
+    for i,(name,scope,life) in enumerate((('Straße','workspace','maintained'),('Σigma','workspace','maintained'),('Private','secret','maintained'),('Closed','workspace','archived'))):
+        (w/f'case-{i}.json').write_text(json.dumps({'id':f'z{i}', 'name':name,'notes':'正文 ぺ °', 'scope':scope,'lifecycle':life,'type':'sku','category':'货盘','review_after':'2021-01-01' if i%2 else '2099-01-01T00:00:00Z'},ensure_ascii=False))
+    before=fp(a)
+    base={'collections':['work']}
+    for opt in ({},{'query':'STRASSE'},{'query':'ςigMa'},{'query':'正文'},{'query':'missing'},{'query':'.qiming/work/case-1.json'},{'limit':1},{'scope_ids':['secret']},{'types':['sku'],'categories':['货盘']},{'categories':[]},{'include_history':True},{'ref':{'workspace_id':json.loads(m.read_text())['workspace_id'],'id':'z0'}},{'scope_ids':'bad'},{'limit':101},{'cursor':'garbage'},{'categories':[2]}, {'collections':['absent']}):
+        compare(['--stdin'],t,req('search',{**base,**opt},m))
+    first=run([sys.executable,ORACLE,'--stdin'],t,req('search',{**base,'limit':1},m))[1]
+    cursor=first['result']['next_cursor']; assert cursor
+    compare(['--stdin'],t,req('search',{**base,'limit':1,'cursor':cursor},m))
+    compare(['--stdin'],t,req('search',{**base,'query':'different','cursor':cursor},m))
+    assert before==fp(a)
+
     # Existing authored UTF-8 source lines must map to their original locations.
     for n in ('startup.md','conventions.md'): (m.parent/n).write_text("## 不算標題\n- 重複 文本\n" + chr(96)*3 + "sh\n重複 文本\n" + chr(96)*3 + "\n")
     compare(['--stdin'],t,req('audit_constraints',{'as_of':'2027-01-02'},m))

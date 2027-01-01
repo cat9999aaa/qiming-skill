@@ -9,11 +9,11 @@ pub fn print_help(lang: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoErr
         _ => { return 2 }
     }
     std.sys.Stdio.write_out(title)?
-    std.sys.Stdio.write_out("qiming version [--workspace-manifest PATH]\nqiming --stdin < request.json\nqiming rules audit-registry YYYY-MM-DD < registry.json\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>...\nqiming reforge compare < pairs.json\nqiming reforge learn CASE.json\nqiming --lang zh-CN|zh-TW|en|ja --help\n")?
+    std.sys.Stdio.write_out("qiming init --root PATH [--dry-run]\nqiming log WORK_PATH SUMMARY --workspace-manifest PATH\nqiming version [--workspace-manifest PATH]\nqiming --stdin < request.json\nqiming rules audit-registry YYYY-MM-DD < registry.json\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>...\nqiming reforge compare < pairs.json\nqiming reforge learn CASE.json\nqiming --lang zh-CN|zh-TW|en|ja --help\n")?
     0
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
     let args = std.os.args()
     let explicit_lang = args.len() >= 2 && args[0] == "--lang"
     let lang = if explicit_lang { args[1].clone() } else { std.sys.Env.var_non_empty("QIMING_LANG") ?? "zh-CN" }
@@ -31,6 +31,8 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         for i in 1..a.len() { forwarded.push(a[i].clone()) }
         return qiming_native.reforge.dispatch(forwarded)?
     }
+    if a[0] == "init" { return qiming_native.onboard.dispatch(a)? }
+    if a[0] == "log" { return qiming_native.worklog.dispatch(a)? }
     if a[0] == "version" || a[0] == "--request" || a[0] == "--stdin" { return qiming_native.workspace.dispatch(a)? }
     std.sys.Stdio.eprintln("Unknown command. Run: qiming --help")
     2

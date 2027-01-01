@@ -2,20 +2,15 @@
 
 同一个 `qiming` 程序。一个入口查工作区的规则，一个入口统计重复审批、比较同一任务的执行结果。**这是开发快照，不是旧版功能已经全部迁移的声明。**
 
-### 下载后怎么用（Linux x86_64）
+### 安装（Linux x86_64 / glibc）
 
-从同一来源取得压缩包和独立的摘要文件，在下载目录运行：
+本分支是开发快照，尚未发布正式版；现在可以从源码构建（见下文）。正式版发布后，从 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 获取独立可执行文件；一行安装命令如下，不用 sudo、Python 或 npm：
 
 ```sh
-sha256sum -c qiming-native-dev-linux-x86_64.tar.gz.sha256
-tar -xzf qiming-native-dev-linux-x86_64.tar.gz
-cd qiming-native-dev-linux-x86_64
-sha256sum -c SHA256SUMS
-./install.sh ./qiming
-"$HOME/.local/bin/qiming" --help
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/latest/download/install.sh | sh
 ```
 
-安装目标默认是 `~/.local/bin/qiming`；不需要 sudo、npm、Python、编译器或 AI 订阅，也可以不安装，直接运行解压出来的 `./qiming`。这个包是 Linux x86_64 / glibc 版本，不是 Windows 或 macOS 二进制文件。
+安装器核对二进制的 SHA-256，将它放到 `~/.local/bin/qiming`。如果目录不在 PATH 中，可直接执行 `"$HOME/.local/bin/qiming" --help`。目前没有验证 macOS 或 Windows 发布包。
 
 ### 两条真实命令（在项目仓库内）
 
@@ -36,8 +31,8 @@ qiming reforge audit reforge/examples/events.jsonl
 
 Install Blood 0.0.28 and a supported Clang. Run `native/scripts/build.sh`, then `native/tests/smoke.sh "$PWD/native/build/qiming"` from the repository root. The default help language is 简体中文. Use `qiming --lang zh-TW --help`, `qiming --lang en --help`, or `qiming --lang ja --help`. For snapshots, check the executable's help and current validation notes; historical Python functionality is not automatically supported by the native CLI.
 
-**繁體中文：** 解壓縮後可直接執行 `./qiming --lang zh-TW --help`，不依賴 Python 或 npm。
-**English:** Extract and run `./qiming --lang en --help`, no Python/npm runtime.
-**日本語：** 展開後に `./qiming --lang ja --help` を実行。Python・npm は不要です。
+**繁體中文：** 安裝後可執行 `qiming --lang zh-TW --help`，不依賴 Python 或 npm。
+**English:** After installation run `qiming --lang en --help`, no Python/npm runtime.
+**日本語：** インストール後に `qiming --lang ja --help` を実行。Python・npm は不要です。
 
 AI 最严厉的父亲 · 王大神 · [dashen.wang](https://dashen.wang)。MIT；上游著作权和许可保留在 licenses 中。

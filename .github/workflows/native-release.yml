@@ -48,6 +48,9 @@ jobs:
       - name: Check release source
         shell: bash
         run: |
+          # The Actions checkout is owned by the mounted runner UID, not the container UID.
+          # Trust this exact checkout only; keep Git ownership checks for every other directory.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           test "$(git rev-parse HEAD)" = "$COMMIT"
           if [[ "$PUBLISH" == true ]]; then
             test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$COMMIT"

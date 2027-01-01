@@ -17,6 +17,7 @@ from .validate import _control_path
 START = "<!-- qiming:entry:start -->"
 END = "<!-- qiming:entry:end -->"
 STATE = "project-entrypoints.json"
+ENTRYPOINTS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 
 
 def _context_coverage(configured: bool) -> dict[str, str]:
@@ -48,8 +49,8 @@ def _region(text: str) -> tuple[int, int] | None:
     return text.index(START), text.index(END) + len(END)
 
 
-def _inputs(manifest_path: Path) -> tuple[dict, Path, bytes, dict[str, str]]:
-    manifest, _ = load_record(manifest_path, "json")
+def _inputs(manifest_path: Path) -> tuple[dict, Path, bytes, dict[str, str], bytes]:
+    manifest, manifest_raw = load_record(manifest_path, "json")
     if manifest.get("state") != "ready":
         raise ValueError("User instance is not ready")
     control = manifest_path.parent
@@ -72,16 +73,11 @@ def _inputs(manifest_path: Path) -> tuple[dict, Path, bytes, dict[str, str]]:
     for item in (manifest.get("workspace_entry", "START.md"), manifest.get("conventions", "conventions.md"), manifest["instance"]["entry"]):
         _control_path(control, str(item))
     block = f"""{START}
-## 本项目的启明管理规则
+## 启明项目入口
 
-工作区身份：`{manifest['workspace_id']}`。项目根是本文件所在目录，下列路径都从项目根解析。权威清单为 `{relative(manifest_path.name)}`；调用工具时使用这份清单，不从宿主 Skill 副本的位置推断。
+工作区 `{manifest['workspace_id']}`；权威清单 `{relative(manifest_path.name)}`。当前任务与状态见 `{short}`；需要约定或管理工具时按需读取 `{conventions}`、`{skill}`。普通问答直接回答，不扫描全库。项目及独立子项目的资料、身份和授权各自独立。
 
-- 启明只在本项目及其所属子目录内运行。独立子项目、其他项目和未接入目录有各自范围；更换工作目录先核对实例，不能沿用上一项目的身份。授权管理系统软件或外部资源不等于在那些目录启用启明。
-- 每次新会话开始实际工作前，先读 `{short}`、`{conventions}` 和 `{skill}`，恢复当前任务；即使用户没有提到“启明”也如此。细节只读目标会员、父会员链、直接依赖和相关知识。普通问答无需建立任务或扫描全库。
-- “会员”是用户创建或明确接管、需要持续维护的独立对象，不是付费订阅。先查已有归属。保留复用且有独立用途、入口或维护周期的脚本、Skill、程序、MCP、流程和模板登记为会员或子会员；内部辅助文件归现有会员，临时命令/缓存/输出归任务证据，单纯调用的第三方能力记外部依赖。
-- 会员可以包含会员。产物记录归属和来源任务；适合独立维护时提升为子会员，跨会员复用仍只有一份权威档案。需要维护的本项目管理工具也遵守同样规则。详细判断见本实例的 `references/members.md`。
-- 有持续成果的工作收尾时，检查产物归属、是否产生新会员、实际验证、值得留下的知识和下一步；更新相关档案及短入口。重复或易错方法按需要固化为可执行工具，不能仅把结果留在聊天里。按需形成目录，沿用用户已有结构。
-- 登记、完成与验证分别记录；未运行的检查保持未验证。账户卡只保存凭据引用。权威管理记录使用本实例的受控写入工具，用户原件与本地规则优先。
+“会员”是持续维护的独立对象，不是付费订阅。工作状态、决策、实际验收和可复用成果留在对应记录；临时偏好不自动升级为永久约束。用项目原则、可测目标和最小实证决定取舍。未验证保持未验证，凭据只保存引用。
 
 ### 本项目关键上下文
 
@@ -94,7 +90,7 @@ def _inputs(manifest_path: Path) -> tuple[dict, Path, bytes, dict[str, str]]:
     if policy not in {'all','agents','none'}:
         raise ValueError('entry_policy must be all, agents or none')
     blocks = blocks if policy=='all' else {'AGENTS.md':block} if policy=='agents' else {}
-    return manifest, source, raw, blocks
+    return manifest, source, raw, blocks, manifest_raw
 
 
 def _legacy_blocks(control: str) -> dict[str, str]:
@@ -119,10 +115,19 @@ def _state(control: Path, workspace_id: str) -> dict:
     return state
 
 
+def _has_entry_markers(path: Path) -> bool:
+    # Disabled, unowned files are never followed through a symlink, changed or
+    # parsed as instructions. Detect only residual Qiming markers in regular files.
+    if path.is_symlink() or not path.is_file():
+        return False
+    raw = _regular(path)
+    return raw is not None and (START.encode() in raw or END.encode() in raw)
+
+
 def ensure_startup(manifest_path: Path) -> dict[str, object]:
     manifest_path = manifest_path.resolve()
     try:
-        manifest, source, raw, blocks = _inputs(manifest_path)
+        manifest, source, raw, blocks, manifest_raw = _inputs(manifest_path)
         control, root = manifest_path.parent, project_root(manifest_path, manifest)
         old_state = _state(control, manifest["workspace_id"])
         payloads: list[tuple[Path, bytes, bytes | None]] = []
@@ -144,6 +149,31 @@ def ensure_startup(manifest_path: Path) -> dict[str, object]:
                 desired = existing + ("\n\n" if existing else "") + block + "\n"
             if original != desired.encode():
                 payloads.append((path, desired.encode(), original))
+        # Retire only known root entrypoints whose previous generated region
+        # is still owned by this workspace. Keep surrounding bytes and never
+        # remove a user-owned instruction file. A lost ownership record (from
+        # a previous version) or edit inside markers needs reconciliation.
+        old_blocks = old_state.get("blocks", {})
+        for name in ENTRYPOINTS:
+            if name in blocks:
+                continue
+            path = root / name
+            if name not in old_blocks:
+                if _has_entry_markers(path):
+                    raise ValueError(f"Disabled entry still contains an untracked Qiming region: {path}; preserve and reconcile it")
+                continue
+            original = _regular(path)
+            if original is None:
+                continue
+            existing = original.decode("utf-8")
+            region = _region(existing)
+            if region is None:
+                continue
+            before = existing[region[0]:region[1]].replace("\r\n", "\n")
+            if _sha(before.encode()) != old_blocks[name]:
+                raise ValueError(f"Disabled generated instructions were locally edited: {path}; preserve and reconcile them")
+            desired = existing[:region[0]] + existing[region[1]:]
+            payloads.append((path, desired.encode(), original))
         state = {"protocol": "qiming.project-entrypoints/1", "workspace_id": manifest["workspace_id"], "source": str(source.relative_to(control)), "source_sha256": _sha(raw), "blocks": {name: _sha(block.encode()) for name, block in blocks.items()}}
         previous = _regular(control / STATE)
         if previous != _json(state):
@@ -173,6 +203,12 @@ def ensure_startup(manifest_path: Path) -> dict[str, object]:
     planned = plan_changes(manifest_path, changes, "refresh-project-startup", _sha(profile.read_bytes()))
     if planned["status"] != "ok":
         return planned
+    # The selection of enabled/retired blocks came from this manifest.
+    # Do not apply the plan if the user changed the policy after reading it.
+    planned["result"]["guards"] = [{
+        "target": {"kind": "file", "root": alias, "path": str(manifest_path.relative_to(registered_root))},
+        "expected_sha256": _sha(manifest_raw),
+    }]
     applied = apply_plan(manifest_path, planned["result"])
     if applied["status"] == "ok":
         applied["result"]["entrypoints"] = sorted(blocks)
@@ -186,9 +222,13 @@ def ensure_startup(manifest_path: Path) -> dict[str, object]:
 
 def startup_status(manifest_path: Path, host: str, instruction_name: str) -> dict:
     try:
-        manifest, source, raw, blocks = _inputs(manifest_path)
+        manifest, source, raw, blocks, _ = _inputs(manifest_path)
         root = project_root(manifest_path, manifest)
         if instruction_name not in blocks:
+            disabled = root / instruction_name
+            if instruction_name in ENTRYPOINTS and _has_entry_markers(disabled):
+                return {"status": "incomplete", "reason": "disabled-entry-still-present", "locator": str(disabled),
+                        "hint": "Run refresh_context for an owned generated region; reconcile an edited or untracked region without removing user rules."}
             return {'status':'manual-entry','reason':'entry-file-disabled','hint':'Read the project START.md and instance SKILL.md explicitly; automatic startup is not configured for this host.'}
         override = root / "AGENTS.override.md"
         if host == "codex" and override.exists() and override.stat().st_size:

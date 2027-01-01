@@ -1,0 +1,585 @@
+namespace qiming_core
+
+test "expired temporary does not stay active" {
+    assert disposition(.Temporary, true, 20261230, 20261231) == .ExpiredTemporary
+}
+test "expired hard constraint needs review" {
+    assert disposition(.Hard, true, 20261230, 20261231) == .ReviewHard
+}
+test "current preference keeps active" {
+    assert disposition(.Preference, true, 20270101, 20261231) == .Active
+}
+test "inactive record is skipped" {
+    assert disposition(.Hard, false, 0, 20261231) == .Inactive
+}
+
+@derive(Copy, Eq)
+pub enum Kind { Hard, Preference, Temporary, Hypothesis }
+
+@derive(Copy, Eq)
+pub enum Disposition { Active, Inactive, ExpiredTemporary, ReviewHard }
+
+// Numeric YYYYMMDD dates share Python datetime.date's year range.
+priv fn valid_date(value: u64) -> bool {
+    let year = value / 10000
+    let month = value / 100 % 100
+    let day = value % 100
+    if year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31 {
+        return false
+    }
+    day <= std.time.days_in_month(year.to_i32(), std.time.Month(month.to_u8())).to_u64()
+}
+
+// Dates are validated YYYYMMDD values supplied by the boundary parser.
+// Zero means no expiry. This function never mutates source records.
+pub fn disposition(kind: Kind, active: bool, expires: u64, today: u64) -> Disposition {
+    if !active {
+        return .Inactive
+    }
+    if expires > 0 && expires < today {
+        if kind == .Temporary {
+            return .ExpiredTemporary
+        }
+        if kind == .Hard {
+            return .ReviewHard
+        }
+    }
+    .Active
+}
+
+test "canonical group with one value is clean" {
+    assert classify_values(move ["1"]) == .None
+}
+test "canonical group retains exact text identity" {
+    assert classify_values(move ["1", "true"]) == .Conflict
+}
+test "canonical group with repeated value is redundant" {
+    assert classify_values(move ["1", "1"]) == .Redundant
+}
+test "canonical group can be both conflicting and redundant" {
+    assert classify_values(move ["1", "2", "1"]) == .Both
+}
+
+// Classify one already-grouped collection of canonical JSON values.
+@derive(Copy, Eq)
+pub enum GroupFlags { None, Conflict, Redundant, Both }
+
+pub fn classify_values(move values: Vec<str>) -> GroupFlags {
+    if values.len() < 2 {
+        return .None
+    }
+    values.sort()
+    let duplicate = false
+    let distinct = false
+    for i in 1..values.len() {
+        if values[i] == values[i - 1] {
+            duplicate = true
+        } else {
+            distinct = true
+        }
+    }
+    if duplicate && distinct {
+        .Both
+    } else if duplicate {
+        .Redundant
+    } else if distinct {
+        .Conflict
+    } else {
+        .None
+    }
+}
+
+// Normalized rows are supplied by the Python boundary until the raw registry
+// schema and JSON canonicalization are ported. Validate IDs even for excluded rows.
+@derive(std.Json)
+pub struct GroupRow {
+    pub id: str
+    pub scope: str
+    pub key: str
+    pub value: str
+    pub included: bool
+}
+
+@derive(std.Json)
+pub struct GroupEvidence {
+    pub scope: str
+    pub key: str
+    pub ids: Vec<str>
+}
+
+@derive(std.Json)
+pub struct GroupAudit {
+    pub conflicting_keys: Vec<GroupEvidence>
+    pub redundant_keys: Vec<GroupEvidence>
+}
+
+// Python str.strip rejects strings composed solely of these Unicode codepoints.
+// Keep the original, untrimmed fields when grouping and comparing IDs.
+priv fn has_nonspace(s: str) -> bool {
+    for c in s.chars() {
+        let u: u32 = c
+        let white = (u >= 9 && u <= 13) || (u >= 28 && u <= 32) || u == 133 || u == 160 || u == 5760 || (u >= 8192 && u <= 8202) || u == 8232 || u == 8233 || u == 8239 || u == 8287 || u == 12288
+        if !white { return true }
+    }
+    false
+}
+
+pub fn audit_groups(rows: Vec<GroupRow>) -> Option<GroupAudit> {
+    let ids: Set<str> = Set.new()
+    let groups: Map<Vec<str>, Vec<u64>> = Map.new()
+    for i in 0..rows.len() {
+        let row = rows[i]
+        if !has_nonspace(row.id) || !has_nonspace(row.scope) || !has_nonspace(row.key) {
+            return .None
+        }
+        if !ids.insert(row.id.clone()) {
+            return .None
+        }
+        if row.included {
+            let pair: Vec<str> = [row.scope.clone(), row.key.clone()]
+            groups.push_entry(move pair, i)
+        }
+    }
+    let conflicts: Vec<GroupEvidence> = []
+    let redundant: Vec<GroupEvidence> = []
+    for indices in groups.values_view() {
+        let first = rows[indices[0]]
+        let vals: Vec<str> = []
+        let members: Vec<str> = []
+        for i in indices {
+            vals.push(rows[i].value.clone())
+            members.push(rows[i].id.clone())
+        }
+        let flags = classify_values(move vals)
+        if flags == .Conflict || flags == .Both {
+            conflicts.push(GroupEvidence { scope: first.scope.clone(), key: first.key.clone(), ids: members.clone() })
+        }
+        if flags == .Redundant || flags == .Both {
+            redundant.push(GroupEvidence { scope: first.scope.clone(), key: first.key.clone(), ids: move members })
+        }
+    }
+    .Some(GroupAudit { conflicting_keys: move conflicts, redundant_keys: move redundant })
+}
+
+test "scope key grouping keeps exact pairs and ID order" {
+    let rows: Vec<GroupRow> = [
+        GroupRow { id: "a", scope: "s:k", key: "x", value: "1", included: true },
+        GroupRow { id: "b", scope: "s", key: "k:x", value: "2", included: true },
+        GroupRow { id: "c", scope: "s:k", key: "x", value: "1", included: true },
+        GroupRow { id: "d", scope: "s:k", key: "x", value: "2", included: true },
+    ]
+    let .Some(audit) = audit_groups(rows) else { assert false
+        return }
+    assert audit.conflicting_keys.len() == 1
+    assert audit.redundant_keys.len() == 1
+    assert audit.conflicting_keys[0].scope == "s:k"
+    assert audit.conflicting_keys[0].ids == ["a", "c", "d"]
+}
+
+test "duplicate normalized ID is rejected even if excluded" {
+    let rows: Vec<GroupRow> = [
+        GroupRow { id: "a", scope: "s", key: "x", value: "1", included: true },
+        GroupRow { id: "a", scope: "s", key: "y", value: "2", included: false },
+    ]
+    assert audit_groups(rows).is_none()
+}
+
+
+// Parse Python's ISO calendar and week date spellings using Gregorian primitives.
+priv fn digits(cs: Vec<u32>, start: u64, end: u64) -> Option<u64> {
+    let v: u64 = 0
+    for i in start..end {
+        if cs[i] < 48 || cs[i] > 57 { return .None }
+        v = v * 10 + (cs[i] - 48).to_u64()
+    }
+    .Some(v)
+}
+
+priv fn week_start(year: i32) -> i64 {
+    let jan4 = std.time.Date { year: year, month: std.time.Month(1), day: std.time.Day(4) }
+    let wd: i64 = match std.time.weekday(jan4) {
+        .Mon => 0
+        .Tue => 1
+        .Wed => 2
+        .Thu => 3
+        .Fri => 4
+        .Sat => 5
+        .Sun => 6
+    }
+    std.time.days_from_civil(jan4) - wd
+}
+
+priv fn iso_date(s: str) -> Option<u64> {
+    let cs: Vec<u32> = []
+    for c in s.chars() { let u: u32 = c
+        cs.push(u) }
+    if cs.len() < 7 || cs.len() > 10 { return .None }
+    let .Some(year) = digits(cs, 0, 4) else { return .None }
+    if year < 1 || year > 9999 { return .None }
+    let ext = cs[4] == 45
+    let off: u64 = if ext { 5 } else { 4 }
+    if cs[off] == 87 {
+        if cs.len() != off + 3 && cs.len() != off + (if ext { 5 } else { 4 }) { return .None }
+        let .Some(week) = digits(cs, off + 1, off + 3) else { return .None }
+        let day: u64 = 1
+        if cs.len() > off + 3 {
+            let dpos = off + (if ext { 4 } else { 3 })
+            if ext && cs[off+3] != 45 { return .None }
+            let .Some(d) = digits(cs, dpos, dpos+1) else { return .None }
+            day = d
+        }
+        if week < 1 || week > 53 || day < 1 || day > 7 { return .None }
+        let start = week_start(year.to_i32())
+        let target = start + (week-1).to_i64() * 7 + (day-1).to_i64()
+        if target >= week_start(year.to_i32()+1) { return .None }
+        let d = std.time.civil_from_days(target)
+        if d.year < 1 || d.year > 9999 { return .None }
+        return .Some(d.year.to_u64()*10000 + d.month.to_u64()*100 + d.day.to_u64())
+    }
+    let dpos: u64 = if ext { 8 } else { 6 }
+    if cs.len() != dpos+2 || (ext && cs[7] != 45) { return .None }
+    let .Some(month) = digits(cs, off, off+2) else { return .None }
+    let .Some(day) = digits(cs, dpos, dpos+2) else { return .None }
+    let v = year*10000 + month*100 + day
+    if !valid_date(v) { return .None }
+    .Some(v)
+}
+
+priv fn truthy(n: std.json.DocNode) -> bool {
+    match n.kind() {
+        .Null => false
+        .Bool => n.as_bool() ?? false
+        .Number => (n.as_f64() ?? 1.0) != 0.0
+        .Str => (n.as_str() ?? "").len() > 0
+        .Array | .Object => n.len() > 0
+    }
+}
+
+@derive(std.Json)
+pub struct LifecycleAudit {
+    pub included_ids: Vec<str>
+    pub expired_temporary: Vec<str>
+    pub review_hard: Vec<str>
+    pub missing_evidence: Vec<str>
+}
+
+// Validate raw JSON schema, status, lifecycle, and evidence; canonicalizing
+// rule values for native grouping remains a separate porting step.
+pub fn audit_lifecycle(root: std.json.DocNode, today: u64) -> Option<LifecycleAudit> {
+    if !root.is_array() || !valid_date(today) { return .None }
+    let ids: Set<str> = Set.new()
+    let included: Vec<str> = []
+    let expired: Vec<str> = []
+    let hard: Vec<str> = []
+    let missing: Vec<str> = []
+    for i in 0..root.len() {
+        let .Some(row) = root.at(i) else { return .None }
+        if !row.is_object() { return .None }
+        let .Some(id_node) = row.get("id") else { return .None }
+        let .Some(kind_node) = row.get("kind") else { return .None }
+        let .Some(scope_node) = row.get("scope") else { return .None }
+        let .Some(key_node) = row.get("key") else { return .None }
+        let .Some(id) = id_node.as_str() else { return .None }
+        let .Some(kind_s) = kind_node.as_str() else { return .None }
+        let .Some(scope) = scope_node.as_str() else { return .None }
+        let .Some(key) = key_node.as_str() else { return .None }
+        if !has_nonspace(id) || !has_nonspace(scope) || !has_nonspace(key) || !ids.insert(id.clone()) || row.get("value").is_none() { return .None }
+        let kind: Kind = match kind_s {
+            "hard" => .Hard
+            "preference" => .Preference
+            "temporary" => .Temporary
+            "hypothesis" => .Hypothesis
+            _ => { return .None }
+        }
+        if row.get("status") is .Some(status) {
+            if (status.as_str() ?? "") != "active" { continue }
+        }
+        let expiry: u64 = 0
+        if row.get("expires_at") is .Some(node) {
+            if !node.is_null() {
+                let .Some(date_s) = node.as_str() else { return .None }
+                let .Some(d) = iso_date(date_s) else { return .None }
+                expiry = d
+            }
+        }
+        let verdict = disposition(kind, true, expiry, today)
+        if verdict == .ExpiredTemporary { expired.push(id.clone())
+            continue }
+        if verdict == .ReviewHard { hard.push(id.clone()) }
+        if kind != .Hard {
+            let has_evidence = if row.get("evidence_ref") is .Some(ev) { truthy(ev) } else { false }
+            if !has_evidence { missing.push(id.clone()) }
+        }
+        included.push(id.clone())
+    }
+    .Some(LifecycleAudit { included_ids: move included, expired_temporary: move expired, review_hard: move hard, missing_evidence: move missing })
+}
+
+test "raw lifecycle honors expiry, status, and evidence" {
+    let doc = std.json.Doc.parse("[{\"id\":\"a\",\"scope\":\"s\",\"key\":\"k\",\"kind\":\"temporary\",\"value\":null,\"expires_at\":\"20261230\"},{\"id\":\"b\",\"scope\":\"s\",\"key\":\"k\",\"kind\":\"hard\",\"value\":null,\"expires_at\":\"2026-W53-3\"},{\"id\":\"c\",\"scope\":\"s\",\"key\":\"k\",\"kind\":\"preference\",\"value\":null,\"evidence_ref\":[]}]")?
+    let .Some(result) = audit_lifecycle(doc.root(), 20261231) else { assert false
+        return }
+    assert result.expired_temporary == ["a"]
+    assert result.review_hard == ["b"]
+    assert result.included_ids == ["b","c"]
+    assert result.missing_evidence == ["c"]
+}
+
+// A collision-free representation of the equivalence relation used by Python's
+// json.dumps(sort_keys=True). Internal tags distinguish JSON types and lengths
+// delimit arbitrary Unicode strings and recursively encoded values. Object keys
+// are decoded, deduplicated last-wins and sorted; array order is retained.
+priv fn frame(mut out: str, value: str) {
+    std.text.push_u64(mut out, value.len())
+    out.push(":")
+    out.push(value)
+}
+
+priv fn fingerprint(n: std.json.DocNode) -> str fails { std.Malformed } {
+    match n.kind() {
+        .Null => "n"
+        .Bool => if n.as_bool() ?? false { "t" } else { "f" }
+        .Str => {
+            let out = "s"
+            frame(mut out, n.as_str() ?? "")
+            move out
+        }
+        .Number => {
+            let raw = std.text.from_utf8_slice(n.raw_bytes())?
+            if raw.contains(".") || raw.contains("e") || raw.contains("E") {
+                // Python preserves binary64 signed zero and separates integer
+                // and float spellings. Overflow is also a valid JSON numeral.
+                let value = n.as_f64() ?? (if raw.starts_with("-") { std.f64.NEG_INFINITY } else { std.f64.INFINITY })
+                let bits = std.f64.to_bits(value)
+                "d$bits"
+            } else {
+                // Arbitrary-size integral lexemes stay precise; JSON -0 and
+                // 0 are the same Python integer.
+                if raw == "-0" { "i0" } else { "i$raw" }
+            }
+        }
+        .Array => {
+            let out = "a"
+            for i in 0..n.len() {
+                if n.at(i) is .Some(child) {
+                    frame(mut out, fingerprint(child)?)
+                }
+            }
+            move out
+        }
+        .Object => {
+            let fields: Map<str, str> = Map.new()
+            let it = n.fields()
+            while true {
+                let .Some(f) = it.next(n) else { break }
+                fields.insert(f.key_str(), fingerprint(f.value)?)
+            }
+            let keys = fields.keys_view().to_vec()
+            keys.sort()
+            let out = "o"
+            for key in keys {
+                frame(mut out, key)
+                if fields.get_view(key) is .Some(value) {
+                    frame(mut out, value)
+                }
+            }
+            move out
+        }
+    }
+}
+
+@derive(std.Json)
+pub struct RegistryAudit {
+    pub expired_temporary: Vec<str>
+    pub review_hard: Vec<str>
+    pub missing_evidence: Vec<str>
+    pub conflicting_keys: Vec<GroupEvidence>
+    pub redundant_keys: Vec<GroupEvidence>
+}
+
+// The existing lifecycle validator remains the sole authority for inclusion.
+// No Python normalization of registry values, dates or grouping is needed.
+pub fn audit_registry(root: std.json.DocNode, today: u64) -> Option<RegistryAudit> fails { std.Malformed } {
+    let .Some(life) = audit_lifecycle(root, today) else { return .None }
+    let included: Set<str> = Set.new()
+    for id in life.included_ids { included.insert(id.clone()) }
+    let rows: Vec<GroupRow> = []
+    for i in 0..root.len() {
+        let .Some(row) = root.at(i) else { return .None }
+        let .Some(id_node) = row.get("id") else { return .None }
+        let .Some(id) = id_node.as_str() else { return .None }
+        if !included.contains(id) { continue }
+        let .Some(scope_node) = row.get("scope") else { return .None }
+        let .Some(key_node) = row.get("key") else { return .None }
+        let .Some(scope) = scope_node.as_str() else { return .None }
+        let .Some(key) = key_node.as_str() else { return .None }
+        let .Some(value) = row.get("value") else { return .None }
+        rows.push(GroupRow { id: move id, scope: move scope, key: move key, value: fingerprint(value)?, included: true })
+    }
+    let .Some(group) = audit_groups(rows) else { return .None }
+    .Some(RegistryAudit { expired_temporary: life.expired_temporary.clone(), review_hard: life.review_hard.clone(), missing_evidence: life.missing_evidence.clone(), conflicting_keys: group.conflicting_keys.clone(), redundant_keys: group.redundant_keys.clone() })
+}
+
+test "raw registry ignores object order and retains numeric types" {
+    let doc = std.json.Doc.parse("[{\"id\":\"a\",\"kind\":\"hard\",\"scope\":\"s\",\"key\":\"k\",\"value\":{\"x\":1,\"y\":[null]}},{\"id\":\"b\",\"kind\":\"preference\",\"scope\":\"s\",\"key\":\"k\",\"value\":{\"y\":[null],\"x\":1}},{\"id\":\"c\",\"kind\":\"hard\",\"scope\":\"s\",\"key\":\"k\",\"value\":{\"x\":1.0,\"y\":[null]}}]")?
+    let .Some(audit) = audit_registry(doc.root(), 20270101)? else { assert false
+        return }
+    assert audit.conflicting_keys.len() == 1
+    assert audit.redundant_keys.len() == 1
+    assert audit.conflicting_keys[0].ids == ["a", "b", "c"]
+    assert audit.missing_evidence == ["b"]
+}
+
+test "raw registry fingerprints preserve signed float zero" {
+    let a = std.json.Doc.parse("-0")?
+    let b = std.json.Doc.parse("0")?
+    let c = std.json.Doc.parse("-0.0")?
+    let d = std.json.Doc.parse("0.0")?
+    assert fingerprint(a.root())? == fingerprint(b.root())?
+    assert fingerprint(c.root())? != fingerprint(d.root())?
+    assert fingerprint(a.root())? != fingerprint(d.root())?
+}
+
+// Match the existing CPython JSON integer conversion policy. This is not a
+// business-rule size limit: an explicit 0 preserves the reference's unlimited
+// setting, and callers may forward the effective reference setting by env.
+priv fn python_int_limit(raw: str) -> Option<u64> {
+    if raw.is_empty() { return .Some(4300) }
+    let i: u64 = 0
+    while i < raw.len() {
+        let b = raw.byte(i)
+        if !((b >= 9 && b <= 13) || b == 32) { break }
+        i += 1
+    }
+    if i == raw.len() { return .None }
+    let negative = raw.byte(i) == 45
+    if negative || raw.byte(i) == 43 { i += 1 }
+    if i == raw.len() { return .None }
+    let value: u64 = 0
+    while i < raw.len() {
+        let b = raw.byte(i)
+        if b < 48 || b > 57 { return .None }
+        let digit = (b - 48).to_u64()
+        if value > (2147483647 - digit) / 10 { return .None }
+        value = value * 10 + digit
+        i += 1
+    }
+    if (negative && value != 0) || (value != 0 && value < 640) {
+        return .None
+    }
+    .Some(value)
+}
+
+// The reference parser converts every number, including unused fields and
+// earlier occurrences of duplicate keys. Check all those lexemes before
+// lifecycle or grouping can discard them. Floats are not subject to the limit.
+priv fn json_int_limit_ok(n: std.json.DocNode, limit: u64) -> bool {
+    if limit == 0 { return true }
+    match n.kind() {
+        .Number => {
+            let raw = n.raw_bytes()
+            for i in 0..raw.len {
+                if raw[i] == 46 || raw[i] == 101 || raw[i] == 69 { return true }
+            }
+            let sign: u64 = if raw.len > 0 && raw[0] == 45 { 1 } else { 0 }
+            raw.len - sign <= limit
+        }
+        .Array => {
+            for i in 0..n.len() {
+                let .Some(child) = n.at(i) else { return false }
+                if !json_int_limit_ok(child, limit) { return false }
+            }
+            true
+        }
+        .Object => {
+            let it = n.fields()
+            while true {
+                let .Some(field) = it.next(n) else { break }
+                if !json_int_limit_ok(field.value, limit) { return false }
+            }
+            true
+        }
+        _ => true
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
+    let a = std.os.args()
+    if a.len() > 0 && a[0] == "audit-registry" {
+        if a.len() != 2 { return 2 }
+        let .Some(today) = iso_date(a[1]) else { return 2 }
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let raw_limit = std.sys.Env.var_non_empty("PYTHONINTMAXSTRDIGITS") ?? ""
+        let .Some(limit) = python_int_limit(raw_limit) else { return 2 }
+        // Refuse lossily decoded lone surrogates. A native caller retains the
+        // Python route for unsupported input, not a new business restriction.
+        let doc = std.json.Doc.parse_with(input, std.json.ParseOptions { max_depth: std.json.MAX_DEPTH, surrogates: .Reject })?
+        if !json_int_limit_ok(doc.root(), limit) { return 2 }
+        let .Some(result) = audit_registry(doc.root(), today)? else { return 2 }
+        std.sys.Stdio.write_out(std.json.encode(result))?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
+    if a.len() > 0 && a[0] == "audit-lifecycle" {
+        if a.len() != 2 { return 2 }
+        let .Some(today) = iso_date(a[1]) else { return 2 }
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let raw_limit = std.sys.Env.var_non_empty("PYTHONINTMAXSTRDIGITS") ?? ""
+        let .Some(limit) = python_int_limit(raw_limit) else { return 2 }
+        let doc = std.json.Doc.parse_with(input, std.json.ParseOptions { max_depth: std.json.MAX_DEPTH, surrogates: .Reject })?
+        if !json_int_limit_ok(doc.root(), limit) { return 2 }
+        let .Some(result) = audit_lifecycle(doc.root(), today) else { return 2 }
+        std.sys.Stdio.write_out(std.json.encode(result))?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
+    if a.len() > 0 && a[0] == "audit-groups" {
+        if a.len() > 2 { return 2 }
+        let input = if a.len() == 2 { a[1].clone() } else { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? }
+        let rows = std.json.decode<Vec<GroupRow>>(input)?
+        let .Some(result) = audit_groups(rows) else { return 2 }
+        let output = std.json.encode(result)
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
+    if a.len() > 0 && a[0] == "classify-values" {
+        let flags = classify_values(move a.slice(1, a.len()))
+        let output = match flags {
+            .None => "none\n"
+            .Conflict => "conflict\n"
+            .Redundant => "redundant\n"
+            .Both => "both\n"
+        }
+        std.sys.Stdio.write_out(output)?
+        return 0
+    }
+    if a.len() != 4 {
+        return 2
+    }
+    let kind: Kind = match a[0] {
+        "hard" => .Hard
+        "preference" => .Preference
+        "temporary" => .Temporary
+        "hypothesis" => .Hypothesis
+        _ => { return 2 }
+    }
+    if a[1] != "true" && a[1] != "false" {
+        return 2
+    }
+    let active = a[1] == "true"
+    let expires = std.num.parse_u64(a[2])?
+    let today = std.num.parse_u64(a[3])?
+    if !valid_date(today) || (active && expires != 0 && !valid_date(expires)) {
+        return 2
+    }
+    let verdict = disposition(kind, active, expires, today)
+    let output = match verdict {
+        .Inactive => "inactive\n"
+        .Active => "active\n"
+        .ExpiredTemporary => "expired-temporary\n"
+        .ReviewHard => "review-hard\n"
+    }
+    std.sys.Stdio.write_out(output)?
+    0
+}

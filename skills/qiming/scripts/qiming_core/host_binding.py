@@ -49,9 +49,11 @@ def binding_status(manifest_path: Path, host: str) -> dict[str, object]:
     startup = startup_status(manifest_path, host, _INSTRUCTION_FILES[host])
     if startup['status']=='manual-entry':
         return {**startup,'binding_path':str(binding),'instance_id':preview['instance_id']}
+    if startup.get("reason") == "disabled-entry-still-present":
+        return {**startup, "binding_path": str(binding), "instruction_path": preview["instruction_path"], "instance_id": preview["instance_id"]}
     if not binding.exists():
         return {"status": "not-bound", "binding_path": str(binding), "instance_id": preview["instance_id"]}
-    check = startup_status(manifest_path.resolve(), host, _INSTRUCTION_FILES[host])
+    check = startup
     if check["status"] not in {"ok", "ok_with_warnings"}:
         return {**check, "binding_path": str(binding), "instruction_path": preview["instruction_path"], "instance_id": preview["instance_id"]}
     if binding.resolve() == Path(preview["source_directory"]):

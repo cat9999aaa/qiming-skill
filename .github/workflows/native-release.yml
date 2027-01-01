@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git gh jq file binutils clang-19 gcc libc6-dev python3 python3-venv
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git gh jq file binutils clang-19 gcc libc6-dev python3 python3-venv util-linux
           test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.36"
           cat /etc/os-release
           clang-19 --version
@@ -85,6 +85,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Permission-interruption tests must run as an ordinary user: root can write
+          # through chmod(0555) and would invalidate the test's real I/O failure.
+          uid=$(stat -c '%u' "$GITHUB_WORKSPACE")
+          gid=$(stat -c '%g' "$GITHUB_WORKSPACE")
+          test "$uid" -ne 0
+          ci_home="$RUNNER_TEMP/qiming-ci-home"
+          install -d -o "$uid" -g "$gid" -m 0700 "$ci_home"
+          install -d -o "$uid" -g "$gid" "$QIMING_BUILD_DIR" "$RUNNER_TEMP/upload"
+          export HOME="$ci_home"
+          setpriv --reuid="$uid" --regid="$gid" --clear-groups --inh-caps=-all --bounding-set=-all --ambient-caps=-all --no-new-privs bash --noprofile --norc -e -o pipefail <<'QIMING_CI'
+          test "$(id -u)" -ne 0
+          echo "Build and tests run as UID $(id -u) on $(getconf GNU_LIBC_VERSION)"
           # The fresh runner has no workspace receipts for the two locked official packages.
           "$BLOOD_BIN" pkg fetch
           git diff --exit-code HEAD -- package.lock
@@ -94,6 +106,7 @@ jobs:
           native/scripts/verify-native.sh "$QIMING_BUILD_DIR/qiming"
           native/scripts/release-assets.sh "$QIMING_BUILD_DIR/qiming" "$RUNNER_TEMP/upload" "$RUNNER_TEMP/tool"
           if [[ "$PUBLISH" == true ]]; then test "$("$QIMING_BUILD_DIR/qiming" --version)" = "qiming-native ${TAG#v}"; fi
+          QIMING_CI
       - uses: actions/upload-artifact@v4
         with:
           name: qiming-native-linux-x86_64

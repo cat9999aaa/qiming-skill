@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="300" viewBox="0 0 1160 300" role="img" aria-labelledby="title">
+<title id="title">Approval Debt — ship the work, not the bureaucracy.</title>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#111827"/><stop offset="1" stop-color="#312e81"/></linearGradient></defs>
+<rect width="1160" height="300" rx="24" fill="url(#bg)"/>
+<g fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"><path d="M895 62h155v176H895zM920 105h105M920 140h105M920 175h64"/><path d="M880 238l181-176" stroke="#fb7185" stroke-width="9"/></g>
+<text x="62" y="80" fill="#fbbf24" font-family="monospace" font-size="23" font-weight="bold">FIELD NOTES / DEV WORKFLOW</text>
+<text x="62" y="160" fill="#fff" font-family="Arial,sans-serif" font-size="68" font-weight="bold">APPROVAL DEBT</text>
+<text x="65" y="214" fill="#e0e7ff" font-family="Arial,sans-serif" font-size="27">Ship the work, not the bureaucracy.</text>
+<text x="65" y="260" fill="#a5b4fc" font-family="monospace" font-size="18">RULES  /  SKILL  /  HOOK  /  MCP</text>
+</svg>

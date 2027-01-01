@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Read a Qiming JSON request and print exactly one JSON response."""
 
-import argparse
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +25,7 @@ from qiming_core.host_binding import binding_preview, binding_status, ensure_pro
 from qiming_core.deletion import deletion_preview, apply_deletion
 from qiming_core.retirement import record_redirect
 from qiming_core.quick_log import log_event
+from qiming_core.cli_locale import cli_parser, msg, select_language
 
 
 EXIT_CODES = {"ok": 0, "ok_with_warnings": 0, "error": 2, "conflict": 3, "partial": 4}
@@ -235,11 +235,11 @@ register('version', lambda r: version_info(Path(r['workspace_manifest']) if r.ge
 register('check_update', lambda r: check_updates(Path(r['workspace_manifest']) if r.get('workspace_manifest') else None,r['args'].get('channel')))
 
 
-def _short_version(argv, check=False):
-    parser=argparse.ArgumentParser(description='Check Qiming versions without changing project files')
-    parser.add_argument('--workspace-manifest',type=Path)
+def _short_version(argv, check=False, lang="zh-CN"):
+    parser=cli_parser("version_cmd", lang)
+    parser.add_argument('--workspace-manifest',type=Path,help=msg('manifest',lang))
     if check:
-        parser.add_argument('--channel',choices=['stable','preview'])
+        parser.add_argument('--channel',choices=['stable','preview'],help=msg('channel',lang))
     options=parser.parse_args(argv)
     manifest=options.workspace_manifest
     if manifest is None:
@@ -257,54 +257,54 @@ def _short_version(argv, check=False):
     print(json.dumps(output,ensure_ascii=False))
     info=output.get('result') or {}
     if check:
-        print('启明更新检查：'+str(info.get('comparison','unknown')),file=sys.stderr)
+        print(msg('update',lang)+str(info.get('comparison','unknown')),file=sys.stderr)
         if info.get('latest'):
-            print('官方版本：'+info['latest']['version']+' · '+info['channel'],file=sys.stderr)
+            print(msg('official',lang)+info['latest']['version']+' · '+info['channel'],file=sys.stderr)
         for diagnostic in output.get('diagnostics',[]):
             print(diagnostic.get('message',''),file=sys.stderr)
     else:
-        print('工具包版本：'+str(info.get('package',{}).get('version','unknown')),file=sys.stderr)
-        print('项目实例版本：'+str((info.get('installed') or {}).get('version','未选择实例')),file=sys.stderr)
+        print(msg('package',lang)+str(info.get('package',{}).get('version','unknown')),file=sys.stderr)
+        print(msg('instance',lang)+str((info.get('installed') or {}).get('version',msg('no_instance',lang))),file=sys.stderr)
     return EXIT_CODES[output['status']]
 
 
-def _short_init(argv):
-    parser=argparse.ArgumentParser(description='Initialize Qiming in this project only')
-    parser.add_argument('--root',type=Path,default=Path.cwd())
-    parser.add_argument('--preset',choices=['general','dev','writing'],default='general')
-    parser.add_argument('--name')
-    parser.add_argument('--goal')
-    parser.add_argument('--hosts',default='auto')
-    parser.add_argument('--entry',choices=['all','agents','none'],default='all')
-    parser.add_argument('--dry-run',action='store_true')
-    args=vars(parser.parse_args(argv)); args['root']=str(args['root'])
+def _short_init(argv, lang='zh-CN'):
+    parser=cli_parser('init_cmd',lang)
+    parser.add_argument('--root',type=Path,default=Path.cwd(),help=msg('root',lang))
+    parser.add_argument('--preset',choices=['general','dev','writing'],default='general',help=msg('preset',lang))
+    parser.add_argument('--name',help=msg('name',lang))
+    parser.add_argument('--goal',help=msg('goal',lang))
+    parser.add_argument('--hosts',default='auto',help=msg('hosts',lang))
+    parser.add_argument('--entry',choices=['all','agents','none'],default='all',help=msg('entry',lang))
+    parser.add_argument('--dry-run',action='store_true',help=msg('dry_run',lang))
+    args=vars(parser.parse_args(argv)); args.pop('lang',None); args['root']=str(args['root'])
     result=dispatch({'protocol':'qiming.tool/1','request_id':'init','op':'init','args':args})
     print(json.dumps(result,ensure_ascii=False))
     info=result.get('result') or {}
-    print('启明接入：'+result['status'],file=sys.stderr)
-    print('项目目录：'+str(Path(args['root']).resolve()),file=sys.stderr)
+    print(msg('setup',lang)+result['status'],file=sys.stderr)
+    print(msg('directory',lang)+str(Path(args['root']).resolve()),file=sys.stderr)
     if info.get('dry_run'):
-        print('根入口文件（将创建或检查保留）：'+(', '.join(info.get('root_entry_files',[])) or '无'),file=sys.stderr)
-        print('仅预览，未写入文件。下一步：去掉 --dry-run 执行接入。',file=sys.stderr)
+        print(msg('root_files',lang)+(', '.join(info.get('root_entry_files',[])) or msg('none',lang)),file=sys.stderr)
+        print(msg('preview',lang),file=sys.stderr)
     elif result['status'] in {'ok','ok_with_warnings'}:
-        print('已有实例已保留。' if info.get('already_initialized') else '已建立本项目的启明实例。',file=sys.stderr)
-        print('宿主绑定：'+', '.join(row['host'] for row in info.get('bound_hosts',[])),file=sys.stderr)
-        print('下一步：读取 .qiming/START.md，接续当前任务。',file=sys.stderr)
+        print(msg('retained',lang) if info.get('already_initialized') else msg('created',lang),file=sys.stderr)
+        print(msg('binding',lang)+', '.join(row['host'] for row in info.get('bound_hosts',[])),file=sys.stderr)
+        print(msg('next',lang),file=sys.stderr)
     else:
         for diagnostic in result.get('diagnostics',[]):
-            print('需要处理：'+diagnostic.get('message',''),file=sys.stderr)
-        print('下一步：核对上方诊断；保留现有目录后重试。',file=sys.stderr)
+            print(msg('handle',lang)+diagnostic.get('message',''),file=sys.stderr)
+        print(msg('retry',lang),file=sys.stderr)
     return EXIT_CODES[result['status']]
 
 
-def _short_log(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="Append a Qiming work event")
-    parser.add_argument("work_path", help="Existing work JSON path relative to the project root")
-    parser.add_argument("summary", help="One-line event summary")
-    parser.add_argument("--workspace-manifest", type=Path, required=True)
-    parser.add_argument("--kind", choices=("observation", "decision", "action", "handoff"), default="observation")
-    parser.add_argument("--intent-ref", default=None, help="Defaults to the target work record id")
-    parser.add_argument("--event-id", default=None, help="Stable ID for safe retries")
+def _short_log(argv: list[str], lang="zh-CN") -> int:
+    parser = cli_parser("log_cmd",lang)
+    parser.add_argument("work_path", help=msg("work_path",lang))
+    parser.add_argument("summary", help=msg("summary",lang))
+    parser.add_argument("--workspace-manifest", type=Path, required=True, help=msg("manifest",lang))
+    parser.add_argument("--kind", choices=("observation", "decision", "action", "handoff"), default="observation", help=msg("kind",lang))
+    parser.add_argument("--intent-ref", default=None, help=msg("intent",lang))
+    parser.add_argument("--event-id", default=None, help=msg("event",lang))
     options = parser.parse_args(argv)
     event = {"id": options.event_id or f"evt-{uuid.uuid4()}", "kind": options.kind,
              "summary": options.summary, "observed_at": datetime.now(timezone.utc).isoformat()}
@@ -325,19 +325,20 @@ def _short_log(argv: list[str]) -> int:
 
 
 def main() -> int:
-    if sys.argv[1:2] == ['version']:
-        return _short_version(sys.argv[2:])
-    if sys.argv[1:2] == ['check-update']:
-        return _short_version(sys.argv[2:],check=True)
-    if sys.argv[1:2] == ["init"]:
-        return _short_init(sys.argv[2:])
-    if sys.argv[1:2] == ["log"]:
-        return _short_log(sys.argv[2:])
-    parser = argparse.ArgumentParser(description="Qiming local tool protocol")
+    lang, argv = select_language(sys.argv[1:])
+    if argv[:1] == ['version']:
+        return _short_version(argv[1:],lang=lang)
+    if argv[:1] == ['check-update']:
+        return _short_version(argv[1:],check=True,lang=lang)
+    if argv[:1] == ["init"]:
+        return _short_init(argv[1:],lang)
+    if argv[:1] == ["log"]:
+        return _short_log(argv[1:],lang)
+    parser = cli_parser("protocol",lang,commands=True)
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--request", type=Path)
-    source.add_argument("--stdin", action="store_true")
-    options = parser.parse_args()
+    source.add_argument("--request", type=Path, help=msg("request",lang))
+    source.add_argument("--stdin", action="store_true", help=msg("stdin",lang))
+    options = parser.parse_args(argv)
     try:
         raw = sys.stdin.read() if options.stdin else options.request.read_text(encoding="utf-8")
         request = json.loads(raw)

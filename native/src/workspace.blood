@@ -1,0 +1,465 @@
+namespace qiming_native.workspace
+
+// The wire representation remains qiming.tool/1. Encoded JSON fragments here
+// are exclusively std.json-encoded fields/lists, static literals or nested replies.
+priv fn quote(s: str) -> str { std.json.encode(s) }
+priv fn field(row: std.json.DocNode, key: str) -> Option<str> {
+    let .Some(v) = row.get(key) else { return .None }
+    v.as_str()
+}
+priv fn raw(row: std.json.DocNode, key: str, fallback: str) -> str {
+    let .Some(v) = row.get(key) else { return fallback.clone() }
+    v.encode()
+}
+priv fn unique_tree(n: std.json.DocNode) -> bool {
+    if n.is_object() {
+        let keys: Set<str> = Set.new()
+        let it = n.fields()
+        while it.next(n) is .Some(f) {
+            if !keys.insert(f.key_str()) || !unique_tree(f.value) { return false }
+        }
+    } else if n.is_array() {
+        for i in 0..n.len() {
+            let .Some(v) = n.at(i) else { return false }
+            if !unique_tree(v) { return false }
+        }
+    }
+    true
+}
+priv fn file_json(p: str) -> Option<str> needs { std.sys.Fs } {
+    try {
+        let bytes = std.sys.Fs.read_text(p)?
+        let doc = std.json.Doc.parse(bytes)?
+        if doc.root().is_object() && unique_tree(doc.root()) { .Some(bytes.clone()) } else { .None }
+    } catch { _ => .None }
+}
+priv fn valid_manifest(p: str) -> Option<str> needs { std.sys.Fs } {
+    let .Some(src) = file_json(p) else { return .None }
+    let doc = try { std.json.Doc.parse(src)? } catch { _ => { return .None } }
+    if field(doc.root(), "protocol") != .Some("qiming.workspace/1") || field(doc.root(), "workspace_id").is_none() { return .None }
+    .Some(src.clone())
+}
+priv fn resolve(p: str) -> str needs { std.sys.Fs } { try { std.path.resolve(p)? } catch { _ => "" } }
+priv fn parent(p: str) -> str { try { std.path.parent(p)? } catch { _ => p.clone() } }
+priv fn under(p: str, base: str) -> bool {
+    if p == "" || base == "" { return false }
+    p == base || std.path.is_under_in(std.path.host_flavor(), p, base)
+}
+priv fn exists(p: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(p)? } catch { _ => false } }
+priv fn isdir(p: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.stat(p)?.kind is .Dir } catch { _ => false }
+}
+priv fn candidates(start: str, boundary: str) -> Vec<str> needs { std.sys.Fs } {
+    let rows: Vec<str> = []
+    let p = start.clone()
+    while under(p, boundary) {
+        let entry = std.path.join(p, ".qiming/workspace.json")
+        if exists(entry) { rows.push(entry) }
+        let up = parent(p)
+        if p == boundary || p == up { break }
+        p = up
+    }
+    rows
+}
+priv fn default_boundary(start: str) -> str needs { std.sys.Fs } {
+    let p = start.clone()
+    while p != "" {
+        if exists(std.path.join(p,".git")) || exists(std.path.join(p,".qiming/workspace.json")) { return p }
+        let up = parent(p)
+        if up == p { break }
+        p = up
+    }
+    start.clone()
+}
+priv struct Reply { code: u8, status: str, result: str, diagnostics: str }
+priv fn ok(value: str) -> Reply { Reply { code:0, status:"ok", result:value.clone(), diagnostics:"[]" } }
+priv fn invalid(message: str) -> Reply {
+    let diagnostic = "{\"code\":\"INVALID_INPUT\",\"message\":${quote(message)},\"locator\":null,\"retryable\":false,\"details\":{},\"hint\":\"Check operation arguments against references/tools.md and references/quickstart.md.\"}"
+    Reply { code:2, status:"error", result:"null", diagnostics:"[$diagnostic]" }
+}
+priv fn conflict(kind: str, message: str, paths: Vec<str>) -> Reply {
+    let d = "{\"code\":${quote(kind)},\"message\":${quote(message)},\"locator\":null,\"retryable\":false,\"details\":{\"paths\":${std.json.encode(paths)}},\"hint\":\"Inspect the named record and diagnostic details before retrying.\"}"
+    Reply { code:3, status:"conflict", result:"{\"status\":\"conflict\",\"manifest_path\":null,\"candidates\":${std.json.encode(paths)},\"diagnostics\":[$d]}", diagnostics:"[$d]" }
+}
+priv fn inspect(start_dir: str, explicit: str, boundary_dir: str) -> Reply needs { std.sys.Fs } {
+    let start = resolve(start_dir)
+    let stop = if boundary_dir == "" { default_boundary(start) } else { resolve(boundary_dir) }
+    if !under(start,stop) { return invalid("start directory is outside boundary") }
+    let paths = candidates(start,stop)
+    let chosen = if explicit != "" { resolve(explicit) } else if paths.len() > 0 { paths[0].clone() } else { "" }
+    if chosen == "" { return ok("{\"status\":\"none\",\"manifest_path\":null,\"candidates\":[],\"diagnostics\":[]}") }
+    let .Some(src) = valid_manifest(chosen) else { return conflict("BROKEN_ENTRY","Workspace entry is missing or invalid",[chosen.clone()]) }
+    let doc = try { std.json.Doc.parse(src)? } catch { _ => { return invalid("Invalid manifest") } }
+    if explicit != "" && paths.len()>0 && resolve(paths[0])!=chosen {
+        if valid_manifest(paths[0]) is .Some(other_src) {
+            let other = try { std.json.Doc.parse(other_src)? } catch { _ => { return invalid("Invalid manifest") } }
+            if field(other.root(),"workspace_id")!=field(doc.root(),"workspace_id") { return conflict("AMBIGUOUS_ENTRY","Explicit and local workspace entries differ",[chosen.clone(),paths[0].clone()]) }
+        }
+    }
+    ok("{\"status\":\"ok\",\"manifest_path\":${quote(chosen)},\"candidates\":${std.json.encode(paths)},\"diagnostics\":[]}")
+}
+priv fn root_for(p: str, row: std.json.DocNode) -> str needs { std.sys.Fs } {
+    let base=parent(p)
+    let root=""
+    if row.get("project_root") is .Some(rel) {
+        if !rel.is_null() {
+            let .Some(s)=rel.as_str() else { return "" }
+            if s=="" || std.path.is_abs(s) { return "" }
+            root=resolve(std.path.join(base,s))
+        }
+    }
+    if root=="" {
+        if (try { std.path.file_name(base)? } catch { _ => "" })==".qiming" { root=parent(base) } else {
+            let .Some(roots)=row.get("roots") else { return "" }
+            let items=roots.fields()
+            while items.next(roots) is .Some(f) {
+                if field(f.value,"location") is .Some(loc) {
+                    let candidate=resolve(std.path.join(base,loc))
+                    if under(base,candidate) {
+                        if root!="" && root!=candidate { return "" }
+                        root=candidate
+                    }
+                }
+            }
+        }
+    }
+    if !under(base,root) || !isdir(root) { return "" }
+    root
+}
+priv fn workspace_scope(manifest: str, start_dir: str) -> Reply needs { std.sys.Fs } {
+    let p=resolve(manifest)
+    let notready="{\"status\":\"conflict\",\"active\":false,\"reason\":\"instance-not-ready\"}"
+    let .Some(src)=valid_manifest(p) else { return ok(notready) }
+    let doc = try { std.json.Doc.parse(src)? } catch { _ => { return ok(notready) } }
+    if field(doc.root(),"state")!=.Some("ready") { return ok(notready) }
+    let root=root_for(p,doc.root())
+    if root=="" { return ok("{\"status\":\"conflict\",\"active\":false,\"reason\":\"invalid-project-root\",\"detail\":\"Invalid project root\"}") }
+    let start=resolve(start_dir)
+    if !under(start,root) { return ok("{\"status\":\"outside\",\"active\":false,\"project_root\":${quote(root)}}") }
+    let dir=start.clone()
+    while dir!=root {
+        if exists(std.path.join(dir,".git")) || exists(std.path.join(dir,".qiming/workspace.json")) {
+            return ok("{\"status\":\"nested-project\",\"active\":false,\"project_root\":${quote(root)},\"boundary\":${quote(dir)}}")
+        }
+        let up=parent(dir)
+        if up==dir { break }
+        dir=up
+    }
+    ok("{\"status\":\"active\",\"active\":true,\"workspace_id\":${raw(doc.root(),"workspace_id","null")},\"project_root\":${quote(root)}}")
+}
+priv fn version(manifest: str) -> Reply needs { std.sys.Fs } {
+    let package="{\"version\":\"0.3.0\",\"commit\":\"bb41ec4ebc14fc76ce5b689a9edee4ce4140d6d0\",\"commit_kind\":\"release-source\",\"release\":\"https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0\",\"release_channel\":\"preview\"}"
+    let installed="null"
+    let differs="null"
+    if manifest!="" {
+        let p=resolve(manifest)
+        let .Some(src)=valid_manifest(p) else { return invalid("Version reporting requires a ready Qiming workspace") }
+        let doc=try { std.json.Doc.parse(src)? } catch { _ => { return invalid("Invalid manifest") } }
+        let row=doc.root()
+        if field(row,"state")!=.Some("ready") { return invalid("Version reporting requires a ready Qiming workspace") }
+        let .Some(binding)=row.get("instance") else { return invalid("Missing instance manifest") }
+        let .Some(rel)=field(binding,"manifest") else { return invalid("Missing instance manifest") }
+        if std.path.is_abs(rel) || rel.split("/").contains("..") { return invalid("instance resource path escapes control directory") }
+        let ip=resolve(std.path.join(parent(p),rel))
+        if !under(ip,parent(p)) { return invalid("instance resource path escapes control directory") }
+        let .Some(isrc)=file_json(ip) else { return invalid("Unable to read instance manifest") }
+        let instance=try { std.json.Doc.parse(isrc)? } catch { _ => { return invalid("Invalid instance") } }
+        let i=instance.root()
+        let back=field(i,"workspace_manifest") ?? "../workspace.json"
+        if field(i,"protocol")!=.Some("qiming.instance/1") || field(i,"instance_id")!=field(binding,"id") || resolve(std.path.join(parent(ip),back))!=p { return invalid("Instance identity differs from the selected workspace") }
+        let id=raw(i,"instance_id","null")
+        let ws=raw(row,"workspace_id","null")
+        let v=raw(i,"seed_version","null")
+        let cm=raw(i,"seed_commit","null")
+        let digest=raw(i,"seed_package_sha256","null")
+        let saved=raw(i,"upgrade_preserved","[]")
+        installed="{\"version\":$v,\"commit\":$cm,\"package_sha256\":$digest,\"instance_id\":$id,\"workspace_id\":$ws,\"preserved_resources\":$saved}"
+        if field(i,"seed_version")==.Some("0.3.0") {
+            let commit=field(i,"seed_commit") ?? ""
+            if commit!="" { differs=if commit=="bb41ec4ebc14fc76ce5b689a9edee4ce4140d6d0" { "false" } else { "true" } }
+        }
+    }
+    ok("{\"package\":$package,\"installed\":$installed,\"package_source_differs\":$differs,\"repository\":\"https://github.com/cat9999aaa/qiming-skill\"}")
+}
+priv fn emit(id:str, r:Reply) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${quote(id)},\"status\":${quote(r.status)},\"result\":${r.result},\"diagnostics\":${r.diagnostics},\"changed\":[],\"run_id\":null}\n")?
+    r.code
+}
+priv fn truth(node: std.json.DocNode) -> bool {
+    match node.kind() {
+        .Null => false
+        .Bool => node.as_bool() ?? false
+        .Str => (node.as_str() ?? "")!=""
+        .Number => (node.as_f64() ?? 1.0)!=0.0
+        .Array | .Object => node.len()>0
+    }
+}
+priv fn compare_host(args: std.json.DocNode) -> Reply {
+    let .Some(observations)=args.get("observations") else { return invalid("'observations'") }
+    if !observations.is_array() { return invalid("observations must be an array") }
+    let keys=["file_read","file_write","command_exec","controlled_write","keyword_search","sqlite","network","service_connection","credential_access","scheduling","format_recognition","tool_invocation","behavior"]
+    let caps:Vec<str>=[]
+    let limits:Vec<str>=[]
+    let verdict: Vec<str>=[]
+    let answers:Vec<str>=[]
+    for k in 0..keys.len() {
+        let key=keys[k].clone()
+        let available="null"
+        let evidence="null"
+        let limitations="[]"
+        let evidenced=false
+        for j in 0..observations.len() {
+            let .Some(o)=observations.at(j) else { continue }
+            if field(o,"name")!=.Some(key.clone()) { continue }
+            available="null"
+            if o.get("available") is .Some(v) { if v.is_bool() { available=v.encode() } }
+            evidence=raw(o,"evidence_ref","null")
+            limitations=raw(o,"limitations","[]")
+            evidenced=false
+            if o.get("evidence_ref") is .Some(e) { evidenced=truth(e) }
+        }
+        if k<10 {
+            caps.push("{\"name\":${quote(key)},\"available\":$available,\"evidence_ref\":$evidence,\"limitations\":$limitations}")
+            if available!="true" { limits.push("$key unavailable or unverified") }
+            answers.push(available)
+        } else {
+            verdict.push(if evidenced && available=="true" { "pass" } else if evidenced && available=="false" { "fail" } else { "not-run" })
+        }
+    }
+    if verdict[2]=="not-run" { limits.push("behavior scenarios not run") }
+    let level=if answers[0]=="true" && answers[1]=="false" { "read-only" } else if answers[0]=="true" && answers[1]=="true" { if answers[3]=="true" { "controlled-local" } else { "single-writer" } } else { "unverified" }
+    for key in ["host","model","observed_at"] { if args.get(key).is_none() { return invalid("'$key'") } }
+    let compat="{\"format\":${quote(verdict[0])},\"tool\":${quote(verdict[1])},\"behavior\":${quote(verdict[2])}}"
+    ok("{\"protocol\":\"qiming.capability/1\",\"host\":${raw(args,"host","null")},\"model\":${raw(args,"model","null")},\"observed_at\":${raw(args,"observed_at","null")},\"capabilities\":[${std.text.join(caps,",")}],\"compatibility\":$compat,\"operation_level\":${quote(level)},\"limitations\":${std.json.encode(limits)}}")
+}
+priv fn restore_observation(args:std.json.DocNode) -> Reply needs {std.sys.Clock} {
+    let .Some(result)=args.get("result") else { return invalid("'result'") }
+    if !result.is_object() { return invalid("result must be an object") }
+    let accepted:Vec<str>=[]
+    let failed=false
+    let all_pass=true
+    if args.get("checks") is .Some(rows) {
+        if !rows.is_array() { return invalid("checks must be an array") }
+        for j in 0..rows.len() {
+            let .Some(c)=rows.at(j) else { continue }
+            let kind=field(c,"kind") ?? ""
+            let value=field(c,"result") ?? ""
+            if kind!="inspection" && kind!="execution" && kind!="user-acceptance" { continue }
+            if value!="pass" && value!="fail" && value!="inconclusive" { continue }
+            let .Some(e)=c.get("evidence_ref") else { continue }
+            if !truth(e) { continue }
+            accepted.push(c.encode())
+            if value!="pass" { all_pass=false }
+            if value=="fail" { failed=true }
+        }
+    }
+    let missing=result.get("missing")
+    let has_missing=match missing { .Some(m) => truth(m), .None => false }
+    let verification=if accepted.len()==0 { "not-run" } else if all_pass && !has_missing { "pass" } else if failed { "fail" } else { "inconclusive" }
+    let outcome=if verification=="pass" { "pass" } else { "partial" }
+    let now=std.time.format_rfc3339(std.sys.Clock.wall())
+    ok("{\"protocol\":\"qiming.restore/1\",\"workspace_id\":${raw(result,"workspace_id","null")},\"target_root\":${raw(result,"target_root","null")},\"observed_at\":${quote(now)},\"checks\":[${std.text.join(accepted,",")}],\"missing\":${raw(result,"missing","[]")},\"verification\":${quote(verification)},\"status\":${quote(outcome)}}")
+}
+priv fn control_file(base:str, name:str) -> str needs {std.sys.Fs} {
+    if name=="" || std.path.is_abs(name) || name.split("/").contains("..") { return "" }
+    let path=std.path.join(base,name)
+    if !under(resolve(path),base) { return "" }
+    path
+}
+priv fn audit(manifest:str,args:std.json.DocNode) -> Reply needs {std.sys.Fs,std.sys.Clock} {
+    let p=resolve(manifest)
+    let .Some(src)=file_json(p) else {return invalid("A ready Qiming workspace is required")}
+    let doc=try {std.json.Doc.parse(src)?} catch {_=>{return invalid("Invalid manifest")}}
+    let row=doc.root()
+    if field(row,"protocol")!=.Some("qiming.workspace/1") || field(row,"state")!=.Some("ready"){return invalid("A ready Qiming workspace is required")}
+    let date=field(args,"as_of") ?? ""
+    if date=="" {date=std.time.format_date(std.time.utc(std.sys.Clock.wall()).date)}
+    let .Some(day)=qiming_core.iso_date(date) else {return invalid("Invalid ISO date")}
+    let sources:Vec<str>=[]
+    let texts:Vec<str>=[]
+    let base=parent(p)
+    for name in [field(row,"startup_context") ?? "startup.md",field(row,"conventions") ?? "conventions.md"] {
+        let path=control_file(base,name)
+        if path=="" { return invalid("instance resource path escapes control directory") }
+        let st:Option<std.sys.Stat> = try {.Some(std.sys.Fs.lstat(path)?)} catch {_=>.None}
+        let .Some(meta)=st else { continue }
+        if !(meta.kind is .File) { return invalid("Expected a regular local file: $path") }
+        let content=try {std.sys.Fs.read_text(path)?} catch {_=>{return invalid("Unable to read UTF-8 workspace source")}}
+        let digest=""
+        for b in std.crypto.sha256(content) { std.text.push_hex_u64(mut digest,b.to_u64(),2) }
+        sources.push("{\"path\":${quote(name)},\"bytes\":${content.len()},\"sha256\":${quote(digest)}}")
+        texts.push("{\"name\":${quote(name)},\"text\":${quote(content)}}")
+    }
+    let registry=raw(args,"rules","null")
+    if registry=="null" {
+        let path=control_file(base,"constraints.json")
+        if path=="" { return invalid("instance resource path escapes control directory") }
+        let st:Option<std.sys.Stat> = try {.Some(std.sys.Fs.lstat(path)?)} catch {_=>.None}
+        registry="[]"
+        if st is .Some(meta) {
+            if !(meta.kind is .File) { return invalid("Expected a regular local file: $path") }
+            registry=try {std.sys.Fs.read_text(path)?} catch {_=>{return invalid("Unable to read constraints")}}
+        }
+    }
+    let rd=try {std.json.Doc.parse(registry)?} catch {_=>{return invalid("Invalid constraints JSON")}}
+    if !rd.root().is_array(){return invalid("constraints must be a list")}
+    let .Some(rr)=(try {qiming_core.audit_registry(rd.root(),day)?} catch {_=>.None}) else {return invalid("Invalid constraint registry")}
+    let encoded="[${std.text.join(texts,",")}]"
+    let ld=try {std.json.Doc.parse(encoded)?} catch {_=>{return invalid("Invalid source text")}}
+    let .Some(ll)=qiming_core.audit_lines(ld.root()) else {return invalid("Invalid source text")}
+    let canonical=std.time.format_date(std.time.Date {year:(day/10000).to_i32(),month:std.time.Month((day/100%100).to_u8()),day:std.time.Day((day%100).to_u8())})
+    ok("{\"as_of\":${quote(canonical)},\"sources\":[${std.text.join(sources,",")}],\"exact_duplicates\":${std.json.encode(ll.exact_duplicates)},\"expired_temporary\":${std.json.encode(rr.expired_temporary)},\"review_hard\":${std.json.encode(rr.review_hard)},\"conflicting_keys\":${std.json.encode(rr.conflicting_keys)},\"redundant_keys\":${std.json.encode(rr.redundant_keys)},\"missing_evidence\":${std.json.encode(rr.missing_evidence)},\"coverage\":\"exact-line and structured-key checks only; semantic conflicts and utility require empirical assessment\"}")
+}
+
+priv fn problem(code:str,message:str) -> Reply {
+    let hint=if code=="WRITE_CONFLICT" { "Re-read the file and compare changes before preparing a new plan." } else { "Inspect the named record and diagnostic details before retrying." }
+    let d="{\"code\":${quote(code)},\"message\":${quote(message)},\"locator\":null,\"retryable\":false,\"details\":{},\"hint\":${quote(hint)}}"
+    Reply {code:3,status:"conflict",result:"null",diagnostics:"[$d]"}
+}
+priv fn digest(data:[u8])->str {
+    let hex=""
+    for b in std.crypto.sha256(data) {std.text.push_hex_u64(mut hex,b.to_u64(),2)}
+    hex
+}
+priv fn inspect_bundle(dir:str)->Reply needs {std.sys.Fs} {
+    let root=resolve(dir)
+    let descriptor=std.path.join(root,"bundle.json")
+    let .Some(text)=file_json(descriptor) else {return problem("BROKEN_ENTRY","Unable to read bundle manifest")}
+    let d=try {std.json.Doc.parse(text)?} catch {_=>{return problem("BROKEN_ENTRY","Invalid bundle manifest")}}
+    let row=d.root()
+    let .Some(files)=row.get("files") else {return problem("UNSUPPORTED_PROTOCOL","Bundle manifest is unsupported")}
+    if !files.is_array() || field(row,"protocol")!=.Some("qiming.bundle/1") {return problem("UNSUPPORTED_PROTOCOL","Bundle manifest is unsupported")}
+    let names:Set<str> =Set.new()
+    for i in 0..files.len() {
+        let .Some(entry)=files.at(i) else {return problem("BROKEN_ENTRY","Invalid bundle entry")}
+        let .Some(rel)=field(entry,"bundle_path") else {return problem("BROKEN_ENTRY","'bundle_path'")}
+        if !names.insert(rel.clone()){return problem("SCHEMA_INVALID","Duplicate bundle entry")}
+        if std.path.is_abs(rel) || rel.split("/").contains("..") || !rel.starts_with("workspace/") {return problem("BROKEN_ENTRY","bundle entry path is unsafe")}
+        let p=std.path.join(root,rel)
+        let st:Option<std.sys.Stat> = try {.Some(std.sys.Fs.lstat(p)?)} catch {_=>.None}
+        let .Some(meta)=st else { return problem("BROKEN_ENTRY","[Errno 2] No such file or directory: '$p'") }
+        if (meta.kind is .Symlink) || !under(resolve(p),root) {return problem("BROKEN_ENTRY","bundle entry escapes bundle root")}
+        if !(meta.kind is .File){return problem("BROKEN_ENTRY","Expected a regular bundle file")}
+        let bytes=try {std.sys.Fs.read(p)?} catch {_=>{return problem("BROKEN_ENTRY","Unable to read bundle file")}}
+        let size_node=entry.get("bytes")
+        let size=match size_node { .Some(v)=>v.as_u64() ?? std.u64.MAX, .None=>std.u64.MAX }
+        if bytes.len()!=size || field(entry,"sha256")!=.Some(digest(bytes)) {return problem("STALE_SOURCE","Bundle file hash or size mismatch")}
+    }
+    if !names.contains("workspace/.qiming/workspace.json") {return problem("BROKEN_ENTRY","Bundle lacks workspace manifest")}
+    ok("{\"bundle_root\":${quote(root)},\"bundle_sha256\":${quote(digest(text))},\"descriptor\":${row.encode()},\"verified_files\":${files.len()}}")
+}
+// Merge a JSON object without changing any unknown user field. Overrides and
+// values below are native JSON encodings; no generated data is persisted.
+priv fn patch(row:std.json.DocNode, updates:Map<str,str>)->str {
+    let pairs:Vec<str>=[]
+    let cells=row.fields()
+    while cells.next(row) is .Some(f) {
+        let key=f.key_str()
+        if !updates.contains(key) {pairs.push("${quote(key)}:${f.value.encode()}")}
+    }
+    updates.for_each {k,v=>pairs.push("${quote(k)}:$v")}
+    "{${std.text.join(pairs,",")}}"
+}
+priv fn restore_preview_native(args:std.json.DocNode)->Reply needs {std.sys.Fs} {
+    let .Some(dir)=field(args,"bundle_root") else {return invalid("'bundle_root'")}
+    let .Some(dest)=field(args,"target_root") else {return invalid("'target_root'")}
+    let .Some(bindings)=args.get("root_bindings") else {return invalid("'root_bindings'")}
+    let checked=inspect_bundle(dir)
+    if checked.code!=0 {return checked}
+    let target=resolve(dest)
+    if exists(target) {
+        let list=try {std.sys.Fs.list(target)?} catch {_=>{return invalid("Restore target is not a directory")}}
+        if list.len()>0 {return problem("WRITE_CONFLICT","Restore target is not empty")}
+    }
+    let base=resolve(dir)
+    let mp=std.path.join(base,"workspace/.qiming/workspace.json")
+    let .Some(text)=file_json(mp) else {return invalid("Invalid workspace manifest")}
+    let md=try {std.json.Doc.parse(text)?} catch {_=>{return invalid("Invalid workspace manifest")}}
+    if bindings.get("work").is_none(){return problem("PATH_ESCAPE","work root must be bound to restore target")}
+    let root_rows:Vec<str>=[]
+    let missing:Vec<str>=[]
+    if md.root().get("roots") is .Some(roots) {
+        if !roots.is_object(){return invalid("Workspace roots must be an object")}
+        let it=roots.fields()
+        while it.next(roots) is .Some(f) {
+            let alias=f.key_str()
+            let change:Map<str,str> =Map.new()
+            if field(bindings,alias) is .Some(bound) {
+                let path=resolve(bound)
+                if alias=="work" {
+                    if path!=target {return problem("PATH_ESCAPE","work root must bind to restore target")}
+                    change.insert("location",quote(".."))
+                } else {change.insert("location",quote(path))}
+            } else {
+                missing.push("{\"kind\":\"root-binding\",\"root\":${quote(alias)}}")
+                change.insert("location",quote("__UNBOUND__/$alias"));change.insert("access",quote("read-only"))
+            }
+            root_rows.push("${quote(alias)}:${patch(f.value,change)}")
+        }
+    }
+    let changes:Map<str,str> =Map.new()
+    changes.insert("roots","{${std.text.join(root_rows,",")}}")
+    let rebound=patch(md.root(),changes)
+    let cd=try {std.json.Doc.parse(checked.result)?} catch {_=>{return invalid("Invalid checked bundle")}}
+    let .Some(desc)=cd.root().get("descriptor") else {return invalid("Invalid checked bundle")}
+    if desc.get("omissions") is .Some(omissions) {
+        for i in 0..omissions.len() {
+            let .Some(o)=omissions.at(i) else { continue }
+            let reason=field(o,"reason") ?? ""
+            if reason=="external-root-not-selected" || reason=="business-content-missing" || reason=="required-instance-resource-missing" {
+                missing.push("{\"kind\":\"business-content\",\"reason\":${quote(reason)},\"root\":${raw(o,"root","null")}}")
+            } else if reason=="instance-not-materialized" {
+                missing.push("{\"kind\":\"instance\",\"reason\":${quote(reason)}}")
+            }
+        }
+    }
+    missing.push("{\"kind\":\"credential-provider\",\"reason\":\"Credential values are managed outside the bundle\"}")
+    let value="{\"bundle_root\":${quote(base)},\"bundle_sha256\":${raw(cd.root(),"bundle_sha256","null")},\"target_root\":${quote(target)},\"workspace_id\":${raw(desc,"workspace_id","null")},\"restored_manifest\":$rebound,\"files\":${raw(desc,"files","[]")},\"missing\":[${std.text.join(missing,",")}],\"verification\":\"not-run\"}"
+    Reply {code:4,status:"partial",result:move value,diagnostics:"[]"}
+}
+
+priv fn request(input:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock } fails {std.sys.IoError} {
+    let doc: Option<std.json.Doc> =try { .Some(std.json.Doc.parse(input)?) } catch { _ => .None }
+    let .Some(d)=move doc else { return emit("",invalid("Unable to read a valid JSON request"))? }
+    let row=d.root()
+    if !row.is_object() { return emit("",invalid("Unable to read a valid JSON request"))? }
+    let id=field(row,"request_id") ?? ""
+    let .Some(args)=row.get("args") else { return emit(id,invalid("Invalid request protocol or arguments"))? }
+    if field(row,"protocol")!=.Some("qiming.tool/1") || !args.is_object() { return emit(id,invalid("Invalid request protocol or arguments"))? }
+    let op=field(row,"op") ?? ""
+    let manifest=field(row,"workspace_manifest") ?? ""
+    let r=match op {
+        "capability_report" => compare_host(args)
+        "inspect_bundle" => {let .Some(dir)=field(args,"bundle_root") else {return emit(id,invalid("'bundle_root'"))?};inspect_bundle(dir)}
+        "restore_preview" => restore_preview_native(args)
+        "restore_record" => restore_observation(args)
+        "audit_constraints" => audit(manifest,args)
+        "version" => version(manifest)
+        "inspect" => { let .Some(start)=field(args,"start_dir") else { return emit(id,invalid("Missing start_dir"))? }; inspect(start,field(args,"explicit_manifest") ?? "",field(args,"boundary") ?? "") }
+        "scope_check" => { let .Some(start)=field(args,"start_dir") else { return emit(id,invalid("Missing start_dir"))? }; workspace_scope(manifest,start) }
+        _ => invalid("Unsupported operation")
+    }
+    emit(id,r)?
+}
+pub fn dispatch(args:Vec<str>) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock } fails { std.sys.IoError } {
+    if args.len()==1 && args[0]=="--stdin" {
+        let input: Option<str> =try { .Some(std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?) } catch { _ => .None }
+        let .Some(s)=move input else { return emit("",invalid("Unable to read a valid JSON request"))? }
+        return request(s)?
+    }
+    if args.len()==2 && args[0]=="--request" {
+        let s: Option<str> =try { .Some(std.sys.Fs.read_text(args[1])?) } catch { _ => .None }
+        let .Some(input)=move s else { return emit("",invalid("Unable to read a valid JSON request"))? }
+        return request(input)?
+    }
+    if args.len()>0 && args[0]=="version" {
+        if args.len()==3 && args[1]=="--workspace-manifest" { return emit("version",version(args[2]))? }
+        if args.len()==1 {
+            let start=resolve(".")
+            let paths=candidates(start,default_boundary(start))
+            if paths.len()>0 { return emit("version",version(paths[0]))? }
+            return emit("version",version(""))?
+        }
+    }
+    emit("",invalid("Unsupported operation or arguments"))?
+}

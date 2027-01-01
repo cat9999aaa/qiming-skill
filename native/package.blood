@@ -1,0 +1,7 @@
+Package {
+    name: "qiming_native"
+    version: "0.1.0"
+    entry: "qiming_native.main"
+    src: "src"
+    deps: [Dep { name: "qiming_core" }]
+}

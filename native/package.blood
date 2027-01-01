@@ -1,0 +1,1 @@
+Package { name: "qiming_native", src: "src", entry: "qiming_native.main" }

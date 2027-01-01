@@ -1,0 +1,4 @@
+namespace qiming_native
+pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.Fs,std.sys.Process } fails { std.sys.IoError,std.Malformed,std.json.Bad } {
+    qiming_native.reforge.dispatch(std.os.args())?
+}

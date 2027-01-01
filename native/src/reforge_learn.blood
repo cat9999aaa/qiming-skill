@@ -1,0 +1,178 @@
+namespace qiming_native.reforge
+
+// Commands come from the operator's local spec, never from proposed strategy text.
+@derive(std.Json)
+priv struct RunSpec {
+    pub seed: str
+    pub goal: str
+    pub initial: str
+    pub rounds: u64
+    pub timeout: f64
+    pub runner: Vec<str> = []
+    pub runners: Map<str,Vec<str>> = Map.new()
+    pub proposer: Vec<str>
+    pub judge: Vec<str>
+    pub native_scorer: Option<str> = .None
+}
+@derive(std.Json)
+priv struct JudgeScore { pub passed:u64, pub total:u64, pub cases:Option<str> = .None }
+@derive(std.Json)
+priv struct Metrics { pub passed:u64, pub total:u64, pub seconds:f64, pub cases:Option<str> = .None }
+@derive(std.Json)
+priv struct Entry { pub strategy_sha256:str, pub scores: Map<str,Metrics> }
+@derive(std.Json)
+priv struct Propose { pub goal:str, pub strategy:str, pub development_scores:Map<str,Metrics>, pub history:Vec<Entry> }
+@derive(std.Json)
+priv struct Findings {
+    pub development_winner:str
+    pub selected:str
+    pub promotable:bool
+    pub development:Vec<Entry>
+    pub holdout_baseline:Map<str,Metrics>
+    pub holdout_candidate:Map<str,Metrics>
+}
+priv fn invalid(why:str) -> std.sys.IoError { std.sys.io(.Invalid,why) }
+priv fn argv_ok(argv:Vec<str>) -> bool { argv.len()>0 && argv[0]!="" }
+priv fn zero(out:std.sys.Output) -> bool { !out.timed_out && (out.status is .Code(0)) }
+
+priv fn snapshot(from:str,to:str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let .Dir = std.sys.Fs.lstat(from)?.kind else { fail invalid("seed must be a directory") }
+    std.sys.Fs.create_dir_mode(to,448)?
+    for e in std.sys.Fs.list(from)? {
+        let src=std.path.join(from,e.name)
+        let dest=std.path.join(to,e.name)
+        match e.kind {
+            .Dir => snapshot(src,dest)?,
+            .File => { let _=std.sys.Fs.copy_file(src,dest)? },
+            _ => fail invalid("seed accepts regular files and directories only")
+        }
+    }
+}
+
+priv fn timed(argv:Vec<str>,dir:str,budget:u64) -> std.sys.Command {
+    let c=std.sys.argv_command(argv)
+    c.cwd=dir.clone()
+    c.timeout_ns=budget
+    c.stdout=.Capture
+    c.stderr=.Null
+    c
+}
+priv fn expand(source:Vec<str>,workspace:str,strategy:str,goal:str,split:str,model:str) -> Vec<str> {
+    let out:Vec<str>=[]
+    for x in source {
+        let arg = if x=="{workspace}" {workspace.clone()} else if x=="{strategy}" {strategy.clone()} else if x=="{goal}" {goal.clone()} else if x=="{split}" {split.clone()} else if x=="{model}" {model.clone()} else {x.clone()}
+        out.push(move arg)
+    }
+    out
+}
+priv fn trial(s:RunSpec,base:str,goal:str,strategy:str,split:str,budget:u64) -> Map<str,Metrics> needs { std.sys.Fs,std.sys.Env,std.sys.Process } fails { std.sys.IoError,std.Malformed,std.json.Bad } {
+    let scores:Map<str,Metrics>=Map.new()
+    for name in s.runners.keys_view() {
+        let .Some(argv)=s.runners.lookup_str(name) else {fail invalid("missing runner")}
+        let tmp=std.test.TempDir.with_prefix("qiming-reforge")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let ws=tmp.join("work")?
+        let policy=tmp.join("strategy.txt")?
+        let task=tmp.join("goal.txt")?
+        snapshot(std.path.join(base,s.seed),ws)?
+        std.sys.write_text(policy,strategy)?
+        std.sys.write_text(task,goal)?
+        let cmd=timed(expand(argv,ws,policy,task,split,name),ws,budget)
+        let start=std.perf.now_ns()
+        let out=std.sys.Process.run_status(cmd)?
+        let elapsed=std.perf.now_ns()-start
+        if !zero(out) { fail invalid("runner did not complete within its budget") }
+        let judgment=std.sys.Process.run_status(timed(expand(s.judge,ws,policy,task,split,name),base,budget))?
+        if !zero(judgment) { fail invalid("independent judge did not complete within its budget") }
+        let j=std.json.decode<JudgeScore>(judgment.stdout)?
+        if j.total==0 || j.passed>j.total {fail invalid("invalid independent judge counts")}
+        if s.native_scorer is .Some(_) && (j.cases ?? "")=="" {fail invalid("native scorer requires an independent case identity")}
+        scores.insert(name.clone(), Metrics { passed:j.passed,total:j.total,seconds:elapsed.to_f64()/1000000000.0,cases:j.cases.clone() })
+    }
+    scores
+}
+
+priv fn metric_score(m:Metrics,split:str) -> Score {
+    Score { cases:(m.cases ?? split.clone()).clone(),passed:m.passed,total:m.total,elapsed_ns:(m.seconds*1000000000.0).to_u64() }
+}
+priv fn choose(old:Map<str,Metrics>,fresh:Map<str,Metrics>,split:str) -> bool fails { std.sys.IoError } {
+    let rows:Vec<Pair>=[]
+    for model in old.keys_view() {
+        let .Some(o)=old.lookup_str(model) else {fail invalid("missing baseline")}
+        let .Some(n)=fresh.lookup_str(model) else {fail invalid("missing candidate")}
+        if o.cases != n.cases { fail invalid("judge changed case identity") }
+        rows.push(Pair { model:model.clone(),baseline:metric_score(o,split),candidate:metric_score(n,split) })
+    }
+    let verdict=compare(rows)
+    if verdict==.Invalid {fail invalid("incomparable independent observations")}
+    verdict==.Candidate
+}
+priv fn record(strategy:str, scores:Map<str,Metrics>) -> Entry {
+    Entry { strategy_sha256:std.enc.hex_32(std.crypto.sha256(strategy)),scores:scores.clone() }
+}
+// Capture the proposal in a temp file: stdout can grow independently while the
+// parent sends only development data, without constructing a shell command.
+priv fn propose(argv:Vec<str>,base:str,feedback:str,budget:u64) -> str needs { std.sys.Fs,std.sys.Env,std.sys.Process } fails { std.sys.IoError,std.Malformed } {
+    let dir=std.test.TempDir.with_prefix("qiming-propose")?
+    defer std.test.TempDir.close_quiet(move dir)
+    let file=dir.join("proposal.out")?
+    let cmd=timed(argv,base,budget)
+    let options=std.sys.SpawnOptions { stdin:.Pipe,stdout:.File {path:file.clone()},stderr:.Null,own_group:true,reset_sigpipe:true }
+    let child=std.sys.spawn_io(cmd,options)?
+    let start=std.perf.now_ns()
+    let bytes:[u8]=feedback
+    let off:u64=0
+    while off<bytes.len() {
+        if std.perf.now_ns()-start>=budget {
+            std.sys.IoChild.abort(move child)
+            fail invalid("proposer input timed out")
+        }
+        let sent = child.write_some(bytes[off..]) catch {
+            e => { std.sys.IoChild.abort(move child);fail e }
+        }
+        off=off+sent
+    }
+    child.close_stdin()
+    let elapsed=std.perf.now_ns()-start
+    let remain=if elapsed<budget { budget-elapsed } else { 0 }
+    let status=child.wait_within(remain) catch { e=>{ std.sys.IoChild.abort(move child);fail e } }
+    if !(status is .Some(_)) {
+        std.sys.IoChild.abort(move child)
+        fail invalid("proposer timed out")
+    }
+    let outcome=std.sys.IoChild.close(move child)?
+    if !zero(outcome) {fail invalid("proposer did not finish")}
+    if std.sys.Fs.stat(file)?.len>16777216 {fail invalid("proposal exceeds 16 MiB")}
+    std.sys.Fs.read_text(file)?
+}
+
+pub fn learn(path:str) -> str needs { std.sys.Fs,std.sys.Env,std.sys.Process } fails { std.sys.IoError,std.Malformed,std.json.Bad } {
+    let absolute=std.sys.Fs.resolve(path)?
+    let base=std.path.parent(absolute) ?? "."
+    let s=std.json.decode<RunSpec>(std.sys.Fs.read_text(absolute)?)?
+    if s.rounds<1 || !std.f64.is_finite(s.timeout) || s.timeout<=0.0 || s.timeout>18446744000.0 {fail invalid("invalid iteration or time budget")}
+    let budget=(s.timeout*1000000000.0).to_u64()
+    if budget<1 || !argv_ok(s.judge) || !argv_ok(s.proposer) {fail invalid("supply explicit non-empty argv arrays")}
+    if s.runners.len()==0 { s.runners.insert("default",s.runner.clone()) }
+    for k in s.runners.keys_view() {
+        let .Some(a)=s.runners.lookup_str(k) else {fail invalid("missing model")}
+        if k=="" || !argv_ok(a) {fail invalid("invalid runner")}
+    }
+    let goal=std.sys.Fs.read_text(std.path.join(base,s.goal))?
+    let initial=std.sys.Fs.read_text(std.path.join(base,s.initial))?
+    let incumbent=initial.clone()
+    let scores=trial(s,base,goal,incumbent,"dev",budget)?
+    let history:Vec<Entry>=[record(initial,scores)]
+    for i in 0..s.rounds {
+        let payload=std.json.encode(Propose {goal:goal.clone(),strategy:incumbent.clone(),development_scores:scores.clone(),history:history.clone()})
+        let candidate=propose(s.proposer,base,payload,budget)?
+        if candidate.trim()=="" || candidate==incumbent {break}
+        let observed=trial(s,base,goal,candidate,"dev",budget)?
+        history.push(record(candidate,observed))
+        if choose(scores,observed,"dev")? { incumbent=move candidate; scores=move observed }
+    }
+    let old_holdout=trial(s,base,goal,initial,"holdout",budget)?
+    let new_holdout=trial(s,base,goal,incumbent,"holdout",budget)?
+    let promote=incumbent!=initial && choose(old_holdout,new_holdout,"holdout")?
+    std.json.encode(Findings { development_winner:incumbent.clone(),selected:if promote {incumbent} else {initial},promotable:promote,development:move history,holdout_baseline:move old_holdout,holdout_candidate:move new_holdout })
+}

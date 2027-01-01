@@ -1,0 +1,97 @@
+namespace qiming_native.reforge
+
+priv fn str_field(o: std.json.Value, k: str) -> str {
+    (o.get(k) ?? std.json.Value.Null).as_str() ?? ""
+}
+
+priv fn opaque(s: str) -> bool {
+    if s.len() == 0 || s.len() > 80 { return false }
+    for c in s.chars() {
+        let n: u32 = c
+        if !((n >= 65 && n <= 90) || (n >= 97 && n <= 122) || (n >= 48 && n <= 57) || n == 95 || n == 46 || n == 58 || n == 45) { return false }
+    }
+    true
+}
+
+@derive(std.Json)
+pub struct AuditResult {
+    pub duplicate_workflow_requests: u64
+    pub required_controls: u64
+    pub overdesign_observations: u64
+    pub avoidable_minutes_estimate: f64
+    pub decision: str
+}
+
+@derive(std.Json)
+pub struct Observation { pub task:str, pub scope:str, pub kind:str, pub minutes:f64 }
+pub fn normalize_event(line:str) -> Option<Observation> {
+    let row = std.json.Value.parse(line) ?? std.json.Value.Null
+    let task = str_field(row,"task")
+    let scope = str_field(row,"scope")
+    let kind = str_field(row,"kind")
+    if !opaque(task) || !opaque(scope) || !(kind=="required_control" || kind=="scope_change" || kind=="overdesign" || kind=="workflow_approval") { return .None }
+    let mins = row.get("minutes") ?? std.json.Value.from_u64(0)
+    let .Some(n) = mins.as_f64() else { return .None }
+    if !std.f64.is_finite(n) || n<0.0 { return .None }
+    .Some(Observation {task:move task,scope:move scope,kind:move kind,minutes:n})
+}
+
+pub fn audit_text(input: str) -> Option<AuditResult> {
+    let seen: Set<Vec<str>> = Set.new()
+    let a: u64 = 0
+    let r: u64 = 0
+    let d: u64 = 0
+    let t: f64 = 0.0
+    for line in std.text.lines(input) {
+        if line.trim() == "" { continue }
+        let .Some(row)=normalize_event(line) else { return .None }
+        let task=row.task.clone()
+        let scope=row.scope.clone()
+        let k=row.kind
+        let n=row.minutes
+        let key: Vec<str> = [move task,move scope]
+        if k == "required_control" { r = r + 1 }
+        else if k == "scope_change" { let _ = seen.remove(key) }
+        else if k == "overdesign" { d = d + 1 }
+        else if k == "workflow_approval" {
+            if !seen.insert(move key) { a = a + 1; t = t + n }
+        } else { return .None }
+    }
+    if !std.f64.is_finite(t) { return .None }
+    .Some(AuditResult { duplicate_workflow_requests:a, required_controls:r, overdesign_observations:d, avoidable_minutes_estimate:t, decision:"review-only" })
+}
+
+@derive(std.Json)
+pub struct RouteResult { pub next_model: Option<str> }
+
+pub fn route_text(input: str, models: Vec<str>, threshold: i64) -> Option<RouteResult> {
+    let events = std.json.Value.parse(input) ?? std.json.Value.Null
+    if !events.is_array() { return .None }
+    let count: i64 = 0
+    let task = ""
+    let model = ""
+    let fp = ""
+    for i in 0..events.len() {
+        let e = events.at(i) ?? std.json.Value.Null
+        if !e.is_object() { return .None }
+        let t = str_field(e,"task")
+        let m = str_field(e,"model")
+        let f = str_field(e,"fingerprint")
+        let progress = (e.get("progress") ?? std.json.Value.Null).as_bool()
+        if str_field(e,"kind") != "reasoning_error" || progress != Option.Some(false) || t == "" || m == "" || f == "" {
+            count = 0
+        } else {
+            if t == task && m == model && f == fp { count = count + 1 } else { count = 1 }
+        }
+        task = move t
+        model = move m
+        fp = move f
+    }
+    if threshold >= 2 && count >= threshold {
+        for m in models {
+            if m != model { return .Some(RouteResult { next_model: .Some(m.clone()) }) }
+        }
+    }
+    .Some(RouteResult { next_model:.None })
+}
+

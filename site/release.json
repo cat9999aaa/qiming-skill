@@ -3,8 +3,8 @@
   "site_url": "https://qiming.dashen.wang",
   "published": true,
   "native": {
-    "preview_version": "0.1.0-dev",
-    "source_url": "https://github.com/cat9999aaa/qiming-skill/tree/bff716266b9ae3fc3ec42eb41448e5428a6749f0/native",
+    "preview_version": "1.0.0",
+    "source_url": "https://github.com/cat9999aaa/qiming-skill/tree/f297310884d2e213e44a1824c2f54c141e151985/native",
     "stable_tag": null,
     "linux_install_url": null
   }

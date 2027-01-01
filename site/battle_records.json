@@ -3,6 +3,58 @@
   "updated": "2027-01-02",
   "records": [
     {
+      "id": "qiming-native-v1-inspect-coldstart-20270102",
+      "date": "2027-01-02",
+      "utc": "2027-01-01T18:59:06+00:00",
+      "scope": "v1.0.0 Linux x86_64 fresh CLI processes, same anonymized real development copy",
+      "before": 138.351614,
+      "after": 2.664748,
+      "unit": "ms",
+      "precision": 3,
+      "display": "speedup",
+      "pairs": 11,
+      "exact_parity": 11,
+      "label": "inspectStartup",
+      "condition": {
+        "zh-CN": "v1.0.0 · 11 对新进程，完整 JSON/状态 11/11 一致；Linux x86_64，OS 缓存未清，含启动与 JSON I/O。",
+        "zh-TW": "v1.0.0 · 11 對新程序，完整 JSON/狀態 11/11 一致；Linux x86_64，OS 快取未清，含啟動與 JSON I/O。",
+        "en": "v1.0.0 · 11 matched fresh-process pairs with full JSON/status parity; Linux x86_64, OS cache not flushed, spawn and JSON I/O included.",
+        "ja": "v1.0.0 · 新規プロセス11組、完全JSONと状態11/11一致。Linux x86_64、OSキャッシュ未消去、起動・JSON I/Oを含む。"
+      },
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/f297310884d2e213e44a1824c2f54c141e151985",
+      "raw_file": "site/evidence/workspace-coldstart-v1.0.0-linux-x86_64.json",
+      "reproduction_script": "site/evidence/workspace_coldstart.py",
+      "native_binary_sha256": "0bd11fe058d37509fa27e14a662261dbbf7091ebf54ae67b279ae20d6a0ed19a",
+      "raw_sha256": "1ff1d79896d955596f83b494b13ae7ffb373f087c305d0db74ff3b00b444faa3",
+      "limitations": "fresh CLI processes, not first boot; no OS cache flush; only the selected operation, not model inference or whole-project throughput"
+    },
+    {
+      "id": "qiming-native-v1-scope_check-coldstart-20270102",
+      "date": "2027-01-02",
+      "utc": "2027-01-01T18:59:06+00:00",
+      "scope": "v1.0.0 Linux x86_64 fresh CLI processes, same anonymized real development copy",
+      "before": 133.819843,
+      "after": 2.864754,
+      "unit": "ms",
+      "precision": 3,
+      "display": "speedup",
+      "pairs": 11,
+      "exact_parity": 11,
+      "label": "scopeStartup",
+      "condition": {
+        "zh-CN": "v1.0.0 · 11 对新进程，完整 JSON/状态 11/11 一致；Linux x86_64，OS 缓存未清，含启动与 JSON I/O。",
+        "zh-TW": "v1.0.0 · 11 對新程序，完整 JSON/狀態 11/11 一致；Linux x86_64，OS 快取未清，含啟動與 JSON I/O。",
+        "en": "v1.0.0 · 11 matched fresh-process pairs with full JSON/status parity; Linux x86_64, OS cache not flushed, spawn and JSON I/O included.",
+        "ja": "v1.0.0 · 新規プロセス11組、完全JSONと状態11/11一致。Linux x86_64、OSキャッシュ未消去、起動・JSON I/Oを含む。"
+      },
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/f297310884d2e213e44a1824c2f54c141e151985",
+      "raw_file": "site/evidence/workspace-coldstart-v1.0.0-linux-x86_64.json",
+      "reproduction_script": "site/evidence/workspace_coldstart.py",
+      "native_binary_sha256": "0bd11fe058d37509fa27e14a662261dbbf7091ebf54ae67b279ae20d6a0ed19a",
+      "raw_sha256": "1ff1d79896d955596f83b494b13ae7ffb373f087c305d0db74ff3b00b444faa3",
+      "limitations": "fresh CLI processes, not first boot; no OS cache flush; only the selected operation, not model inference or whole-project throughput"
+    },
+    {
       "id": "qiming-startup-20270102",
       "date": "2027-01-02",
       "scope": "local",
@@ -89,6 +141,32 @@
     }
   ],
   "verification": [
+    {
+      "id": "qiming-reforge-v1-native-34",
+      "date": "2027-01-02",
+      "tool": "qiming + reforge",
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/f297310884d2e213e44a1824c2f54c141e151985",
+      "operations_implemented": 34,
+      "registered_operations": 34,
+      "title": {
+        "zh-CN": "一个原生程序",
+        "zh-TW": "一個原生程式",
+        "en": "One native executable",
+        "ja": "単体のネイティブ実行ファイル"
+      },
+      "result": {
+        "zh-CN": "34/34 工作区操作；6 次真实副本对照",
+        "zh-TW": "34/34 工作區操作；6 次真實副本比對",
+        "en": "34/34 workspace operations; six real-project comparisons",
+        "ja": "34/34 の操作に対応、実プロジェクトのコピーで6件一致"
+      },
+      "condition": {
+        "zh-CN": "Linux x86_64：原生版和旧版的 6 次只读结果一致，83 个控制文件未改。另有 21 项 Blood 测试、270 项仓库测试通过，2 项跳过。",
+        "zh-TW": "Linux x86_64：原生與舊版 6 次唯讀結果一致，83 個控制檔未改。另有 21 項 Blood 測試及 270 項倉庫測試通過，2 項略過。",
+        "en": "Linux x86_64: six read-only results matched the reference, all 83 control files unchanged. 21 Blood and 270 repository tests passed; two skipped.",
+        "ja": "Linux x86_64：旧版との読み取り専用結果6件が一致し、管理ファイル83個は変更なし。Blood テスト21件とリポジトリテスト270件が成功、2件スキップ。"
+      }
+    },
     {
       "id": "qiming-native-dedup-pr10",
       "date": "2027-01-02",

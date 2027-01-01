@@ -38,6 +38,8 @@ Run this in a new project. Repeating it preserves existing rules and records. On
 python3 .agents/skills/qiming/scripts/qiming.py init --root . --hosts auto
 ```
 
+The CLI supports Simplified Chinese (default), Traditional Chinese, English and Japanese. Set `QIMING_LANG` to `zh-CN`, `zh-TW`, `en` or `ja`, or override per command with `--lang en` (e.g. `qiming.py --lang en --help`). Only help and human-readable CLI messages are localized; machine JSON, diagnostic fields, user records and project rules remain unchanged.
+
 [Quickstart](skills/qiming/references/quickstart.md) · [Profile](skills/qiming/references/profile.md) · [Upgrade](skills/qiming/references/evolve.md) · [Recovery](skills/qiming/references/recover.md) · [Audit remediation](REMEDIATION.md)
 
 | Host | Project binding | Runtime check (2026-10-01) |

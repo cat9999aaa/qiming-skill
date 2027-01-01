@@ -19,10 +19,10 @@ qiming init --root . --dry-run
 qiming init --root .
 ```
 
-**Native Blood CLI v1.0.0:** Linux x86_64 with glibc. Install for your user without sudo, Python, npm, or a model subscription. You can also [build from source](native/README.md).
+**Native Blood CLI v1.0.1:** Linux x86_64 with glibc 2.36+ from v1.0.1 (v1.0.0 requires 2.38). Install for your user without sudo, Python, npm, or a model subscription. You can also [build from source](native/README.md).
 
 ```sh
-curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh | QIMING_RELEASE_TAG=v1.0.0 sh
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/latest/download/install.sh | sh
 ```
 
 <details>

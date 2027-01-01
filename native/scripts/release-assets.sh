@@ -7,6 +7,7 @@ exe=$(realpath "$1")
 mkdir -p "$2"
 out=$(CDPATH= cd -- "$2" && pwd)
 "$root/native/tests/smoke.sh" "$exe"
+"$root/native/scripts/check-linux-abi.sh" "$exe"
 file "$exe" | grep -q 'ELF 64-bit.*x86-64' || { echo 'Wrong architecture.' >&2; exit 2; }
 install -m 755 "$exe" "$out/qiming-linux-x86_64"
 install -m 755 "$root/native/scripts/install-release.sh" "$out/install.sh"
@@ -29,4 +30,13 @@ cp "$out/qiming-linux-x86_64" "$out/qiming-linux-x86_64.sha256" "$out/qiming-NOT
 printf X >> "$tmp/qiming-linux-x86_64"
 if QIMING_PREFIX="$tmp/no-install" sh "$out/install.sh" --local-assets "$tmp"; then echo 'Accepted wrong binary.' >&2; exit 1; fi
 test ! -e "$tmp/no-install/bin/qiming"
-echo 'PASS: release assets install verified locally; corrupt asset refused.'
+# A too-old glibc must fail before downloading assets or creating the prefix.
+mkdir "$tmp/fake-bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$QIMING_TEST_LIBC"\n' > "$tmp/fake-bin/getconf"
+chmod 755 "$tmp/fake-bin/getconf"
+for old in "glibc 2.9" "glibc 2.35" "unknown"; do
+    if QIMING_TEST_LIBC="$old" PATH="$tmp/fake-bin:$PATH" QIMING_PREFIX="$tmp/unsupported" sh "$out/install.sh" --local-assets "$out" >"$tmp/unsupported.log" 2>&1; then echo "Accepted unsupported platform: $old" >&2; exit 1; fi
+    grep -q 'requires glibc 2.36 or newer' "$tmp/unsupported.log"
+    test ! -e "$tmp/unsupported"
+done
+echo 'PASS: release assets install verified locally; corrupt asset and unsupported libc refused.'

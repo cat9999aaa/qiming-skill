@@ -1,8 +1,8 @@
-# 启明 × 炼峰：原生 CLI v1.0.0
+# 启明 × 炼峰：原生 CLI v1.0.1
 
 同一个 `qiming` 程序。一个入口查工作区的规则，一个入口统计重复审批、比较同一任务的执行结果。原工作区协议的 34 个操作和 4 个快捷命令均有原生入口；迁移记录及边界见[兼容性清单](WORKSPACE-PORT.md)。
 
-### 安装（Linux x86_64 / glibc）
+### 安装（Linux x86_64 / glibc 2.36+）
 
 从 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 获取独立可执行文件；一行安装命令如下，不用 sudo、Python 或 npm：
 
@@ -10,7 +10,7 @@
 curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/latest/download/install.sh | sh
 ```
 
-安装器核对二进制的 SHA-256，将它放到 `~/.local/bin/qiming`。如果目录不在 PATH 中，可直接执行 `"$HOME/.local/bin/qiming" --help`。目前没有验证 macOS 或 Windows 发布包。
+v1.0.0 发行文件的 glibc 需求为 2.38；从 v1.0.1 起发行构建和独立安装测试在 Debian 12（glibc 2.36）执行。安装器先检查 glibc 版本，再核对二进制的 SHA-256，将它放到 `~/.local/bin/qiming`。如果目录不在 PATH 中，可直接执行 `"$HOME/.local/bin/qiming" --help`。目前没有验证 macOS 或 Windows 发布包。
 
 ### 两条真实命令（在项目仓库内）
 
@@ -31,7 +31,7 @@ qiming reforge audit reforge/examples/events.jsonl
 
 ### Build from source
 
-Install Blood 0.0.28 and a supported Clang. Run `native/scripts/build.sh`, then `native/tests/smoke.sh "$PWD/native/build/qiming"` from the repository root. The default help language is 简体中文. Use `qiming --lang zh-TW --help`, `qiming --lang en --help`, or `qiming --lang ja --help`. See WORKSPACE-PORT.md for the tested protocol surface and platform limits.
+Install Blood 0.0.28 and a supported Clang. Release builds use Debian 12 and Clang 19, so linking cannot silently select newer glibc symbols. Before packaging, run `native/scripts/check-linux-abi.sh /absolute/path/to/qiming`. Newer development distributions may produce executables that are not portable to Debian 12. Run `native/scripts/build.sh`, then `native/tests/smoke.sh "$PWD/native/build/qiming"` from the repository root. The default help language is 简体中文. Use `qiming --lang zh-TW --help`, `qiming --lang en --help`, or `qiming --lang ja --help`. See WORKSPACE-PORT.md for the tested protocol surface and platform limits.
 
 **繁體中文：** 安裝後可執行 `qiming --lang zh-TW --help`，不依賴 Python 或 npm。
 **English:** After installation run `qiming --lang en --help`, no Python/npm runtime.

@@ -90,12 +90,16 @@ jobs:
           uid=$(stat -c '%u' "$GITHUB_WORKSPACE")
           gid=$(stat -c '%g' "$GITHUB_WORKSPACE")
           test "$uid" -ne 0
+          # Checkout ran under the container UID; return this disposable workspace's
+          # entries to its runner owner. Do not dereference tracked symlinks.
+          chown -hR "$uid:$gid" "$GITHUB_WORKSPACE"
           ci_home="$RUNNER_TEMP/qiming-ci-home"
           install -d -o "$uid" -g "$gid" -m 0700 "$ci_home"
           install -d -o "$uid" -g "$gid" "$QIMING_BUILD_DIR" "$RUNNER_TEMP/upload"
           export HOME="$ci_home"
           setpriv --reuid="$uid" --regid="$gid" --clear-groups --inh-caps=-all --bounding-set=-all --ambient-caps=-all --no-new-privs bash --noprofile --norc -e -o pipefail <<'QIMING_CI'
           test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$COMMIT"
           echo "Build and tests run as UID $(id -u) on $(getconf GNU_LIBC_VERSION)"
           # The fresh runner has no workspace receipts for the two locked official packages.
           "$BLOOD_BIN" pkg fetch

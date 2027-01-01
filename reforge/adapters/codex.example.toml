@@ -1,0 +1,5 @@
+# Merge only into a dedicated development profile where supported.
+# Do not overwrite existing configuration or managed requirements.
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+approvals_reviewer = "auto_review"

@@ -1,0 +1,4 @@
+{"task":"demo-1","scope":"dev:fixture","kind":"workflow_approval","minutes":1}
+{"task":"demo-1","scope":"dev:fixture","kind":"workflow_approval","minutes":4}
+{"task":"demo-1","scope":"dev:fixture","kind":"required_control","minutes":1}
+{"task":"demo-1","scope":"dev:fixture","kind":"overdesign","minutes":10}

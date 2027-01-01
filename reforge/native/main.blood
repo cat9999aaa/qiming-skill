@@ -1,0 +1,68 @@
+namespace reforge
+
+@derive(Copy, Eq)
+pub enum Verdict { Invalid, Baseline, Candidate }
+
+// The only per-case reward: completion first; no reward for failing faster.
+pub fn better(passed: u64, cost: u64, old_passed: u64, old_cost: u64) -> bool {
+    passed > old_passed || (passed > 0 && passed == old_passed && cost < old_cost)
+}
+
+@derive(std.Json)
+pub struct Score {
+    pub cases: str
+    pub passed: u64
+    pub total: u64
+    pub elapsed_ns: u64
+}
+
+@derive(std.Json)
+pub struct Pair {
+    pub model: str
+    pub baseline: Score
+    pub candidate: Score
+}
+
+pub fn compare(rows: Vec<Pair>) -> Verdict {
+    if rows.len() == 0 { return .Invalid }
+    let regression = false
+    let improved = false
+    let old_cost: u64 = 0
+    let new_cost: u64 = 0
+    for i in 0..rows.len() {
+        let row = rows[i]
+        let old = row.baseline
+        let new = row.candidate
+        if row.model == "" || old.cases == "" || old.cases != new.cases || old.total == 0 || old.total != new.total || old.passed > old.total || new.passed > new.total { return .Invalid }
+        for j in 0..i {
+            if rows[j].model == row.model { return .Invalid }
+        }
+        if new.passed < old.passed { regression = true }
+        if new.passed > old.passed { improved = true }
+        if new.passed == old.passed && old.passed > 0 {
+            if old.elapsed_ns > std.u64.MAX - old_cost || new.elapsed_ns > std.u64.MAX - new_cost { return .Invalid }
+            old_cost = old_cost + old.elapsed_ns
+            new_cost = new_cost + new.elapsed_ns
+        }
+    }
+    if regression { return .Baseline }
+    if improved || better(1, new_cost, 1, old_cost) { return .Candidate }
+    .Baseline
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let args = std.os.args()
+    if args.len() != 1 || args[0] != "compare" { return 2 }
+    let data = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    let rows = std.json.decode<Vec<Pair>>(data)?
+    let verdict = compare(rows)
+    if verdict == .Invalid { return 2 }
+    let output = if verdict == .Candidate { "candidate\n" } else { "baseline\n" }
+    std.sys.Stdio.write_out(output)?
+    0
+}
+
+test "verified result beats faster failure" { assert better(1, 100, 0, 1) }
+test "regression cannot be redeemed by cost" { assert !better(0, 1, 1, 100) }
+test "equal successful count prefers elapsed" { assert better(2, 9, 2, 10) }
+test "two failed attempts do not earn speed reward" { assert !better(0, 1, 0, 100) }

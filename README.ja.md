@@ -38,8 +38,6 @@ OpenCode/GLM-5.3 の現場報告は一件ありますが、全 Agent・OS の動
 python3 .agents/skills/qiming/scripts/qiming.py init --root . --hosts auto
 ```
 
-CLI は簡体字中国語（既定）、繁体字中国語、英語、日本語に対応します。環境変数 `QIMING_LANG` に `zh-CN`、`zh-TW`、`en`、`ja` のいずれかを指定するか、コマンドごとに `--lang ja` を指定できます（例：`qiming.py --lang ja --help`）。ローカライズするのはヘルプと人向け CLI メッセージのみで、機械用 JSON、診断フィールド、ユーザー記録、プロジェクトルールは変更されません。
-
 [Quickstart](skills/qiming/references/quickstart.md) · [Profile](skills/qiming/references/profile.md) · [Upgrade](skills/qiming/references/evolve.md) · [Recovery](skills/qiming/references/recover.md) · [Audit remediation](REMEDIATION.md)
 
 | Host | Project binding | Runtime check (2026-10-01) |

@@ -38,8 +38,6 @@ npx skills add cat9999aaa/qiming-skill --skill qiming
 python3 .agents/skills/qiming/scripts/qiming.py init --root . --hosts auto
 ```
 
-命令列介面支援簡中（預設）、繁中、英文、日文。將環境變數 `QIMING_LANG` 設為 `zh-CN`、`zh-TW`、`en` 或 `ja`，或每次用 `--lang zh-TW` 覆寫（如 `qiming.py --lang zh-TW --help`）。僅說明與人讀提示在地化；機器 JSON、診斷欄位、使用者紀錄及專案規則不翻譯。
-
 [Quickstart](skills/qiming/references/quickstart.md) · [Profile](skills/qiming/references/profile.md) · [Upgrade](skills/qiming/references/evolve.md) · [Recovery](skills/qiming/references/recover.md) · [Audit remediation](REMEDIATION.md)
 
 | Host | Project binding | Runtime check (2026-10-01) |

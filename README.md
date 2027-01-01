@@ -56,8 +56,6 @@ Explore the separate [getting started](https://qiming.dashen.wang/en/start/), [u
 python3 .agents/skills/qiming/scripts/qiming.py init --root . --goal "完成当前项目的第一项任务" --hosts auto
 ```
 
-命令行界面支持简中（默认）、繁中、英文、日文。将环境变量 `QIMING_LANG` 设置为 `zh-CN`、`zh-TW`、`en` 或 `ja`，或每次用 `--lang en` 覆盖（如 `qiming.py --lang en --help`）。仅帮助和人读提示本地化；机器 JSON、诊断字段、用户记录和项目规则不被翻译。
-
 默认 JSON 流程只需要 Python 3.11+；Windows 使用 `py -3`。安装路径不同时请替换。旧项目使用新安装包的 `upgrade_preview` / `upgrade`，本地规则、ID 与目录保持独立。
 
 [完整入门](skills/qiming/references/quickstart.md) · [升级](skills/qiming/references/evolve.md) · [整改核验与边界](REMEDIATION.md) · [公开测试](CONTRIBUTING.md)

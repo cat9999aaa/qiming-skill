@@ -278,8 +278,30 @@ def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
         before,after = row["before"],row["after"]
         if before<=0 or after<0: raise ValueError("invalid measurement")
         ratio=after/before
-        precision=6 if row["unit"]=="ms" else 0
-        rows.append(f'<div class="rd-bench-row"><span>{e(d[row["label"]])}</span><div class="rd-meter" aria-label="{e(d["before"])}"><i style="--bar:{min(ratio,1)*100:.3f}%"></i></div><span class="rd-delta">{(ratio-1)*100:+.1f}%</span><span class="rd-values">{before:.{precision}f} → {after:.{precision}f} {e(row["unit"])}</span></div>')
+        precision=row.get("precision",6 if row["unit"]=="ms" else 0)
+        delta=f"{before/after:.1f}×" if row.get("display")=="speedup" and after>0 else f"{(ratio-1)*100:+.1f}%"
+        condition=row.get("condition",{}).get(locale,"")
+        more=f'<small class="rd-row-note">{e(condition)}</small>' if condition else ""
+        source=row.get("source")
+        if source and not str(source).startswith("https://"): raise ValueError("measurement evidence must be HTTPS")
+        evidence_links=[]
+        if source:evidence_links.append(f'<a href="{e(source)}">code ↗</a>')
+        for key,label in (("raw_file","raw JSON"),("reproduction_script","script")):
+            file=row.get(key)
+            if file:
+                if not str(file).startswith("site/evidence/") or not (HERE.parent/file).is_file() or ".." in Path(file).parts:raise ValueError("invalid measurement evidence path")
+                evidence_links.append(f'<a href="https://github.com/cat9999aaa/qiming-skill/blob/main/{e(file)}">{label} ↗</a>')
+        citation=f'<small class="rd-row-source">{" · ".join(evidence_links)}</small>' if evidence_links else ""
+        rows.append(f'<div class="rd-bench-row"><span>{e(d[row["label"]])}</span><div class="rd-meter" aria-label="{e(d["before"])}"><i style="--bar:{min(ratio,1)*100:.3f}%"></i></div><span class="rd-delta">{e(delta)}</span><span class="rd-values">{before:.{precision}f} → {after:.{precision}f} {e(row["unit"])}</span>{more}{citation}</div>')
+    observations="".join(f'<p class="rd-caption">{e(row["note"][locale])}</p>' for row in data.get("prior_observations", []))
+    verification = []
+    for row in data.get("verification", []):
+        if not all(key in row for key in ("title","result","condition")):continue
+        source=row.get("source")
+        if source and not str(source).startswith("https://"): raise ValueError("verification evidence must be HTTPS")
+        citation=f'<a href="{e(source)}">↗</a>' if source else f'<small>{e(d["preview"])}</small>'
+        verification.append(f'<div class="rd-verify-row"><span>{e(row["title"][locale])}</span><p><strong>{e(row["result"][locale])}</strong><small>{e(row["condition"][locale])}</small></p>{citation}</div>')
+    verified_rows="".join(verification)
     bounties = []
     for row in data.get("bounties", []):
         if not str(row.get("source", "")).startswith("https://"):
@@ -291,7 +313,7 @@ def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
         safe_labels = json.dumps({key:d[key] for key in ("done","dedup","bytes","retry","recommend","verify")},ensure_ascii=False)
         return (f'<section class="band" id="{kind}"><div class="band__rail"><h2>{e(d["qTitle" if kind=="qiming" else "rTitle"])}</h2><p class="band__lead">{e(d["qLead" if kind=="qiming" else "rLead"])}</p></div><div class="band__body rd-demo" data-demo="{kind}" data-labels="{e(safe_labels)}"><div class="rd-demo-controls">{controls}</div><div class="rd-signal" data-track aria-hidden="true"></div><div class="rd-demo-view"><div class="rd-terminal"><b>{e(d["input"])}</b><pre data-input></pre></div><div class="rd-terminal"><b>{e(d["output"])}</b><pre data-output></pre></div></div><p class="rd-live" data-status aria-live="polite"></p></div></section>')
     return (f'<section class="rd-hero"><h1><span class="rd-word">{drop}{e(d["q"])}</span><span class="plus">+</span><span class="rd-word violet">{drop}{e(d["r"])}</span></h1><p class="rd-lead">{lead}</p><p class="rd-note">{e(d["note"])}</p><div class="install"><div class="install__bar"><div class="install__tabs" role="tablist">{install_tabs}</div></div>{panels}</div><div class="rd-links"><a href="https://github.com/cat9999aaa/qiming-skill">★ GitHub ↗</a><a href="{route(locale,"start")}">{e(d["start"])} ↗</a><a href="https://github.com/cat9999aaa/qiming-skill/tree/main/reforge">{e(d["reforgeDocs"])} ↗</a><a href="#battle-records">{e(d["bench"])} ↓</a></div></section>'
-      f'<section class="band" id="battle-records"><div class="band__rail"><h2>{e(d["bench"])}</h2><p class="band__lead">{e(d["benchLead"])}</p><a href="https://github.com/cat9999aaa/qiming-skill/blob/main/site/battle_records.json">{e(d["bench"])} JSON ↗</a></div><div class="band__body"><div class="rd-bench-head"><span>{e(d["bench"])}</span><span>{e(d["before"])}</span><span>Δ</span><span>raw</span></div>{"".join(rows)}<p class="rd-caption">{e(d["scope"].replace("2027-01-02",data["updated"]))}</p></div></section>'+demo("qiming")+demo("reforge")+f'<section class="band" id="bounties"><div class="band__rail"><h2>{e(d["bounties"])}</h2><p class="band__lead">{e(d["bountyNote"])}</p></div><div class="band__body">{bounty_rows}</div></section>')
+      f'<section class="band" id="battle-records"><div class="band__rail"><h2>{e(d["bench"])}</h2><p class="band__lead">{e(d["benchLead"])}</p><a href="https://github.com/cat9999aaa/qiming-skill/blob/main/site/battle_records.json">{e(d["bench"])} JSON ↗</a></div><div class="band__body"><div class="rd-bench-head"><span>{e(d["bench"])}</span><span>{e(d["before"])}</span><span>Δ</span><span>raw</span></div>{"".join(rows)}<p class="rd-caption">{e(d["scope"].replace("2027-01-02",data["updated"]))}</p>{observations}</div></section>'+f'<section class="band" id="verification"><div class="band__rail"><h2>{e(d["verifyTitle"])}</h2><p class="band__lead">{e(d["verifyLead"])}</p></div><div class="band__body">{verified_rows}</div></section>'+demo("qiming")+demo("reforge")+f'<section class="band" id="bounties"><div class="band__rail"><h2>{e(d["bounties"])}</h2><p class="band__lead">{e(d["bountyNote"])}</p></div><div class="band__body">{bounty_rows}</div></section>')
 
 
 def start(locale: str, t: dict, p: dict, repo_url: str | None) -> str:

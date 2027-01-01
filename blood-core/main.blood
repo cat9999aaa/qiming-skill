@@ -325,8 +325,133 @@ test "raw lifecycle honors expiry, status, and evidence" {
     assert result.missing_evidence == ["c"]
 }
 
+// A collision-free representation of the equivalence relation used by Python's
+// json.dumps(sort_keys=True). Internal tags distinguish JSON types and lengths
+// delimit arbitrary Unicode strings and recursively encoded values. Object keys
+// are decoded, deduplicated last-wins and sorted; array order is retained.
+priv fn frame(mut out: str, value: str) {
+    std.text.push_u64(mut out, value.len())
+    out.push(":")
+    out.push(value)
+}
+
+priv fn fingerprint(n: std.json.DocNode) -> str fails { std.Malformed } {
+    match n.kind() {
+        .Null => "n"
+        .Bool => if n.as_bool() ?? false { "t" } else { "f" }
+        .Str => {
+            let out = "s"
+            frame(mut out, n.as_str() ?? "")
+            move out
+        }
+        .Number => {
+            let raw = std.text.from_utf8_slice(n.raw_bytes())?
+            if raw.contains(".") || raw.contains("e") || raw.contains("E") {
+                // Python preserves binary64 signed zero and separates integer
+                // and float spellings. Overflow is also a valid JSON numeral.
+                let value = n.as_f64() ?? (if raw.starts_with("-") { std.f64.NEG_INFINITY } else { std.f64.INFINITY })
+                let bits = std.f64.to_bits(value)
+                "d$bits"
+            } else {
+                // Arbitrary-size integral lexemes stay precise; JSON -0 and
+                // 0 are the same Python integer.
+                if raw == "-0" { "i0" } else { "i$raw" }
+            }
+        }
+        .Array => {
+            let out = "a"
+            for i in 0..n.len() {
+                if n.at(i) is .Some(child) {
+                    frame(mut out, fingerprint(child)?)
+                }
+            }
+            move out
+        }
+        .Object => {
+            let fields: Map<str, str> = Map.new()
+            let it = n.fields()
+            while true {
+                let .Some(f) = it.next(n) else { break }
+                fields.insert(f.key_str(), fingerprint(f.value)?)
+            }
+            let keys = fields.keys_view().to_vec()
+            keys.sort()
+            let out = "o"
+            for key in keys {
+                frame(mut out, key)
+                if fields.get_view(key) is .Some(value) {
+                    frame(mut out, value)
+                }
+            }
+            move out
+        }
+    }
+}
+
+@derive(std.Json)
+pub struct RegistryAudit {
+    pub expired_temporary: Vec<str>
+    pub review_hard: Vec<str>
+    pub missing_evidence: Vec<str>
+    pub conflicting_keys: Vec<GroupEvidence>
+    pub redundant_keys: Vec<GroupEvidence>
+}
+
+// The existing lifecycle validator remains the sole authority for inclusion.
+// No Python normalization of registry values, dates or grouping is needed.
+pub fn audit_registry(root: std.json.DocNode, today: u64) -> Option<RegistryAudit> fails { std.Malformed } {
+    let .Some(life) = audit_lifecycle(root, today) else { return .None }
+    let included: Set<str> = Set.new()
+    for id in life.included_ids { included.insert(id.clone()) }
+    let rows: Vec<GroupRow> = []
+    for i in 0..root.len() {
+        let .Some(row) = root.at(i) else { return .None }
+        let .Some(id_node) = row.get("id") else { return .None }
+        let .Some(id) = id_node.as_str() else { return .None }
+        if !included.contains(id) { continue }
+        let .Some(scope_node) = row.get("scope") else { return .None }
+        let .Some(key_node) = row.get("key") else { return .None }
+        let .Some(scope) = scope_node.as_str() else { return .None }
+        let .Some(key) = key_node.as_str() else { return .None }
+        let .Some(value) = row.get("value") else { return .None }
+        rows.push(GroupRow { id: move id, scope: move scope, key: move key, value: fingerprint(value)?, included: true })
+    }
+    let .Some(group) = audit_groups(rows) else { return .None }
+    .Some(RegistryAudit { expired_temporary: life.expired_temporary.clone(), review_hard: life.review_hard.clone(), missing_evidence: life.missing_evidence.clone(), conflicting_keys: group.conflicting_keys.clone(), redundant_keys: group.redundant_keys.clone() })
+}
+
+test "raw registry ignores object order and retains numeric types" {
+    let doc = std.json.Doc.parse("[{\"id\":\"a\",\"kind\":\"hard\",\"scope\":\"s\",\"key\":\"k\",\"value\":{\"x\":1,\"y\":[null]}},{\"id\":\"b\",\"kind\":\"preference\",\"scope\":\"s\",\"key\":\"k\",\"value\":{\"y\":[null],\"x\":1}},{\"id\":\"c\",\"kind\":\"hard\",\"scope\":\"s\",\"key\":\"k\",\"value\":{\"x\":1.0,\"y\":[null]}}]")?
+    let .Some(audit) = audit_registry(doc.root(), 20270101)? else { assert false
+        return }
+    assert audit.conflicting_keys.len() == 1
+    assert audit.redundant_keys.len() == 1
+    assert audit.conflicting_keys[0].ids == ["a", "b", "c"]
+    assert audit.missing_evidence == ["b"]
+}
+
+test "raw registry fingerprints preserve signed float zero" {
+    let a = std.json.Doc.parse("-0")?
+    let b = std.json.Doc.parse("0")?
+    let c = std.json.Doc.parse("-0.0")?
+    let d = std.json.Doc.parse("0.0")?
+    assert fingerprint(a.root())? == fingerprint(b.root())?
+    assert fingerprint(c.root())? != fingerprint(d.root())?
+    assert fingerprint(a.root())? != fingerprint(d.root())?
+}
+
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
     let a = std.os.args()
+    if a.len() > 0 && a[0] == "audit-registry" {
+        if a.len() != 2 { return 2 }
+        let .Some(today) = iso_date(a[1]) else { return 2 }
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let doc = std.json.Doc.parse(input)?
+        let .Some(result) = audit_registry(doc.root(), today)? else { return 2 }
+        std.sys.Stdio.write_out(std.json.encode(result))?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
     if a.len() > 0 && a[0] == "audit-lifecycle" {
         if a.len() != 2 { return 2 }
         let .Some(today) = iso_date(a[1]) else { return 2 }

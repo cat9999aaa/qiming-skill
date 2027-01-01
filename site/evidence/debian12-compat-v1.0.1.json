@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "date": "2027-01-02",
+  "scope": "Debian 12 x86_64 ABI compatibility; anonymous synthetic and legacy reference fixtures, not production performance",
+  "old": {
+    "tag": "v1.0.0",
+    "official_binary_sha256": "afc8d534494d56b535275c08936ebdc2c37cb8b905ae12fbb344afe587b3052a",
+    "loader": "Debian GLIBC 2.36-9+deb12u15",
+    "outcome": "exit 1; libm.so.6: version GLIBC_2.38 not found",
+    "symbol": "fmod@GLIBC_2.38"
+  },
+  "fix": {
+    "tag": "v1.0.1",
+    "pull_request": "https://github.com/cat9999aaa/qiming-skill/pull/18",
+    "release_candidate": "22842ce11294b4e72edb11f39890123c09aff9db",
+    "blood": "0.0.28",
+    "clang": "19.1.7",
+    "local_recompiled_binary_sha256": "de99d549f7faf6eb23835b1698b11a28f5bb30d5357961208a862ee38797824a",
+    "symbol": "fmod@GLIBC_2.2.5",
+    "max_required_numeric_glibc": "2.34",
+    "supported_minimum_glibc": "2.36",
+    "runtime_dependencies": [
+      "libc.so.6",
+      "libm.so.6"
+    ],
+    "actual_loader": "Debian GLIBC 2.36-9+deb12u15",
+    "loader_checks": {
+      "workspace_protocol": 123,
+      "onboarding_binding_upgrade": 63,
+      "logs_transactions_locks_lifecycle": 199,
+      "portability_scenarios": 4,
+      "reforge_cli_groups": 7
+    },
+    "fresh_native_init_and_inspect": "pass; PATH=/nonexistent",
+    "unsupported_libc_installer_cases": "3/3",
+    "repository_tests": {
+      "passed": 270,
+      "skipped": 2
+    },
+    "blood_tests_passed": 21
+  },
+  "official_release": {
+    "tag": "v1.0.1",
+    "source_commit": "90411e1fec4026118fa8facf9c4167822bfdc391",
+    "published_at": "2027-01-01T20:07:19Z",
+    "workflow": "https://github.com/cat9999aaa/qiming-skill/actions/runs/53192120550",
+    "build_job": 164719660312,
+    "independent_debian12_runtime_job": 164720651367,
+    "build_result": "success",
+    "runtime_result": "success",
+    "asset_bytes": 7702944,
+    "asset_sha256": "c9ff345641700fd3b84153f954c0a0c69be67372b63b525a594fe5de6f757fe1",
+    "installer_sha256": "9de3bf74ec5438a9a51a3e26bd5c222bcd779fca78e710a653d6b3536804fea9",
+    "minimum_glibc": "2.36",
+    "metadata": "Authenticated repository readback: release id 506855329, draft=false, prerelease=false, six assets uploaded. Publish step received HTTP 500 at draft-to-public edit; the same verified draft was then published and reread without rebuilding or moving tags.",
+    "verification": "Formal workflow checked the exact artifact SHA and installed/executed it in a second clean Debian 12 container.",
+    "public_download_independent_check": {
+      "path": "GitHub Releases v1.0.1 public asset",
+      "sha256_matches": true,
+      "bytes_match": true,
+      "tested_on": "Debian GLIBC 2.36-9+deb12u15 loader and matching libraries",
+      "fmod_binding": "GLIBC_2.2.5",
+      "max_required_numeric_glibc": "2.34",
+      "command": "qiming --version",
+      "result": "qiming-native 1.0.1",
+      "exit": 0
+    }
+  },
+  "limitations": "The local ELF hash identifies only the independent validation build; official release hashes refer to the public artifact. Linux x86_64 glibc 2.36+ verified, not macOS/Windows, and no project-wide speedup is inferred."
+}

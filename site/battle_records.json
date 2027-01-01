@@ -142,6 +142,55 @@
   ],
   "verification": [
     {
+      "id": "qiming-reforge-debian12-compat-v1.0.1",
+      "date": "2027-01-02",
+      "tool": "qiming + reforge",
+      "source": "https://github.com/cat9999aaa/qiming-skill/blob/main/site/evidence/debian12-compat-v1.0.1.json",
+      "binary_sha256": "c9ff345641700fd3b84153f954c0a0c69be67372b63b525a594fe5de6f757fe1",
+      "title": {
+        "zh-CN": "v1.0.1 · Debian 12 兼容修复",
+        "zh-TW": "v1.0.1 · Debian 12 相容修復",
+        "en": "v1.0.1 · Debian 12 compatibility",
+        "ja": "v1.0.1 · Debian 12 互換性修正"
+      },
+      "result": {
+        "zh-CN": "原版启动失败 → 补丁版真实验证通过",
+        "zh-TW": "原版啟動失敗 → 修正版真實驗證通過",
+        "en": "Startup failure → verified fixed release",
+        "ja": "起動失敗 → 修正版で検証成功"
+      },
+      "condition": {
+        "zh-CN": "v1.0.0 依赖 GLIBC_2.38；改用 Debian 12 / Clang 19 构建，正式产物通过独立 Bookworm 安装验证，最低支持 glibc 2.36。实际 2.36 库跑通核心协议和炼峰，不改目标系统。",
+        "zh-TW": "v1.0.0 依賴 GLIBC_2.38；改用 Debian 12 / Clang 19 建置，正式產物通過獨立 Bookworm 安裝驗證，最低支援 glibc 2.36。實際 2.36 程式庫跑通核心協定和煉峰，不改目標系統。",
+        "en": "v1.0.0 required GLIBC_2.38. Built with Debian 12 and Clang 19; released artifact passed installation in a fresh Bookworm environment. Core protocol and Reforge tests ran on glibc 2.36 libraries without changing the target system.",
+        "ja": "v1.0.0 は GLIBC_2.38 を要求。Debian 12 / Clang 19 で再ビルドし、新規 Bookworm 環境で公開成果物のインストールを検証。実 glibc 2.36 で主要プロトコルと煉峰を実行し、対象システムは変更なし。"
+      }
+    },
+    {
+      "id": "qiming-existing-workspace-adoption-1",
+      "date": "2027-01-02",
+      "tool": "qiming",
+      "source": "https://github.com/cat9999aaa/qiming-skill/blob/main/site/evidence/first-existing-workspace-adoption.json",
+      "title": {
+        "zh-CN": "首次真实工作区接入",
+        "zh-TW": "首個真實工作區接入",
+        "en": "First verified workspace adoption",
+        "ja": "既存ワークスペースでの初回導入"
+      },
+      "result": {
+        "zh-CN": "1 个现有 ORCA 开发工作区",
+        "zh-TW": "1 個現有 ORCA 開發工作區",
+        "en": "1 existing ORCA development workspace",
+        "ja": "既存の ORCA 開発環境 1 件"
+      },
+      "condition": {
+        "zh-CN": "v1.0.0: 首次误用 workspace inspect，退出码 2。改为 --stdin 的 inspect 后返回 ok，约 0.07 秒，Git 工作区干净。没有真实事件，未做炼峰审计；不代表全员接入。",
+        "zh-TW": "v1.0.0: 首次誤用 workspace inspect，退出碼 2。改為 --stdin 的 inspect 後返回 ok，約 0.07 秒，Git 工作區乾淨。沒有真實事件，未做煉峰稽核；不代表全員接入。",
+        "en": "v1.0.0: The first command, workspace inspect, exited 2. The correct --stdin inspect returned ok in about 0.07 s, leaving Git clean. No real events file, so no Reforge audit; not a team-wide rollout.",
+        "ja": "v1.0.0: workspace inspect は未対応で終了コード2。--stdin の inspect は約0.07秒で ok、Git に変更なし。実際のイベントがないため煉峰監査は未実施。チーム全体の導入実績ではありません。"
+      }
+    },
+    {
       "id": "qiming-release-published-v1",
       "date": "2027-01-02",
       "tool": "qiming + reforge",
@@ -160,10 +209,10 @@
         "ja": "Linux x86_64 · 7,509,984 バイト"
       },
       "condition": {
-        "zh-CN": "正式 Release 提供独立程序、安装器、第三方许可及 SHA-256。耗时样本来自同源本地构建，原始数据分别标识二进制。",
-        "zh-TW": "正式 Release 提供獨立程式、安裝器、第三方授權與 SHA-256。耗時樣本來自同源本機建置，原始資料分別識別二進位檔。",
-        "en": "The release includes a standalone executable, installer, notices and SHA-256 checksums. Timings below identify the separately built benchmark executable from the same source.",
-        "ja": "単体実行ファイル、インストーラ、ライセンス表示、SHA-256 を公開。計測は同一ソースのローカルビルドで実施し、実行ファイルのハッシュを記録。"
+        "zh-CN": "正式 Release 提供独立程序、安装器、第三方许可及 SHA-256。耗时样本来自同源本地构建，原始数据分别标识二进制。 后续实测 v1.0.0 在 Debian 12 上因 GLIBC_2.38 缺失而无法启动。",
+        "zh-TW": "正式 Release 提供獨立程式、安裝器、第三方授權與 SHA-256。耗時樣本來自同源本機建置，原始資料分別識別二進位檔。 後續實測 v1.0.0 在 Debian 12 上因 GLIBC_2.38 缺失而無法啟動。",
+        "en": "The release includes a standalone executable, installer, notices and SHA-256 checksums. Timings below identify the separately built benchmark executable from the same source. Subsequent Debian 12 testing reproduced a startup failure due to GLIBC_2.38.",
+        "ja": "単体実行ファイル、インストーラ、ライセンス表示、SHA-256 を公開。計測は同一ソースのローカルビルドで実施し、実行ファイルのハッシュを記録。 後続の Debian 12 検証では GLIBC_2.38 不足による起動失敗を再現。"
       }
     },
     {

@@ -1,0 +1,24 @@
+{
+  "schema": "qiming.field-adoption/1",
+  "date_local": "2027-01-02",
+  "version": "1.0.0",
+  "public_binary_sha256": "afc8d534494d56b535275c08936ebdc2c37cb8b905ae12fbb344afe587b3052a",
+  "source": "Operator-confirmed receipt from one existing ORCA coding-agent workspace. Internal project identity and raw logs are not published.",
+  "first_attempt": {
+    "command": "qiming workspace inspect",
+    "exit": 2,
+    "diagnosis": "This is not a CLI subcommand."
+  },
+  "corrected": {
+    "operation": "inspect",
+    "entrypoint": "qiming --stdin",
+    "exit": 0,
+    "status": "ok",
+    "diagnostics": [],
+    "reported_seconds_approx": 0.07
+  },
+  "git_worktree_after": "clean",
+  "reforge_audit": "not run: no real event file available",
+  "team_coverage": "one verified workspace; total participating workspaces unknown",
+  "reproduction": "printf '%s\\n' '{\"protocol\":\"qiming.tool/1\",\"request_id\":\"inspect\",\"op\":\"inspect\",\"args\":{\"start_dir\":\".\"}}' | qiming --stdin"
+}

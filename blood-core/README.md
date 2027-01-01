@@ -82,3 +82,18 @@ fence state, ordering, seeded compositions and unsupported inputs. The older
 binary rejected all 125 valid cases; the new native binary passed all 125
 on Linux, plus all seven invalid/unsupported-input checks (132/132).
 This is correctness evidence, not a performance benchmark.
+
+Experimental `inspect-entry` reads one authorized instruction text snapshot
+(`text`: string or null for absent), the host-rendered expected generated block
+(`expected`: string), and ownership fingerprint (`saved_hash`: string or null).
+It checks exact marker counts/order, CRLF normalization and SHA-256 of the
+generated block only. It returns the entry-local status/reason used by Python
+startup_status. It does not authorize paths or changes, inspect policy or
+host shadowing, check the source summary's fingerprint, or replace the Python
+transaction and binding layer; those checks and detailed errors remain with
+the host. No input text or generated block is copied to the output.
+
+Run `python3 check_entry_region.py ./qiming-rule`: actual Python startup_status
+in a fresh isolated workspace rejects or accepts the same 19 entry cases, plus seven invalid/unsupported input checks (26/26).
+Malformed/unsupported snapshots fail without a decision. Linux native
+correctness tested; no whole-project latency claims.

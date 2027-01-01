@@ -675,8 +675,73 @@ test "exact text audit preserves first occurrence and fence state per source" {
     assert audit.exact_duplicates[1].locations == ["start:2","start:3","conventions:2"]
 }
 
+
+@derive(Copy, Eq)
+pub enum EntryVerdict { Missing, Invalid, Edited, Stale, Current }
+
+// Pure check for one already authorized, decoded root instruction. Host owns
+// file access, policy selection, symlinks, source hashes, and transactions.
+pub fn inspect_entry(text: Option<str>, expected: str, saved_hash: Option<str>) -> EntryVerdict fails { std.Malformed } {
+    let .Some(raw) = text else { return .Missing }
+    let start_marker = "<!-- qiming:entry:start -->"
+    let end_marker = "<!-- qiming:entry:end -->"
+    let starts = std.text.count(raw,start_marker)
+    let ends = std.text.count(raw,end_marker)
+    if starts == 0 && ends == 0 { return .Missing }
+    if starts != 1 || ends != 1 { return .Invalid }
+    let start = std.text.find(raw,start_marker) ?? raw.len()
+    let end = std.text.find(raw,end_marker) ?? raw.len()
+    if start > end { return .Invalid }
+    let fragment = std.text.from_utf8_slice(raw[start..end+end_marker.len()])?
+    let normalized = fragment.replace("\r\n","\n")
+    let .Some(saved) = saved_hash else { return .Edited }
+    let digest = std.crypto.sha256(normalized)
+    let hex = ""
+    for byte in digest {
+        let n:u64 = byte.to_u64()
+        std.text.push_hex_u64(mut hex,n,2)
+    }
+    if hex != saved { return .Edited }
+    if normalized != expected { return .Stale }
+    .Current
+}
+
+test "entry check hashes only the normalized generated block" {
+    let block = "<!-- qiming:entry:start -->\nabc\n<!-- qiming:entry:end -->"
+    let file = "周围原文\n<!-- qiming:entry:start -->\r\nabc\r\n<!-- qiming:entry:end -->\n尾部"
+    assert inspect_entry(.Some(file.clone()),block,.Some("6d446026dc435e18892b584396a8e43f9bd36331d53f6ef6cd4f8d2eafdc41ef"))? == .Current
+    assert inspect_entry(.Some(file),block,.None)? == .Edited
+    assert inspect_entry(.Some("<!-- qiming:entry:end --><!-- qiming:entry:start -->"),block,.None)? == .Invalid
+}
+
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
     let a = std.os.args()
+
+    if a.len() > 0 && a[0] == "inspect-entry" {
+        if a.len() != 1 { return 2 }
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let doc = std.json.Doc.parse_with(input, std.json.ParseOptions { max_depth: std.json.MAX_DEPTH, surrogates: .Reject })?
+        let root = doc.root()
+        if !root.is_object() { return 2 }
+        let .Some(t) = root.get("text") else { return 2 }
+        let .Some(e) = root.get("expected") else { return 2 }
+        let .Some(h) = root.get("saved_hash") else { return 2 }
+        let .Some(expected) = e.as_str() else { return 2 }
+        let text = t.as_str()
+        let saved = h.as_str()
+        if text.is_none() && !t.is_null() { return 2 }
+        if saved.is_none() && !h.is_null() { return 2 }
+        let verdict = inspect_entry(text,expected,saved)?
+        let output = match verdict {
+            .Missing => "{\"status\":\"incomplete\",\"reason\":\"project-instruction-missing\"}\n"
+            .Invalid => "{\"status\":\"incomplete\",\"reason\":\"invalid-startup-context\"}\n"
+            .Edited => "{\"status\":\"incomplete\",\"reason\":\"project-instruction-edited-or-untracked\"}\n"
+            .Stale => "{\"status\":\"stale-context\",\"reason\":\"startup-context-changed\"}\n"
+            .Current => "{\"status\":\"ok\"}\n"
+        }
+        std.sys.Stdio.write_out(output)?
+        return 0
+    }
     if a.len() > 0 && a[0] == "audit-lines" {
         if a.len() != 2 || a[1] != "15.0.0" { return 2 }
         let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?

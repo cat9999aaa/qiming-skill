@@ -17,3 +17,23 @@ Run `python3 check_scope_groups.py ./qiming-rule` against the actual Python `aud
 The native `audit-lifecycle <as_of>` subcommand now consumes the raw JSON registry on stdin. It validates each record and unique ID (including inactive records), recognizes Python-compatible calendar and ISO week-date spellings, filters inactive and expired temporary rules, and returns `included_ids`, `expired_temporary`, `review_hard` and `missing_evidence` in source order. Evidence uses JSON truthiness; non-string inactive status values are ignored as in the reference. Registry JSON must be valid standard JSON. The raw values are not yet canonicalized or passed to `audit-groups` by Blood, and this command does not audit startup/convention text, mutate files, or perform transactions.
 
 Run `python3 check_raw_lifecycle.py ./qiming-rule` to compare actual Python audit output. The Linux native oracle exercises 871 cases, including year boundaries, compact and ISO week forms, invalid schema, evidence values, duplicate JSON keys and malformed input. This is behavioral evidence, not a performance benchmark; full parity, cross-platform native builds and real project/model races remain open.
+
+The separate `audit-registry <as_of>` subcommand combines native raw-registry
+validation/lifecycle and native grouping. It consumes a raw standard-JSON
+registry on stdin and returns the five registry findings from the Python audit
+(`expired_temporary`, `review_hard`, `missing_evidence`, `conflicting_keys`,
+`redundant_keys`). Grouping uses a length-delimited, type-tagged internal
+fingerprint: decoded object keys are sorted and last-wins, array order matters,
+integral lexemes retain arbitrary precision (except integral -0 = 0), and
+floating values are compared in binary64 with signed zero retained. It does not
+render the Python JSON canonical string or expose the fingerprint. This is
+registry parity for supported standard JSON, not startup/conventions parsing,
+transaction/recovery logic, or the full Python audit envelope.
+
+Run `python3 check_raw_registry.py ./qiming-rule` for actual Python-audit
+equivalence: nested arrays/objects, mixed types, duplicate object keys,
+numeric overflow and underflow, whitespace, lifecycle/order interactions and a
+2,000-row registry. The original binary lacks the new command: 870 of 883
+cases fail; the new native binary passes all 883 (including 500 seeded decimal
+parsing comparisons). Larger correctness fixtures
+are not performance benchmarks.

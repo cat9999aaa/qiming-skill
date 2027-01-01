@@ -1,0 +1,112 @@
+namespace qiming_native.onboard
+// Three-way seed updates. External legacy packages are accepted as *data* only;
+// the builtin seed is shipped in the native executable and requires no interpreter.
+priv fn pretty(n:std.json.DocNode,depth:u64)->str {
+    let out:Vec<str>=[];let indent="";for _ in 0..depth{indent="${indent}  "};let child="$indent  "
+    if n.is_object(){let keys:Vec<str>=[];let f=n.fields();while f.next(n) is .Some(r){keys.push(r.key_str())};keys.sort();for k in keys{if n.get(k) is .Some(v){out.push("$child${q(k)}: ${pretty(v,depth+1)}")}};if out.len()==0{return "{}"};return "{\n${std.text.join(out,",\n")}\n$indent}"}
+    if n.is_array(){for i in 0..n.len(){if n.at(i) is .Some(v){out.push("$child${pretty(v,depth+1)}")}};if out.len()==0{return "[]"};return "[\n${std.text.join(out,",\n")}\n$indent]"}
+    n.encode()
+}
+priv fn canonical_pretty(raw:str)->str fails {Fault}{let d=doc(raw)?;"${pretty(d.root(),0)}\n"}
+priv fn getrow(map:Map<str,str>,name:str)->str {map.get(name) ?? "{}"}
+priv fn resource_map(inst:std.json.DocNode)->Map<str,str> fails {Fault}{
+    let out:Map<str,str>=Map.new();let .Some(rows)=inst.get("resources") else{fail bad("Missing resource inventory")};if !rows.is_array(){fail bad("Invalid resource inventory")}
+    for i in 0..rows.len(){let .Some(row)=rows.at(i) else{fail bad("Invalid resource entry")};let name=strfield(row,"path","")?.replace("\\","/");if !relok(name)||name=="."||name=="instance.json"||out.contains(name){fail bad("Invalid or duplicate resource path")};out.insert(name.clone(),rep(row,"path",q(name)))}
+    out
+}
+priv struct Seed { dir:str, metadata:str, names:Vec<str>, values:Map<str,str>, origins:Map<str,str> }
+priv fn add_seed_file(move s:Seed,rel:str)->Seed needs {std.sys.Fs} fails {Fault}{
+    let file=path(s.dir,rel)?;if kind(file)?!="file"{fail issue("BROKEN_ENTRY","Seed resource is not a local regular file: $rel")}
+    s.values.insert(rel.clone(),read(file)?);s.origins.insert(rel.clone(),"{\"source\":${q(rel)},\"license\":\"source-package\"}");s.names.push(rel.clone());s
+}
+priv fn seed_entry(native:bool,name:str,ws:str)->str {
+    if native{return "---\nname: $name\ndescription: Project-local Qiming workspace entry. Use only in its owning project.\n---\n\n# 本项目的启明实例\n\n工作区：$ws。已安装的原生可执行程序 `qiming` 是工具入口；无需 Python、npm 或安装 Skill。先读 [短入口](../START.md)，按需读[简中](references/quickstart.md)、[繁中](references/quickstart.zh-TW.md)、[English](references/quickstart.en.md)、[日本語](references/quickstart.ja.md)。程序调用 `qiming --stdin`，协议 qiming.tool/1。升级保留本地修改。\n"}
+    "---\nname: $name\ndescription: Use for work and 会员 management inside the project owning this local Qiming instance, including its ordinary development, writing, operations and retained tools. Other projects use their own instance.\n---\n\n# 本项目的启明实例\n\n本实例服务工作区 `$ws`。以项目权威清单（默认 `.qiming/workspace.json`）和当前目录识别范围；宿主副本不决定身份。需要接续任务时读短入口，约定、会员及知识按需查，不重复加载已知内容。\n\n“会员”是持续维护的独立对象，不是付费订阅；先查已有归属。依据项目设计原则、可测目标和实证验收自行判断。记录已完成结果、失败证据和下一步，临时任务偏好不等于长期规则。\n\n按需使用[管理](references/manage.md)、[会员](references/members.md)、[知识](references/knowledge.md)、[工具](references/tools.md)、[演化与自查](references/evolve.md)、[恢复](references/recover.md)、[宿主](references/hosts.md)、[会话](references/conversations.md)及[更新](references/updates.md)。工具入口 `scripts/qiming.py`，协议 `qiming.tool/1`；区分验证与推测，凭据仅存引用。升级先预览并保留用户修改。\n"
+}
+priv fn seed_package(ref:str,leaf:str,ws:str)->Seed needs {std.sys.Fs} fails {Fault}{
+    let builtin=ref=="builtin";let dir=if builtin{"builtin"}else{project_scope(ref)?};let s=Seed{dir:dir.clone(),metadata:"",names:[],values:Map.new(),origins:Map.new()}
+    if builtin {
+        for name in qiming_native.onboard_seed.paths(){s.names.push(name.clone());s.values.insert(name.clone(),qiming_native.onboard_seed.text(name));s.origins.insert(name.clone(),"{\"source\":${q(name)},\"license\":\"source-package\"}")}
+        s.metadata="{\"version\":\"0.1.0-dev\",\"commit\":null,\"commit_kind\":\"builtin-native\",\"package_sha256\":${q(qiming_native.onboard_seed.digest())}}"
+    }else{
+        if kind(path(dir,"SKILL.md")?)?!="file"||kind(path(dir,"scripts/qiming.py")?)?!="file"{fail bad("Use a complete legacy seed directory, or the native builtin seed")}
+        for group in ["references","scripts","scripts/qiming_core","assets/contracts"]{
+            let folder=path(dir,group)?;if kind(folder)?=="missing"{continue};let present=try{std.sys.Fs.list(folder)?}catch{_=>{fail bad("Cannot list seed resources")}}
+            for row in present{let name=row.name;let accept=if group=="references"{name.ends_with(".md")}else if group=="assets/contracts"{name.ends_with(".json")}else{name.ends_with(".py")||(group=="scripts"&&name=="requirements.lock")};if accept&&row.kind is .File{s=add_seed_file(move s,"$group/$name")?}else if accept&&row.kind is .Symlink{fail issue("PATH_ESCAPE","Seed resource symlink: $group/$name")}}
+        }
+        let files=s.names.clone();files.push("SKILL.md");files.sort();let digest=std.bytes.Bytes.new()
+        for rel in files{let content=if rel=="SKILL.md"{read(path(dir,rel)?)?}else{s.values.get(rel) ?? ""};digest.push_str(rel);digest.push_byte(0);let data=bytes(content);digest.push_bytes(std.crypto.sha256(data.view_of()))}
+        let v=if s.values.contains("assets/contracts/version.json"){doc(s.values.get("assets/contracts/version.json") ?? "{}")?}else{doc("{\"version\":\"legacy\",\"commit\":null}")?};s.metadata=rep(v.root(),"package_sha256",q(std.enc.hex_32(std.crypto.sha256(digest.view_of()))))
+    }
+    s.names.push("SKILL.md");s.names.push("agents/openai.yaml");s.names.sort();s.values.insert("SKILL.md",seed_entry(builtin,leaf,ws));s.values.insert("agents/openai.yaml","policy:\n  allow_implicit_invocation: true\n");s.origins.insert("SKILL.md",q("generated-for-workspace"));s.origins.insert("agents/openai.yaml",q("generated-for-workspace"));s
+}
+priv fn hash_optional(p:str)->str needs {std.sys.Fs} fails {Fault} {let k=kind(p)?;if k=="missing"{return "null"};if k!="file"{fail issue("PATH_ESCAPE","Upgrade resource is not a local file: $p")};q(filehash(p)?)}
+priv fn incoming(s:Seed,name:str)->str {if s.values.contains(name){q(sha(s.values.get(name) ?? ""))}else{"null"}}
+priv struct Upgrade { root:str, control:str, mp:str, ip:str, raw:str, seed:Seed, prior:Map<str,str>, result:str }
+priv fn inspect_upgrade(mp:str,seed_ref:str)->Upgrade needs {std.sys.Fs} fails {Fault}{
+    let (root,ctrl,full)=manifest_context(mp)?;let md=doc(read(full)?)?;let m=md.root();if opt(m,"state")!=.Some("ready"){fail bad("Upgrade requires a ready workspace")};let .Some(inst)=m.get("instance") else{fail bad("Missing instance")}
+    let ip=path(ctrl,strfield(inst,"manifest","")?)?;let raw=read(ip)?;let d=doc(raw)?;let cur=d.root();if opt(cur,"protocol")!=.Some("qiming.instance/1")||opt(cur,"instance_id")!=opt(inst,"id"){fail bad("Instance identity mismatch")};let base=directory(ip);let leaf=std.path.file_name(base) ?? "";let ws=strfield(m,"workspace_id","")?;let seed=seed_package(seed_ref,leaf,ws)?;if seed.dir!="builtin"&&(under(seed.dir,base)||under(base,seed.dir)){fail bad("Seed and materialized instance must not overlap")}
+    let previous=resource_map(cur)?;let names=seed.names.clone();for key in previous.keys(){if !names.contains(key.clone()){names.push(key.clone())}};names.sort()
+    let rows:Vec<str>=[];for name in names{
+      let p=path(base,name)?;let actual=hash_optional(p)?;let old=doc(getrow(previous,name))?;let b=getraw(old.root(),"seed_sha256",getraw(old.root(),"sha256","null"));let inc=incoming(seed,name)
+      let state=if actual=="null"&&inc=="null"{"removed"}else if actual==inc{"unchanged"}else if !previous.contains(name){if actual=="null"{"added"}else{"conflict"}}else if actual!=b{if inc==b{"local_modified"}else{"conflict"}}else if inc=="null"{"removed"}else{"upgrade"}
+      rows.push("{\"path\":${q(name)},\"state\":${q(state)},\"base_sha256\":$b,\"current_sha256\":$actual,\"incoming_sha256\":$inc}")
+    }
+    let bindings:Vec<str>=[];let all=names.clone();all.push("instance.json")
+    for host in ["codex","claude","gemini","cursor","opencode"]{let h=if host=="codex"{".agents"}else{".$host"};let par=path(root,"$h/skills")?;let copy=std.path.join(par,leaf);let k=kind(copy)?;if k=="link"||k=="missing"{continue};if k!="dir"{fail bad("Invalid binding directory")};let hashes:Vec<str>=[];for name in all{let file=path(copy,name)?;hashes.push("${q(name)}:${hash_optional(file)?}")};bindings.push("{\"host\":${q(host)},\"path\":${q(copy)},\"hashes\":{${std.text.join(hashes,",")}}}")}
+    let body="{\"bindings\":[${std.text.join(bindings,",")}],\"protocol\":\"qiming.upgrade/1\",\"workspace_id\":${q(ws)},\"instance_id\":${getraw(cur,"instance_id","null")},\"instance_sha256\":${q(sha(raw))},\"seed_dir\":${q(seed.dir)},\"seed\":${seed.metadata},\"resources\":[${std.text.join(rows,",")}]}"
+    let result=rep(doc(body)?.root(),"plan_id",q("upgrade_${sha(canonical_pretty(body)?)}"))
+    Upgrade{root:root,control:ctrl,mp:full,ip:ip,raw:raw,seed:seed,prior:previous,result:result}
+}
+priv struct Payload { target:str, expected:str, next:str, remove:bool }
+priv fn push_payload(mut out:Vec<Payload>,p:str,old:str,data:str,remove:bool) {if remove||old!=q(sha(data)){out.push(Payload{target:p.clone(),expected:old.clone(),next:data.clone(),remove:remove})}}
+priv fn locator(rr:str,alias:str,p:str)->str {"{\"kind\":\"file\",\"root\":${q(alias)},\"path\":${q(std.path.relative(rr,p))}}"}
+priv fn add_guard(rr:str,alias:str,p:str,h:str,mut guards:Vec<str>,payload:Vec<Payload>) {for x in payload{if x.target==p{return}};guards.push("{\"target\":${locator(rr,alias,p)},\"expected_sha256\":$h}")}
+priv fn apply_upgrade(u:Upgrade,ar:std.json.DocNode,mut changed_rows:Vec<str>)->str needs {std.sys.Fs,std.sys.Env,std.sys.Random,std.sys.Clock} fails {Fault}{
+    let fresh=doc(u.result)?;let f=fresh.root();let .Some(reviewed)=ar.get("preview") else{fail bad("Missing preview")};let id=strfield(ar,"plan_id","")?;if !sameval(f,reviewed)||opt(f,"plan_id")!=.Some(id.clone()){fail issue("STALE_PREVIEW","Instance or seed changed after preview")}
+    let md=doc(read(u.mp)?)?;let m=md.root();let manifest_hash=filehash(u.mp)?;let old=doc(u.raw)?;let base=directory(u.ip);let prior=u.prior;let seed=u.seed
+    let .Some(rows)=f.get("resources") else{fail bad("Missing resources")};let .Some(bs)=f.get("bindings") else{fail bad("Missing bindings")}
+    let resources:Vec<str>=[];let preserved:Vec<str>=[];let payload:Vec<Payload>=[];let conflicts:Vec<str>=[];let current_names:Vec<str>=[]
+    for i in 0..rows.len(){let .Some(r)=rows.at(i) else{fail bad("Invalid row")};let name=strfield(r,"path","")?;let st=strfield(r,"state","")?;let p=path(base,name)?;let curr=getraw(r,"current_sha256","null");let inc=getraw(r,"incoming_sha256","null");let basehash=getraw(r,"base_sha256","null");let old_r=doc(getrow(prior,name))?
+        if st=="local_modified"||st=="conflict"{
+            preserved.push("{\"path\":${q(name)},\"state\":${q(st)}}");if prior.contains(name){let r1=doc(rep(old_r.root(),"seed_sha256",basehash))?;let r2=doc(rep(r1.root(),"sha256",curr))?;resources.push(rep(r2.root(),"local_modified","true"));current_names.push(name)};continue
+        }
+        if st=="removed"{if curr!="null"{push_payload(mut payload,p,curr,"",true)};continue}
+        let data=seed.values.get(name) ?? "";let origin=seed.origins.get(name) ?? "null";if q(sha(data))!=inc{fail issue("STALE_PREVIEW","Incoming resource changed")}
+        resources.push("{\"path\":${q(name)},\"purpose\":${getraw(old_r.root(),"purpose",q("runtime"))},\"required\":${getraw(old_r.root(),"required","true")},\"origin\":$origin,\"sha256\":$inc,\"seed_sha256\":$inc}");current_names.push(name);if st=="added"||st=="upgrade"{push_payload(mut payload,p,curr,data,false)}
+    }
+    let seedmeta=doc(seed.metadata)?;let r1=doc(rep(old.root(),"resources","[${std.text.join(resources,",")}]"))?;let r2=doc(rep(r1.root(),"seed_version",getraw(seedmeta.root(),"version","null")))?;let r3=doc(rep(r2.root(),"seed_commit",getraw(seedmeta.root(),"commit","null")))?;let r4=doc(rep(r3.root(),"seed_commit_kind",getraw(seedmeta.root(),"commit_kind","null")))?;let r5=doc(rep(r4.root(),"seed_package_sha256",getraw(seedmeta.root(),"package_sha256","null")))?;let update=canonical_pretty(rep(r5.root(),"upgrade_preserved","[${std.text.join(preserved,",")}]"))?;push_payload(mut payload,u.ip,q(sha(u.raw)),update,false)
+    for i in 0..bs.len(){let .Some(b)=bs.at(i) else{fail bad("Invalid binding")};let host=strfield(b,"host","")?;let dest=strfield(b,"path","")?;let .Some(hashes)=b.get("hashes") else{fail bad("Invalid copy hashes")};let good=getraw(hashes,"instance.json","null")==q(sha(u.raw))
+        for name in prior.keys(){let r=doc(getrow(prior,name))?;if getraw(hashes,name,"null")!=getraw(r.root(),"sha256","null"){good=false}}
+        for name in seed.names{let value=getraw(hashes,name,"null");if !prior.contains(name)&&value!="null"&&value!=incoming(seed,name){good=false}}
+        for j in 0..resources.len(){let record=doc(resources[j])?;if getraw(record.root(),"sha256","null")=="null"&&getraw(hashes,current_names[j],"null")!="null"{good=false}}
+        if !good{conflicts.push(host.clone());continue}
+        for j in 0..resources.len(){let r=doc(resources[j])?;let name=current_names[j];let desired=getraw(r.root(),"sha256","null");let hash=getraw(hashes,name,"null");if desired=="null"{continue};let data=if seed.values.contains(name)&&incoming(seed,name)==desired{seed.values.get(name) ?? ""}else{read(path(base,name)?)?};if q(sha(data))!=desired{fail issue("STALE_PREVIEW","Preserved canonical resource changed")};push_payload(mut payload,path(dest,name)?,hash,data,false)}
+        for name in prior.keys(){let hash=getraw(hashes,name,"null");if !current_names.contains(name.clone())&&hash!="null"{push_payload(mut payload,path(dest,name)?,hash,"",true)}}
+        push_payload(mut payload,path(dest,"instance.json")?,getraw(hashes,"instance.json","null"),update,false)
+    }
+    if payload.len()==0{return "{\"status\":\"ok\",\"result\":{\"preserved\":[${std.text.join(preserved,",")}]},\"diagnostics\":[],\"changed\":[]}"}
+    let alias="";let rr="";let .Some(roots)=m.get("roots") else{fail bad("No registered roots")};let it=roots.fields();while it.next(roots) is .Some(r){if opt(r.value,"access")==.Some("read-write"){let loc=strfield(r.value,"location","")?;let root=std.path.resolve(std.path.join(u.control,loc)) ?? "";if root!=""&&under(u.root,root)&&(rr==""||root.len()>rr.len()){alias=r.key_str();rr=root}}};if rr==""{fail issue("CAPABILITY_MISSING","No writable project root")}
+    let operation=external_id("upgrade-")?;let stage_rel=".staging/$operation";let stage=path(u.control,stage_rel)?;let changes:Vec<str>=[];let guards:Vec<str>=[]
+    let lock=path(u.control,"operations/.lock")?;if kind(lock)?!="missing"||kind(path(u.control,"migration.json")?)?!="missing"{fail issue("LOCKED","An existing operation owns the workspace")}
+    for i in 0..payload.len(){let x=payload[i];let target=path(rr,std.path.relative(rr,x.target))?;if hash_optional(target)?!=x.expected{fail issue("STALE_PREVIEW","Upgrade target changed")};let action=if x.remove{"remove"}else if x.expected=="null"{"create"}else{"replace"};let ref="$stage_rel/$i";if !x.remove{create(path(u.control,ref)?,x.next)?};changes.push("{\"action\":${q(action)},\"target\":${locator(rr,alias,target)},\"expected_sha256\":${x.expected},\"content_ref\":${if x.remove{"null"}else{q(ref)}},\"desired_sha256\":${if x.remove{"null"}else{q(sha(x.next))}}}")}
+    for i in 0..rows.len(){let .Some(row)=rows.at(i) else{continue};add_guard(rr,alias,path(base,strfield(row,"path","")?)?,getraw(row,"current_sha256","null"),mut guards,payload)}
+    for i in 0..bs.len(){let .Some(b)=bs.at(i) else{continue};let d=strfield(b,"path","")?;let .Some(h)=b.get("hashes") else{continue};let it=h.fields();while it.next(h) is .Some(row){add_guard(rr,alias,path(d,row.key_str())?,row.value.encode(),mut guards,payload)}}
+    add_guard(rr,alias,u.mp,q(manifest_hash),mut guards,payload)
+    let profile=path(u.control,strfield(m,"profile","profile.json")?)?;let args=doc("{\"changes\":[${std.text.join(changes,",")}],\"intent_ref\":${q(id)},\"expected_profile_sha256\":${q(filehash(profile)?)}}")?
+    let planned=qiming_native.transactions.perform(u.mp,"plan",args.root());if planned.status!="ok"{return "{\"status\":${q(planned.status)},\"result\":${planned.result},\"diagnostics\":${planned.diag},\"changed\":${planned.changed}}"}
+    let plan=doc(planned.result)?;let guarded=rep(plan.root(),"guards","[${std.text.join(guards,",")}]");let ap=doc("{\"plan\":$guarded}")?;let applied=qiming_native.transactions.perform(u.mp,"apply",ap.root());if applied.status!="ok"{return "{\"status\":${q(applied.status)},\"result\":${applied.result},\"diagnostics\":${applied.diag},\"changed\":${applied.changed}}"}
+    if kind(stage)?=="dir"{for i in 0..payload.len(){let sp=path(stage,"$i")?;if kind(sp)?=="file"{try{std.sys.Fs.remove(sp)?}catch{_=>()}}};try{std.sys.Fs.remove(stage)?}catch{_=>()}}
+    // Refresh generated project startup after the resource transaction; preserve any user edits.
+    let context="null";let context_ok=true
+    try{let c_lock=take_lock(u.control)?;defer drop_lock(c_lock);let jr=entries(u.root,u.control,m,mut changed_rows)?;context="{\"status\":\"ok\",\"result\":{\"journal_ref\":${maybe(jr)}}}"}catch{_=>{context="{\"status\":\"conflict\"}";context_ok=false}}
+    let validation_view=try{let ds=validation(u.control,m)?;"{\"status\":${q(if ds=="[]"{"ok"}else{"ok_with_warnings"})},\"diagnostics\":$ds}"}catch{_=>{context_ok=false;"{\"status\":\"error\"}"}}
+    let result=doc(applied.result)?;let a=doc(rep(result.root(),"preserved","[${std.text.join(preserved,",")}]"))?;let b=doc(rep(a.root(),"binding_conflicts",std.json.encode(conflicts)))?;let c=doc(rep(b.root(),"context",context))?;let d=doc(rep(c.root(),"validation",validation_view))?;let final_result=rep(d.root(),"seed_version",getraw(seedmeta.root(),"version","null"))
+    let delta=doc(applied.changed)?;for i in 0..delta.root().len(){if delta.root().at(i) is .Some(x){changed_rows.push(x.encode())}}
+    let status=if !context_ok{"partial"}else if preserved.len()>0||conflicts.len()>0{"ok_with_warnings"}else{"ok"}
+    "{\"status\":${q(status)},\"result\":$final_result,\"diagnostics\":[],\"changed\":[${std.text.join(changed_rows,",") }]}"
+}
+priv fn upgrade_request(op:str,mp:str,ar:std.json.DocNode,mut changes:Vec<str>)->str needs {std.sys.Fs,std.sys.Env,std.sys.Random,std.sys.Clock} fails {Fault}{
+    if op=="upgrade_preview"{let u=inspect_upgrade(mp,strfield(ar,"seed_dir","")?)?;return "{\"status\":\"ok\",\"result\":${u.result},\"diagnostics\":[],\"changed\":[]}"}
+    let .Some(p)=ar.get("preview") else{fail bad("Missing preview")};let u=inspect_upgrade(mp,strfield(p,"seed_dir","")?)?;apply_upgrade(u,ar,mut changes)?
+}

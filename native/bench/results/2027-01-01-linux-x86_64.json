@@ -1,0 +1,85 @@
+{
+  "schema": "qiming.native.coldstart/1",
+  "utc": "2027-01-01T18:32:57+00:00",
+  "claim": "fresh CLI process elapsed time including spawn and JSON IO; OS cache not flushed; not development or whole-project speed",
+  "platform": "Linux x86_64",
+  "python": "3.12.16",
+  "native_binary_sha256": "7c5584ce8f320b9f8b70870e606aa374b7b93d8f305e122181630ef7bce4537c",
+  "reference_cli_sha256": "99952dbbb76f4141d082fafa91e7fcaca7a2c43410afd400820dd49f9ccd9687",
+  "pairs_per_operation": 11,
+  "alternation": "reference first for pair 1 and every odd pair; native first for even pairs",
+  "operations": {
+    "inspect": {
+      "exact_parity": 11,
+      "elapsed_ns": {
+        "reference": [
+          127689272,
+          150375046,
+          135759448,
+          115294049,
+          122166306,
+          332906956,
+          178731977,
+          130979603,
+          277998664,
+          181776033,
+          285804297
+        ],
+        "native": [
+          7353126,
+          2650768,
+          7195661,
+          2677018,
+          2000327,
+          3709192,
+          2183918,
+          8231518,
+          3994133,
+          2637699,
+          1899238
+        ]
+      },
+      "median_ms": {
+        "reference": 150.375046,
+        "native": 2.677018
+      },
+      "ratio": 56.17259428214528
+    },
+    "scope_check": {
+      "exact_parity": 11,
+      "elapsed_ns": {
+        "reference": [
+          281698984,
+          320330551,
+          226847312,
+          201432656,
+          215120434,
+          183892349,
+          132358617,
+          137611831,
+          235704769,
+          154324600,
+          157871839
+        ],
+        "native": [
+          12730257,
+          9141111,
+          5581981,
+          3612981,
+          8805585,
+          2752058,
+          9526281,
+          7992804,
+          22611032,
+          2673752,
+          3193831
+        ]
+      },
+      "median_ms": {
+        "reference": 201.432656,
+        "native": 7.992804
+      },
+      "ratio": 25.201750975002017
+    }
+  }
+}

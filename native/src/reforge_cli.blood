@@ -1,0 +1,86 @@
+namespace qiming_native.reforge
+
+priv fn help_text(l: str) -> str {
+    let headline = if l == "zh-TW" { "煉峰：統計重複流程、建議模型、比較真實結果；不更動權限。" }
+        else if l == "en" { "Reforge: audit repeated workflow requests, recommend a model, and compare measured outcomes. No authorization changes." }
+        else if l == "ja" { "煉峰：重複した申請の集計・モデル候補の提案・実測結果の比較。権限を変更しません。" }
+        else { "炼峰：统计重复流程、建议模型、比较实测结果；不更改权限。" }
+    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
+}
+
+priv fn action_help(lang:str,name:str) -> str {
+    let texts:Vec<str>=if name=="audit" { ["离线统计已分类的流程事件。","離線統計已分類的流程事件。","Analyze classified workflow events offline.","分類済みの作業イベントをオフラインで集計します。"] }
+        else if name=="route" { ["仅对相同且连续无进展的推理错误建议切换模型。","僅對相同且連續無進展的推理錯誤建議切換模型。","Suggest a registered model only for repeated no-progress reasoning errors.","同一の推論エラーが進捗なく繰り返されたときだけモデル候補を返します。"] }
+        else if name=="learn" || name=="rsi" { ["外置学习循环：用开发集探索，冻结策略，再用留出集验收。","外置學習迴圈：用開發集探索、凍結策略，再用保留集驗收。","External learning loop: propose on development data; freeze then compare against held-out cases.","外部学習ループ：開発データで候補を作り、凍結後に未使用のケースで検証します。"] }
+        else if name=="compare" { ["比较已验证的同一案例集结果。","比較已驗證的同一案例集結果。","Compare verified results for the same cases.","同じ評価ケースの検証済み結果を比較します。"] }
+        else if name=="observe" { ["只输出任务、范围、事件类别与时间。","只輸出任務、範圍、事件類別和時間。","Emit only the task, scope, event class and minutes.","タスク、範囲、種類、時間だけを出力します。"] }
+        else if name=="orca" { ["Orca 原生 CLI 的轻量封装；对指定对象执行，不自动重试。","Orca 原生 CLI 的輕量封裝；對指定對象執行，不自動重試。","Thin wrapper around the configured Orca CLI. One explicit call, no retries.","Orca CLI の軽量ラッパー。対象を指定して1回だけ実行し、再試行しません。"] }
+        else { return "" }
+    let ix:u64=if lang=="zh-TW" {1} else if lang=="en" {2} else if lang=="ja" {3} else {0}
+    let v=texts[ix]
+    "$v\n"
+}
+
+
+priv fn input(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    if path == "-" { std.sys.Stdio.read_all_bytes(67108864)?.to_str()? } else { std.sys.Fs.read_text(path)? }
+}
+pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.Fs,std.sys.Process } fails { std.sys.IoError,std.Malformed,std.json.Bad } {
+    let argv:Vec<str> = []
+    let lang = std.sys.Env.var_non_empty("QIMING_LANG") ?? "zh-CN"
+    let i:u64=0
+    if args.len()>0 && args[0]=="--lang" {
+        if args.len()<2 {return 2}
+        lang=args[1].clone();i=2
+    } else if args.len()>0 && args[0].starts_with("--lang=") {
+        lang=std.text.strip_prefix(args[0],"--lang=") ?? "";i=1
+    }
+    while i<args.len() {argv.push(args[i].clone());i=i+1}
+    if lang!="en" && lang!="ja" && lang!="zh-CN" && lang!="zh-TW" { return 2 }
+    if argv.len()==0 || (argv.len()<=3 && (argv.contains("--help") || argv.contains("-h"))) {
+        if argv.len()>=2 {std.sys.Stdio.write_out(action_help(lang,argv[0]))?}
+        std.sys.Stdio.write_out(help_text(lang))?;return 0
+    }
+    if argv[0]=="observe" && argv.len()==1 {
+        let raw=input("-")?
+        if normalize_event(raw) is .Some(event) {
+            std.sys.Stdio.write_out(std.json.encode(event))?;std.sys.Stdio.write_out("\n")?
+        } else { std.sys.Stdio.write_err_bytes("ignored invalid event\n")? }
+        return 0
+    }
+    if argv[0]=="orca" {let .Some(xs)=orca_argv(argv) else {return 2}; return orca_run(xs)?}
+    if (argv[0]=="learn" || argv[0]=="rsi") && argv.len()==2 {
+        std.sys.Stdio.write_out(learn(argv[1])?)?;std.sys.Stdio.write_out("\n")?;return 0
+    }
+    if argv[0]=="compare" && argv.len()==1 {
+        let rows=std.json.decode<Vec<Pair>>(input("-")?)?
+        let result=compare(rows)
+        if result==.Invalid { return 2 }
+        std.sys.Stdio.write_out(if result==.Candidate { "candidate\n" } else { "baseline\n" })?
+        return 0
+    }
+    if argv[0]=="audit" && argv.len()==2 {
+        let .Some(a)=audit_text(input(argv[1])?) else { return 2 }
+        std.sys.Stdio.write_out(std.json.encode(a))?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
+    if argv[0]=="route" && argv.len()>=3 {
+        let models:Vec<str>=[]
+        let n:i64=2
+        let j:u64=2
+        while j<argv.len() {
+            if argv[j]=="--threshold" {
+                if j+1>=argv.len() { return 2 }
+                let parsed:Option<i64>=try std.num.parse_i64(argv[j+1]);let .Some(v)=parsed else {return 2};n=v
+                j=j+2
+            } else { models.push(argv[j].clone());j=j+1 }
+        }
+        if models.len()==0 { return 2 }
+        let .Some(a)=route_text(input(argv[1])?,models,n) else { return 2 }
+        std.sys.Stdio.write_out(std.json.encode(a))?;std.sys.Stdio.write_out("\n")?
+        return 0
+    }
+    2
+}
+

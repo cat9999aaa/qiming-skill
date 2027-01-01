@@ -1,0 +1,220 @@
+namespace qiming_native.workspace
+// Python's pathname glob semantics: ** can consume zero or more components;
+// fnmatch character classes are interpreted per Unicode scalar, not UTF-8 byte.
+priv fn scalars(s:str)->Vec<u32> {
+    let a:Vec<u32> =[]
+    for c in s.chars() {let u:u32=c; a.push(u)}
+    a
+}
+priv fn segment_matches(text:str,pat:str)->bool {
+    let s=scalars(text)
+    let p=scalars(pat)
+    let i:u64=0
+    let j:u64=0
+    let star=std.u64.MAX
+    let retry:u64=0
+    while i<s.len() {
+        if j<p.len() && p[j]==42 {star=j;j+=1;retry=i;continue}
+        let hit=false
+        let next=j+1
+        if j<p.len() {
+            if p[j]==63 {hit=true}
+            else if p[j]==91 {
+                let k=j+1
+                let neg=k<p.len() && p[k]==33
+                if neg {k+=1}
+                let close=k
+                if close<p.len() && p[close]==93 {close+=1}
+                while close<p.len() && p[close]!=93 {close+=1}
+                if close==p.len(){hit=s[i]==91} else {
+                    let inside=false
+                    while k<close {
+                        if k+2<close && p[k+1]==45 {
+                            if p[k]<=s[i] && s[i]<=p[k+2] {inside=true}
+                            k+=3
+                        } else {if p[k]==s[i]{inside=true};k+=1}
+                    }
+                    hit=if neg {!inside} else {inside}; next=close+1
+                }
+            } else {hit=s[i]==p[j]}
+        }
+        if hit {i+=1;j=next;continue}
+        if star==std.u64.MAX {return false}
+        retry+=1;i=retry;j=star+1
+    }
+    while j<p.len() && p[j]==42 {j+=1}
+    j==p.len()
+}
+priv fn parts(s:str)->Vec<str> {
+    let a:Vec<str> =[]
+    for piece in s.split("/") {if piece!="" && piece!="." {a.push(piece.clone())}}
+    a
+}
+pub fn path_pattern(path:str,pattern:str)->bool {
+    let a=parts(path);let b=parts(pattern)
+    let i:u64=0;let j:u64=0;let star=std.u64.MAX;let retry:u64=0
+    while i<a.len() {
+        if j<b.len() && b[j]=="**" {star=j;j+=1;retry=i;continue}
+        if j<b.len() && segment_matches(a[i],b[j]) {i+=1;j+=1;continue}
+        if star==std.u64.MAX{return false}
+        retry+=1;i=retry;j=star+1
+    }
+    while j<b.len() && b[j]=="**" {j+=1}
+    j==b.len()
+}
+priv fn excepted(path:str, rules:Vec<str>)->bool {
+    for rule in rules {
+        if path_pattern(path,rule) || path.starts_with("$rule/") {return true}
+        if !rule.contains("/") {
+            for component in parts(path) {if segment_matches(component,rule){return true}}
+        }
+    }
+    false
+}
+priv fn array_strings(row:std.json.DocNode,k:str)->Option<Vec<str>> {
+    let result:Vec<str> =[]
+    let .Some(n)=row.get(k) else {return .Some(move result)}
+    if !n.is_array(){return .None}
+    for i in 0..n.len(){let .Some(el)=n.at(i) else {return .None}; let .Some(s)=el.as_str() else {return .None}; result.push(s)}
+    .Some(move result)
+}
+priv fn rooted(mp:str,m:std.json.DocNode,alias:str)->str needs {std.sys.Fs} {
+    let .Some(roots)=m.get("roots") else{return ""}
+    let .Some(cfg)=roots.get(alias) else{return ""}
+    let .Some(loc)=field(cfg,"location") else{return ""}
+    resolve(if std.path.is_abs(loc){loc.clone()}else{std.path.join(parent(mp),loc)})
+}
+priv fn python_quote(s:str)->str {
+    let out="\""
+    for c in s.chars(){
+        let u:u32=c
+        match u {
+            34=>out.push("\\\""),92=>out.push("\\\\"),8=>out.push("\\b"),12=>out.push("\\f"),10=>out.push("\\n"),13=>out.push("\\r"),9=>out.push("\\t"),
+            _=>{if u<32 || u>=127 {
+                if u<=65535 {out.push("\\u");std.text.push_hex_u64(mut out,u.to_u64(),4)}
+                else {let v=u.to_u64()-65536;out.push("\\u");std.text.push_hex_u64(mut out,55296+(v/1024),4);out.push("\\u");std.text.push_hex_u64(mut out,56320+v%1024,4)}
+            } else {std.text.push_scalar(mut out,u)}}
+        }
+    }
+    out.push("\"");out
+}
+priv fn python_json(n:std.json.DocNode)->str {
+    let s:Vec<str> =[]
+    if n.is_str() {return python_quote(n.as_str() ?? "")}
+    if n.is_array(){for i in 0..n.len(){let .Some(k)=n.at(i) else {continue};s.push(python_json(k))};return "[${std.text.join(s,", ")}]"}
+    if n.is_object(){let keys:Vec<str> =[];let it=n.fields();while it.next(n) is .Some(k){keys.push(k.key_str())};keys.sort()
+        for k in keys {let .Some(v)=n.get(k) else{continue};s.push("${python_quote(k)}: ${python_json(v)}")};return "{${std.text.join(s,", ")}}"}
+    n.encode()
+}
+priv fn python_array(v:Vec<str>)->str {let out:Vec<str> =[];for s in v{out.push(python_quote(s))};"[${std.text.join(out,", ")}]"}
+priv struct QueueRow { alias:str,root:str,path:str,depth:u64 }
+priv struct CollectionMatch { path:str,rel:str }
+priv fn list_matches(root:str,dir:str,pattern:str,global_rules:Vec<str>,local_rules:Vec<str>)->Vec<str> needs {std.sys.Fs} {
+    let found:Vec<str> =[]
+    let q:Vec<str> = [dir.clone()]
+    let ix:u64=0
+    while ix<q.len(){
+        let current=q[ix].clone();ix+=1
+        let children=try {std.sys.Fs.list(current)?} catch {_=>{continue}}
+        for entry in children {
+            let p=std.path.join(current,entry.name)
+            let rel=std.path.relative(root,p)
+            let local=std.path.relative(dir,p)
+            if excepted(rel,global_rules)||excepted(local,local_rules){continue}
+            if entry.kind is .Dir {q.push(p.clone())} else if (entry.kind is .File) && path_pattern(local,pattern) {found.push(p.clone())}
+        }
+    }
+    found.sort(); found
+}
+priv fn integer_field(n:std.json.DocNode,key:str,fallback:i64)->i64 {
+    let .Some(v)=n.get(key) else {return fallback}
+    if v.as_i64() is .Some(i){return i}
+    if v.as_u64() is .Some(u){if u<=9223372036854775807{return u.to_i64()}}
+    -1
+}
+priv fn scan_native(manifest:str,args:std.json.DocNode) -> Reply needs {std.sys.Fs,std.sys.Clock} {
+    let .Some(aliases)=array_strings(args,"roots") else {return invalid("roots must be strings")}
+    let .Some(relative_paths)=array_strings(args,"relative_paths") else {return invalid("relative_paths must be strings")}
+    let limit:i64=2000;let depth:i64=2;let seconds:i64=10;let budget_json="{}"
+    if args.get("budget") is .Some(b) {
+        if !b.is_object() {return invalid("budget must be an object")}
+        limit=integer_field(b,"entries",2000);depth=integer_field(b,"depth",2);seconds=integer_field(b,"seconds",10);budget_json=python_json(b)
+    }
+    if limit<0 || depth<0 || seconds<0 {return invalid("scan budget cannot be negative")}
+    let began=std.sys.Clock.now();let stamp=std.time.format_rfc3339(std.sys.Clock.wall())
+    let mp=resolve(manifest);let .Some(source)=file_json(mp) else{return invalid("Invalid workspace manifest")}
+    let md=try {std.json.Doc.parse(source)?} catch {_=>{return invalid("Invalid manifest")}}
+    let m=md.root();let q:Vec<QueueRow> =[]
+    if aliases.len()==0 {
+        if field(m,"protocol")!=.Some("qiming.workspace/1"){return invalid("unsupported workspace protocol")}
+        let .Some(pf)=field(m,"profile") else{return invalid("workspace profile path missing")}
+        let .Some(ps)=file_json(control_file(parent(mp),pf)) else{return invalid("Invalid workspace profile")}
+        let pd=try {std.json.Doc.parse(ps)?} catch {_=>{return invalid("Invalid workspace profile")}}
+        let profile=pd.root();let .Some(colls)=profile.get("collections") else {return invalid("profile collections and mappings must be objects")}
+        if field(profile,"protocol")!=.Some("qiming.profile/1"){return invalid("unsupported profile protocol")}
+        let exclusions:Vec<str> =[]
+        if profile.get("scope_rules") is .Some(sr){exclusions=array_strings(sr,"exclude") ?? []}
+        let it=colls.fields()
+        while it.next(colls) is .Some(item){
+            let c=item.value;let alias=field(c,"root") ?? "";let root=rooted(mp,m,alias)
+            if root=="" {return invalid("unknown root alias: $alias")}
+            let rel=field(c,"directory") ?? "."
+            if std.path.is_abs(rel)||rel.split("/").contains(".."){return invalid("relative path escapes registered root")}
+            let dir=std.path.normalize(std.path.join(root,rel))
+            if !under(resolve(dir),root){return invalid("Collection directory escapes its registered root")}
+            if !isdir(dir){continue}
+            if (try {std.sys.Fs.lstat(dir)?.kind is .Symlink} catch {_=>false}){return invalid("Collection directory escapes its registered root")}
+            for p in list_matches(root,dir,field(c,"pattern") ?? "**/*.json",exclusions,array_strings(c,"exclude") ?? []) {
+                if q.len()>=limit.to_u64(){break}
+                q.push(QueueRow {alias:alias.clone(),root:root.clone(),path:p.clone(),depth:0})
+            }
+        }
+    } else {
+        for alias in aliases {
+            let root=rooted(mp,m,alias);if root=="" {return invalid("unknown root alias: $alias")}
+            let wanted:Vec<str> = if relative_paths.len()==0 {[""]}else{relative_paths.clone()}
+            for r in wanted {
+                if std.path.is_abs(r)||r.split("/").contains("..") || r.contains("\0"){return invalid("relative path escapes registered root")}
+                let p=std.path.normalize(std.path.join(root,r))
+                if p!=root && !under(resolve(parent(p)),root){return invalid("relative path resolves outside registered root")}
+                q.push(QueueRow {alias:alias.clone(),root:root.clone(),path:p,depth:0})
+            }
+        }
+    }
+    let skip:Vec<str> = [".git",".qiming","node_modules",".venv","__pycache__",".pytest_cache"]
+    let seen:Vec<str> =[];let excluded:Vec<str> =[];let errors:Vec<str> =[]
+    let cut=false;let ix:u64=0
+    while ix<q.len(){
+        if seen.len()>=limit.to_u64() || (std.sys.Clock.now()-began)/1000000000>=seconds.to_u64(){cut=true;break}
+        let row=q[ix].clone();ix+=1
+        let children:Vec<str> =[]
+        let dir=try {std.sys.Fs.lstat(row.path)?.kind is .Dir} catch {_=>false}
+        if dir {
+            let nodes=try {std.sys.Fs.list(row.path)?} catch {_=>{errors.push("{\"locator\":{\"kind\":\"file\",\"root\":${quote(row.alias)},\"path\":${quote(std.path.relative(row.root,row.path))}},\"code\":\"IO_ERROR\",\"message\":\"Unable to read directory\"}");continue}}
+            for n in nodes {children.push(std.path.join(row.path,n.name))};children.sort()
+        } else {children.push(row.path.clone())}
+        for p in children {
+            if seen.len()>=limit.to_u64() || (std.sys.Clock.now()-began)/1000000000>=seconds.to_u64(){cut=true;break}
+            let rel=std.path.relative(row.root,p)
+            let name=try {std.path.file_name(p)?} catch {_=>""}
+            if skip.contains(name){excluded.push(rel.clone());continue}
+            let loc="{\"kind\":\"file\",\"root\":${quote(row.alias)},\"path\":${quote(rel)}}"
+            let meta=try {std.sys.Fs.lstat(p)?} catch {_=>{errors.push("{\"locator\":$loc,\"code\":\"IO_ERROR\",\"message\":${quote("[Errno 2] No such file or directory: '$p'")}}");continue}}
+            let kind=match meta.kind {.File=>"file",.Dir=>"directory",.Symlink=>"symlink",.Other=>"other"}
+            let size=if kind=="file"{std.json.encode(meta.len)}else{"null"}
+            seen.push("{\"observed_at\":${quote(stamp)},\"locator\":$loc,\"facts\":{\"kind\":${quote(kind)},\"size\":$size},\"coverage\":\"metadata-only\"}")
+            if kind=="directory" && row.depth<depth.to_u64(){q.push(QueueRow{alias:row.alias.clone(),root:row.root.clone(),path:p.clone(),depth:row.depth+1})}
+        }
+        if cut{break}
+    }
+    let token="null"
+    if cut{
+        let request="{\"budget\": $budget_json, \"manifest\": ${python_quote(manifest)}, \"relative_paths\": ${python_array(relative_paths)}, \"roots\": ${python_array(aliases)}}"
+        let remaining:Vec<str> =[]
+        for k in ix..q.len(){remaining.push(q[k].path.clone())}
+        token="{\"request_sha256\":${quote(digest(request))},\"visited\":${seen.len()},\"remaining\":${std.json.encode(remaining)}}"
+    }
+    let status=if cut||errors.len()>0{"partial"}else{"ok"}
+    let value="{\"status\":${quote(status)},\"observations\":[${std.text.join(seen,",")}],\"coverage\":{\"visited\":${seen.len()},\"truncated\":${std.json.encode(cut)},\"excluded\":${std.json.encode(excluded)},\"errors\":${errors.len()}},\"errors\":[${std.text.join(errors,",")}],\"resume_token\":$token}"
+    Reply{code:if status=="ok"{0}else{4},status:status.clone(),result:move value,diagnostics:"[]"}
+}

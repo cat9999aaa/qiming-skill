@@ -29,7 +29,7 @@ def e(value: object) -> str:
 
 def asset_url(name: str) -> str:
     """Give changed static files a new URL so cached CSS/JS cannot outlive HTML."""
-    if name not in {"style.css", "app.js"}:
+    if name not in {"style.css", "app.js", "blood-adapted.css"}:
         raise ValueError("unsupported versioned asset")
     digest = hashlib.sha256((HERE / "assets" / name).read_bytes()).hexdigest()[:12]
     return f"/assets/{name}?v={digest}"
@@ -205,8 +205,8 @@ def header(locale: str, page: str, p: dict) -> str:
         for code, label in LANG_LABELS.items())
     return (f'<div class="top-signal"><span>QIMING // YOUR WORKSPACE, CONTINUED</span><span>● LOCAL FIRST</span></div>'
             f'<header class="site-header" id="top"><div class="wrap header-inner">'
-            f'<a class="brand" href="{route(locale)}"><img src="/assets/logo.svg" width="42" height="42" alt="">'
-            f'<span><b>启明</b><small>QIMING SKILL</small></span></a>'
+            f'<a class="brand" href="{route(locale)}"><img src="/assets/dual-mark.svg" width="42" height="42" alt="">'
+            f'<span><b>启明</b><small>QIMING + REFORGE</small></span></a>'
             f'<nav class="desktop-nav" aria-label="Primary">{desktop}</nav>'
             f'<div class="language-menu" aria-label="Languages">{languages}</div>'
             f'{link(locale, "start", p["labels"]["start"], "header-cta")}</div></header>'
@@ -216,10 +216,10 @@ def header(locale: str, page: str, p: dict) -> str:
 def footer(locale: str, p: dict, t: dict) -> str:
     links = "".join(link(locale, key, p["labels"][key]) for key in ("start", "how", "domains", "cases", "articles", "prompts", "feedback", "story", "updates", "faq"))
     return (f'<footer class="site-footer"><div class="wrap footer-grid"><div>'
-            f'<a class="brand" href="{route(locale)}"><img src="/assets/logo.svg" width="42" height="42" alt="">'
-            f'<span><b>启明</b><small>QIMING SKILL</small></span></a><p>{e(t["footer_line"])}</p></div>'
+            f'<a class="brand" href="{route(locale)}"><img src="/assets/dual-mark.svg" width="42" height="42" alt="">'
+            f'<span><b>启明</b><small>QIMING + REFORGE</small></span></a><p>{e(t["footer_line"])}</p></div>'
             f'<nav aria-label="Footer">{links}</nav></div><div class="wrap footer-bottom">'
-            f'<span>© 2026 QIMING</span><span>{e(t["footer_status"])}</span><a href="#top">↑ TOP</a></div></footer>')
+            f'<span>© 2026–2027 王大神 · AI 最严厉的父亲</span><span>{e(t["footer_status"])}</span><a href="#top">↑ TOP</a></div></footer>')
 
 
 def onboarding(locale):
@@ -244,53 +244,115 @@ def working_details(locale, article_href, fit):
             f'<p class="guide-link-row" id="full-guide"><a href="{e(article_href)}">{e(fit["long_label"])} ↗</a><span>{e(fit["long_note"])}</span></p></section>')
 
 
+def native_release() -> dict:
+    config=json.loads((HERE / "release.json").read_text(encoding="utf-8"))["native"]
+    tag,url=config.get("stable_tag"),config.get("linux_install_url")
+    if bool(tag)!=bool(url):raise ValueError("native stable tag and installer URL must be set together")
+    if tag and (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*",tag) or url != f"https://github.com/cat9999aaa/qiming-skill/releases/download/{tag}/install.sh"):
+        raise ValueError("native installer must use the exact verified stable tag")
+    source=config["source_url"]
+    match=re.fullmatch(r"https://github.com/cat9999aaa/qiming-skill/tree/([a-f0-9]{40})/native",source)
+    if not match:raise ValueError("native source preview must link an exact public commit")
+    return dict(config, source_commit=match.group(1), published=bool(tag))
+
+
+def native_install_command(config: dict) -> str:
+    if config["published"]:
+        return f'curl -fsSL {config["linux_install_url"]} | QIMING_RELEASE_TAG={config["stable_tag"]} sh\nexport PATH="$HOME/.local/bin:$PATH"'
+    return f'git clone https://github.com/cat9999aaa/qiming-skill.git\ncd qiming-skill\ngit checkout --detach {config["source_commit"]}\nnative/scripts/build.sh\nexport PATH="$PWD/native/build:$PATH"'
+
+
+def home_data(locale: str) -> dict:
+    return json.loads((HERE / "home_dual.json").read_text(encoding="utf-8"))[locale]
+
+
+def home_header(locale: str) -> str:
+    d = home_data(locale)
+    langs = "".join(f'<a href="{route(code)}" lang="{code}" hreflang="{code}"{(" aria-current=" + chr(34) + "page" + chr(34)) if code == locale else ""}>{e(label)}</a>' for code,label in LANG_LABELS.items())
+    return f'<header class="rd-top" id="top"><a href="{route(locale,"updates")}">{e(d["updates"])}</a><a href="{route(locale,"start")}">{e(d["docs"])}</a><nav class="rd-langs" aria-label="Languages">{langs}</nav></header>'
+
+
+def home_footer(locale: str, p: dict) -> str:
+    d = home_data(locale)
+    evidence = json.loads((HERE/"battle_records.json").read_text(encoding="utf-8"))["locales"][locale]
+    links = " · ".join(f'<a href="{route(locale,page)}">{e(p["labels"][page])}</a>' for page in ("how","domains","cases","articles","prompts","feedback","story","faq"))
+    return (f'<footer class="rd-foot"><nav>{links}</nav><p>{e(d["footer"])} <a href="https://dashen.wang/">AI 最严厉的父亲</a> · <a href="https://x.com/dashen_wang">@dashen_wang</a> · © 2026–2027 王大神 · <a href="https://github.com/cat9999aaa/qiming-skill/blob/main/LICENSE">MIT</a> · <a href="https://blood-lang.org/">Blood</a> / <a href="/assets/blood-license.txt">Anomaly MIT notice</a></p><p>{e(evidence["policy"])} <a href="https://github.com/the-shop/mitnc">MITNC</a></p></footer>')
+
+
 def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
-    files = "".join(f'<li>{e(item)}</li>' for item in t["panel_files"])
-    units = "".join(f'<span>{e(item)}</span>' for item in t["panel_units"])
-    cards = "".join(link_card(locale, key, p, i) for i, key in enumerate(("how", "domains", "cases"), 1))
-    return (f'<section class="hero wrap"><div class="hero-copy"><span class="eyebrow">✦ {e(t["hero_tag"])}</span>'
-            f'<h1>{e(" ".join(t["hero_lines"]))}</h1><p class="hero-lead">{e(t["hero_lead"])}</p>'
-            f'<div class="hero-actions">{link(locale, "start", t["hero_primary"], "button primary")}'
-            f'{link(locale, "cases", t["hero_secondary"], "button secondary")}</div>'
-            f'<p class="scope-note">{e(p["scope_note"])}</p></div>'
-            f'<div class="terminal"><div class="terminal-top"><span>QIMING / WORKSPACE</span><span>● READY</span></div>'
-            f'<div class="terminal-body"><div class="terminal-block"><small>01 / {e(t["panel_source"])}</small><ul>{files}</ul></div>'
-            f'<div class="terminal-transfer">↓ {e(t["panel_arrow"])}</div>'
-            f'<div class="terminal-block green"><small>02 / {e(t["panel_instance"])}</small><div class="unit-grid">{units}</div></div>'
-            f'</div><div class="terminal-foot">PROJECT-LOCAL · Q/01</div></div></section>'
-            f'<section class="statement"><div class="wrap"><span>※</span><p>{e(t["statement"])}</p></div></section>'
-            f'{before_after(locale)}'
-            f'{fit_panel(fit, article_href)}'
-            f'<section class="page-section wrap"><div class="section-heading"><span class="eyebrow">EXPLORE / 03</span>'
-            f'<h2>{e(p["section_more"])}</h2></div><div class="card-grid">{cards}</div></section>')
+    d = home_data(locale)
+    data = json.loads((HERE/"battle_records.json").read_text(encoding="utf-8"))
+    assert len({row["id"] for row in data["records"] + data["verification"]}) == len(data["records"] + data["verification"])
+    release=native_release()
+    command = "qiming init --root . --dry-run\nqiming init --root ."
+    install_command = native_install_command(release)
+    reforge_command = "qiming reforge audit reforge/examples/events.jsonl\nqiming reforge learn spec.json"
+    d=dict(d, terminal=d["qimingCli"], nativeInstall=d["nativeInstall"] if release["published"] else d["sourceBuild"])
+    version=release["stable_tag"] if release["published"] else release["preview_version"]
+    status=d["stableVersion"] if release["published"] else d["previewVersion"]
+    lead = e(d["lead"]).replace("&lt;q&gt;",'<span class="rd-highlight">').replace("&lt;/q&gt;","</span>").replace("&lt;r&gt;",'<span class="rd-highlight violet">').replace("&lt;/r&gt;","</span>")
+    drop = '<svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 0C8 7 0 15 0 21a12 11 0 0 0 24 0C24 15 16 7 12 0Z"/></svg>'
+    button_labels = dict(t, prompt_copy=d["copy"], prompt_copied=d["copied"])
+    panels = "".join(f'<div class="install__panel" data-install-panel="{key}"{"" if key=="agent" else " hidden"}><div class="install__command"><code class="install__code">{e(value)}</code>{copy_button(value,button_labels)}</div></div>' for key,value in (("agent",d["agentPrompt"]),("terminal",command),("reforgeCli",reforge_command),("nativeInstall",install_command)))
+    install_tabs = "".join(f'<button class="install__tab" data-install-tab="{key}" role="tab" aria-selected="{str(key=="terminal").lower()}">{e(d[key])}</button>' for key in ("agent","terminal","reforgeCli","nativeInstall"))
+    panels = panels.replace('data-install-panel="agent"','data-install-panel="agent" hidden').replace('data-install-panel="terminal" hidden','data-install-panel="terminal"')
+    rows = []
+    for row in data["records"]:
+        before,after = row["before"],row["after"]
+        if before<=0 or after<0: raise ValueError("invalid measurement")
+        ratio=after/before
+        precision=row.get("precision",6 if row["unit"]=="ms" else 0)
+        delta=f"{before/after:.1f}×" if row.get("display")=="speedup" and after>0 else f"{(ratio-1)*100:+.1f}%"
+        condition=row.get("condition",{}).get(locale,"")
+        more=f'<small class="rd-row-note">{e(condition)}</small>' if condition else ""
+        source=row.get("source")
+        if source and not str(source).startswith("https://"): raise ValueError("measurement evidence must be HTTPS")
+        evidence_links=[]
+        if source:evidence_links.append(f'<a href="{e(source)}">code ↗</a>')
+        for key,label in (("raw_file","raw JSON"),("reproduction_script","script")):
+            file=row.get(key)
+            if file:
+                if not str(file).startswith("site/evidence/") or not (HERE.parent/file).is_file() or ".." in Path(file).parts:raise ValueError("invalid measurement evidence path")
+                evidence_links.append(f'<a href="https://github.com/cat9999aaa/qiming-skill/blob/main/{e(file)}">{label} ↗</a>')
+        citation=f'<small class="rd-row-source">{" · ".join(evidence_links)}</small>' if evidence_links else ""
+        rows.append(f'<div class="rd-bench-row"><span>{e(d[row["label"]])}</span><div class="rd-meter" aria-label="{e(d["before"])}"><i style="--bar:{min(ratio,1)*100:.3f}%"></i></div><span class="rd-delta">{e(delta)}</span><span class="rd-values">{before:.{precision}f} → {after:.{precision}f} {e(row["unit"])}</span>{more}{citation}</div>')
+    observations="".join(f'<p class="rd-caption">{e(row["note"][locale])}</p>' for row in data.get("prior_observations", []))
+    verification = []
+    for row in data.get("verification", []):
+        if not all(key in row for key in ("title","result","condition")):continue
+        source=row.get("source")
+        if source and not str(source).startswith("https://"): raise ValueError("verification evidence must be HTTPS")
+        citation=f'<a href="{e(source)}">↗</a>' if source else f'<small>{e(d["preview"])}</small>'
+        verification.append(f'<div class="rd-verify-row"><span>{e(row["title"][locale])}</span><p><strong>{e(row["result"][locale])}</strong><small>{e(row["condition"][locale])}</small></p>{citation}</div>')
+    verified_rows="".join(verification)
+    bounties = []
+    for row in data.get("bounties", []):
+        if not str(row.get("source", "")).startswith("https://"):
+            raise ValueError("bounty evidence must be a public HTTPS source")
+        bounties.append(f'<div class="rd-bench-row"><span>{e(row["title"][locale])}</span><span>{e(row["outcome"][locale])}</span><span>{e(row["amount"])}</span><a href="{e(row["source"])}">↗</a></div>')
+    bounty_rows = "".join(bounties) if bounties else f'<p class="rd-caption">{e(d["bountyNone"])}</p>'
+    controls = "".join(f'<button type="button" data-action="{key}">{e(d[key])}</button>' for key in ("play","pause","replay","next"))
+    def demo(kind):
+        safe_labels = json.dumps({key:d[key] for key in ("done","dedup","bytes","retry","recommend","verify")},ensure_ascii=False)
+        return (f'<section class="band" id="{kind}"><div class="band__rail"><h2>{e(d["qTitle" if kind=="qiming" else "rTitle"])}</h2><p class="band__lead">{e(d["qLead" if kind=="qiming" else "rLead"])}</p></div><div class="band__body rd-demo" data-demo="{kind}" data-labels="{e(safe_labels)}"><div class="rd-demo-controls">{controls}</div><div class="rd-signal" data-track aria-hidden="true"></div><div class="rd-demo-view"><div class="rd-terminal"><b>{e(d["input"])}</b><pre data-input></pre></div><div class="rd-terminal"><b>{e(d["output"])}</b><pre data-output></pre></div></div><p class="rd-live" data-status aria-live="polite"></p></div></section>')
+    return (f'<section class="rd-hero"><h1><span class="rd-word">{drop}{e(d["q"])}</span><span class="plus">+</span><span class="rd-word violet">{drop}{e(d["r"])}</span></h1><p class="rd-lead">{lead}</p><p class="rd-note"><span style="color:var(--accent)">{e(status)} · {e(version)}</span> · {e(d["note"] if not release["published"] else d["installNote"])}</p><div class="install"><div class="install__bar"><div class="install__tabs" role="tablist">{install_tabs}</div></div>{panels}</div><div class="rd-links"><a href="https://github.com/cat9999aaa/qiming-skill">★ GitHub ↗</a><a href="{route(locale,"start")}">{e(d["start"])} ↗</a><a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a><a href="#battle-records">{e(d["bench"])} ↓</a></div></section>'
+      f'<section class="band" id="battle-records"><div class="band__rail"><h2>{e(d["bench"])}</h2><p class="band__lead">{e(d["benchLead"])}</p><a href="https://github.com/cat9999aaa/qiming-skill/blob/main/site/battle_records.json">{e(d["bench"])} JSON ↗</a></div><div class="band__body"><div class="rd-bench-head"><span>{e(d["bench"])}</span><span>{e(d["before"])}</span><span>Δ</span><span>raw</span></div>{"".join(rows)}<p class="rd-caption">{e(d["scope"].replace("2027-01-02",data["updated"]))}</p>{observations}</div></section>'+f'<section class="band" id="verification"><div class="band__rail"><h2>{e(d["verifyTitle"])}</h2><p class="band__lead">{e(d["verifyLead"])}</p></div><div class="band__body">{verified_rows}</div></section>'+demo("qiming")+demo("reforge")+f'<section class="band" id="bounties"><div class="band__rail"><h2>{e(d["bounties"])}</h2><p class="band__lead">{e(d["bountyNote"])}</p></div><div class="band__body">{bounty_rows}</div></section>')
 
 
 def start(locale: str, t: dict, p: dict, repo_url: str | None) -> str:
-    steps = "".join(f'<article class="pixel-card step-card"><span class="pixel-index">{e(item["number"])}</span>'
-                    f'<h2>{e(item["title"])}</h2><p>{e(item["body"])}</p></article>' for item in t["beginner_steps"])
-    o = onboarding(locale)
-    init_command = 'python3 .agents/skills/qiming/scripts/qiming.py init --root . --hosts auto'
-    version_commands = ['python3 .qiming/qiming-user/scripts/qiming.py version --workspace-manifest .qiming/workspace.json', 'python3 .qiming/qiming-user/scripts/qiming.py check-update --workspace-manifest .qiming/workspace.json']
-    checks = ''.join(f'<div class="command-row"><code>{e(command)}</code>{copy_button(command,t)}</div>' for command in version_commands)
-    slug = repo_slug(repo_url)
-    if slug:
-        command = f"npx skills add {slug} --skill qiming"
-        prompt = t["install_agent_template"].replace("{repo_url}", repo_url)
-        install = (f'<div class="command-row"><code>{e(command)}</code>{copy_button(command, t)}</div>'
-                   f'<div class="prompt-box"><strong>{e(t["install_prompt"])}</strong><p>{e(prompt)}</p>'
-                   f'{copy_button(prompt, t)}</div><a class="source-link" href="{e(repo_url)}" rel="noopener noreferrer">'
-                   f'{e(t["install_source"])} ↗</a>')
-    else:
-        install = f'<p class="pending">{e(t["install_pending"])}</p>'
-    return (f'<section class="page-section wrap"><div class="steps-grid">{steps}</div>'
-            f'<div class="section-heading"><span class="eyebrow">INSTALL / 01</span><h2>{e(t["install_title"])}</h2>'
-            f'<p>{e(t["install_intro"])}</p></div><div class="install-panel"><div class="terminal-top">QIMING / INSTALL</div>'
-            f'{install}<div class="prompt-box"><strong>{e(t["install_after"])}</strong><p>{e(t["install_adopt"])}</p>'
-            f'{copy_button(t["install_adopt"], t)}</div><p class="install-note">{e(t["install_note"])}</p></div>'
-            f'<div class="pixel-card init-panel"><h2>{e(o["init_title"])}</h2><div class="command-row"><code>{e(init_command)}</code>{copy_button(init_command,t)}</div><p>{e(o["init_note"])}</p></div>'
-            f'<div class="pixel-card init-panel"><h2>{e(o["upgrade_title"])}</h2><p>{e(o["upgrade_note"])}</p></div>'
-            f'<div class="pixel-card init-panel"><h2>{e(o["check_title"])}</h2><p class="install-note">{e(o["version_title"])}</p>{checks}<p>{e(o["check_note"])}</p></div>'
-            f'<p class="scope-note">{e(p["scope_note"])}</p></section>')
+    d=home_data(locale);release=native_release()
+    version=release["stable_tag"] if release["published"] else release["preview_version"]
+    title=d["nativeInstall"] if release["published"] else d["sourceBuild"]
+    note=d["installNote"] if release["published"] else d["buildNote"]
+    def command_panel(heading, commands, hint):
+        blocks="".join(f'<div class="install__command"><code class="install__code">{e(command)}</code>{copy_button(command,t)}</div>' for command in commands)
+        return f'<section class="band"><div class="band__rail"><h2>{e(heading)}</h2><p class="band__lead">{e(hint)}</p></div><div class="band__body install">{blocks}</div></section>'
+    return (f'<section class="rd-doc-content"><div class="rd-doc-version"><strong>{e(d["stableVersion"] if release["published"] else d["previewVersion"])} · {e(version)}</strong> · <a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a></div>'
+        +command_panel(title,[native_install_command(release)],note)
+        +command_panel(d["initTitle"],["qiming init --root . --dry-run","qiming init --root ."],d["initNote"])
+        +command_panel(d["reforgeTitle"],["qiming reforge audit reforge/examples/events.jsonl","qiming reforge learn spec.json"],d["reforgeNote"])
+        +command_panel(d["helpTitle"],["qiming version","qiming --lang en --help","qiming check-update --channel stable"],d["helpNote"])
+        +f'<p class="rd-note"><a href="https://github.com/cat9999aaa/qiming-skill/releases">{e(d["oldHistory"])} ↗</a></p></section>')
 
 
 def how(locale: str, t: dict, fit: dict, article_href: str) -> str:
@@ -363,8 +425,10 @@ def story(t: dict) -> str:
     return f'<section class="page-section wrap story-layout"><div class="story-mark" aria-hidden="true">Q<span>✦</span></div><div class="story-prose">{paragraphs}</div></section>'
 
 
-def updates(t: dict) -> str:
-    rows = []
+def updates(t: dict, locale: str) -> str:
+    d=home_data(locale);release=native_release()
+    version=release["stable_tag"] if release["published"] else release["preview_version"]
+    rows = [f'<article class="update-row"><time datetime="2027-01-02">2027-01-02</time><div><h2>{e(d["stableVersion"] if release["published"] else d["previewVersion"])} · {e(version)}</h2><p>{e(d["installNote"] if release["published"] else d["buildNote"])}</p><p><a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a> · <a href="{route(locale)}#battle-records">{e(d["bench"])} ↗</a></p></div></article>', f'<h2>{e(d["oldHistory"])}</h2>']
     for item in t["changes"]:
         details = []
         for section in item.get("sections", []):
@@ -376,7 +440,7 @@ def updates(t: dict) -> str:
         rows.append(f'<article class="update-row"><time datetime="{e(item["date"].replace(".", "-"))}">{e(item["date"])}</time>'
                     f'<div><h2>{e(item["title"])}</h2><p>{e(item["body"])}</p>'
                     f'<div class="release-details">{"".join(details)}</div>{release}</div></article>')
-    return f'<section class="page-section wrap"><div class="updates-list">{"".join(rows)}</div></section>'
+    return f'<section class="rd-doc-content"><div class="updates-list">{"".join(rows)}</div></section>'
 
 
 def faq(t: dict) -> str:
@@ -395,12 +459,12 @@ def page_body(locale: str, page: str, t: dict, p: dict, fit: dict, repo_url: str
     featured_href = article_route(articles[0]["default_locale"], articles[0]["slug"])
     if page == "home":
         return home(locale, t, p, fit, featured_href)
-    intro_class = "page-hero wrap article-index-hero" if page == "articles" else "page-hero wrap"
+    intro_class = "rd-doc-intro" if page in {"start","updates"} else "page-hero wrap article-index-hero" if page == "articles" else "page-hero wrap"
     intro = (f'<section class="{intro_class}"><span class="eyebrow">QIMING / {e(page.upper())}</span>'
              f'<h1>{e(p["labels"][page])}</h1><p>{e(p["lead"][page])}</p></section>')
     contents = {"start": lambda: start(locale, t, p, repo_url), "how": lambda: how(locale, t, fit, featured_href),
                 "domains": lambda: domains(t), "cases": lambda: cases(t, p), "prompts": lambda: prompts(t),
-                "feedback": lambda: feedback(p), "story": lambda: story(t), "updates": lambda: updates(t),
+                "feedback": lambda: feedback(p), "story": lambda: story(t), "updates": lambda: updates(t, locale),
                 "faq": lambda: faq(t), "more": lambda: more(locale, p),
                 "articles": lambda: articles_index(locale, articles)}
     return intro + contents[page]()
@@ -436,7 +500,7 @@ def render(locale: str, t: dict, repo_url: str | None, site_url: str, page: str 
     if repo_url:
         graph.append({"@type": "SoftwareSourceCode", "@id": site_url + "/#skill", "name": "Qiming Skill",
                       "description": t["description"], "url": site_url + "/", "codeRepository": repo_url,
-                      "license": repo_url + "/blob/main/LICENSE", "programmingLanguage": ["Python", "Markdown"],
+                      "license": repo_url + "/blob/main/LICENSE", "programmingLanguage": ["Blood", "Markdown"] if page in {"home","start","updates"} else ["Python", "Markdown"],
                       "isAccessibleForFree": True})
         graph[0]["about"] = {"@id": site_url + "/#skill"}
     if article:
@@ -470,16 +534,16 @@ def render(locale: str, t: dict, repo_url: str | None, site_url: str, page: str 
   <meta property="og:locale" content="{OG_LOCALES[locale]}">
   <title>{e(title)}</title>
   <link rel="icon" href="/assets/favicon.ico" sizes="any">
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/dual-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{asset_url('style.css')}">
-  <script type="application/ld+json">{structured}</script>
+{f'<link rel="stylesheet" href="{asset_url("blood-adapted.css")}">' if page in {"home","start","updates"} and not article else ""}<script type="application/ld+json">{structured}</script>
   <script src="{asset_url('app.js')}" defer></script>
 </head>
-<body{f' class="article-page"' if article else ''}>
+<body{' class="article-page"' if article else ' class="rd-page"' if page in {"home","start","updates"} else ''}>
   <a class="skip-link" href="#main">{e(t['skip'])}</a>
-  {header(locale, page, p)}
+  {home_header(locale) if page in {"home","start","updates"} and not article else header(locale, page, p)}
   <main id="main">{longform_article(article, locale, p['labels'], articles) if article else page_body(locale, page, t, p, fit, repo_url, articles)}</main>
-  {footer(locale, p, t)}
+  {home_footer(locale,p) if page in {"home","start","updates"} and not article else footer(locale, p, t)}
 </body>
 </html>
 '''
@@ -527,9 +591,9 @@ def build(out: Path, repo_url: str | None, site_url: str) -> None:
             (target / "index.html").write_text(render(locale, content[locale], repo_url, site_url, "articles", pages[locale], fits[locale], articles, item), encoding="utf-8")
     assets = out / "assets"
     assets.mkdir(parents=True, exist_ok=True)
-    for name in ("style.css", "app.js", "logo.svg", "favicon.ico"):
+    for name in ("style.css", "app.js", "logo.svg", "favicon.ico", "dual-drops.svg", "dual-mark.svg", "blood-adapted.css", "blood-license.txt"):
         shutil.copyfile(HERE / "assets" / name, assets / name)
-    (out / "release.json").write_text(json.dumps({"repo_url": repo_url, "site_url": site_url, "published": bool(repo_url), **{key: value for key, value in json.loads((HERE.parent / "skills/qiming/assets/contracts/version.json").read_text(encoding="utf-8")).items() if key in {"version", "release", "release_channel"}}}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (out / "release.json").write_text(json.dumps({"repo_url": repo_url, "site_url": site_url, "published": bool(repo_url), "native": native_release(), **{key: value for key, value in json.loads((HERE.parent / "skills/qiming/assets/contracts/version.json").read_text(encoding="utf-8")).items() if key in {"version", "release", "release_channel"}}}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nSitemap: {site_url}/sitemap.xml\n", encoding="utf-8")
     (out / "sitemap.xml").write_text(sitemap(site_url, articles), encoding="utf-8")
 

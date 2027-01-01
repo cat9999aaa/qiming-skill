@@ -1,0 +1,130 @@
+namespace qiming_native.workspace
+
+// Read-only release discovery. The only transport is the platform curl with a
+// fixed public URL: no local instance identifiers, API keys or request body.
+priv fn release_source() -> str { "https://api.github.com/repos/cat9999aaa/qiming-skill/releases?per_page=100" }
+priv fn release_base() -> str { "https://github.com/cat9999aaa/qiming-skill/releases/tag/" }
+priv fn pre_numeric(t:str)->bool {
+    if t=="" {return false}
+    for c in t.chars(){let n:u32=c;if n<48 || n>57{return false}}
+    true
+}
+priv fn tag_ids(s:str, reject_leading:bool)->bool {
+    for t in s.split("."){
+        if t=="" {return false}
+        if reject_leading && pre_numeric(t) && t.len()>1 && t.starts_with("0"){return false}
+        for c in t.chars(){let n:u32=c;if !((n>=48 && n<=57)||(n>=65 && n<=90)||(n>=97 && n<=122)||n==45){return false}}
+    }
+    true
+}
+priv struct TagVersion { major:str, minor:str, patch:str, pre:Vec<str> }
+priv fn tag_version(rawtext:str)->Option<TagVersion>{
+    let s=std.text.strip_prefix(rawtext,"v") ?? rawtext.clone()
+    if s=="" {return .None}
+    let plus=std.text.find(s,"+") ?? s.len()
+    if plus<s.len() && !tag_ids(s[plus+1..s.len()],false){return .None}
+    let base=s[0..plus].clone()
+    let dash=std.text.find(base,"-") ?? base.len()
+    let numeric_part=base[0..dash].clone();let nums=numeric_part.split(".")
+    if nums.len()!=3 {return .None}
+    for n in nums {if !pre_numeric(n) || (n.len()>1 && n.starts_with("0")){return .None}}
+    let ps:Vec<str>=[]
+    if dash<base.len(){let suf=base[dash+1..base.len()].clone();if !tag_ids(suf,true){return .None};for t in suf.split("."){ps.push(t.clone())}}
+    .Some(TagVersion{major:nums[0].clone(),minor:nums[1].clone(),patch:nums[2].clone(),pre:move ps})
+}
+priv fn tag_text_order(a:str,b:str,numeric:bool)->i64 {
+    if numeric && a.len()!=b.len(){return if a.len()<b.len(){-1}else{1}}
+    if a==b{return 0}
+    if a<b {-1} else {1}
+}
+priv fn tag_cmp(a:TagVersion,b:TagVersion)->i64 {
+    let ma=tag_text_order(a.major,b.major,true);if ma!=0{return ma}
+    let mi=tag_text_order(a.minor,b.minor,true);if mi!=0{return mi}
+    let pa=tag_text_order(a.patch,b.patch,true);if pa!=0{return pa}
+    if (a.pre.len()==0)!=(b.pre.len()==0){return if a.pre.len()==0{1}else{-1}}
+    let n=if a.pre.len()<b.pre.len(){a.pre.len()}else{b.pre.len()}
+    for i in 0..n {let l=a.pre[i];let r=b.pre[i];let ln=pre_numeric(l);let rn=pre_numeric(r)
+        if ln!=rn{return if ln{-1}else{1}}
+        let v=tag_text_order(l,r,ln);if v!=0{return v}
+    }
+    if a.pre.len()==b.pre.len(){0}else if a.pre.len()<b.pre.len(){-1}else{1}
+}
+priv fn rel_diag(code:str,msg:str,hint:str)->str { "[{\"code\":${quote(code)},\"message\":${quote(msg)},\"hint\":${quote(hint)}}]" }
+priv fn fetch_listing() -> Option<str> needs {std.sys.Process} {
+    let c=std.sys.argv_command(["/usr/bin/curl","-q","--proto","=https","--fail","--silent","--max-time","10","--max-filesize","2000000","--header","Accept: application/vnd.github+json","--user-agent","qiming-update-check",release_source()])
+    c.timeout_ns=11000000000;c.stdout=.Capture;c.stderr=.Null
+    let result=try{std.sys.Process.run_status(c)?}catch{_=>{return .None}}
+    if !(result.status is .Code(0)) || result.stdout.len()>2000000{return .None}
+    .Some(result.stdout.clone())
+}
+priv fn release_compare(local:std.json.DocNode,channel:str,listing:Option<str>,now:str)->Reply{
+    let .Some(pkg)=local.get("package") else {return invalid("Missing package metadata")}
+    let usechan=if channel==""{field(pkg,"release_channel") ?? "stable"}else{channel.clone()}
+    if usechan!="stable" && usechan!="preview"{return invalid("channel must be stable or preview")}
+    let .Some(inst)=local.get("installed") else{return invalid("Missing installed package metadata")}
+    let current=if inst.is_object(){raw(inst,"version","null")}else{raw(pkg,"version","null")}
+    let cv=if inst.is_object(){field(inst,"version") ?? ""}else{field(pkg,"version") ?? ""}
+    let next="Get the official package, review upgrade_preview, then apply the exact reviewed upgrade under user authorization."
+    let available="null";let cmp="unknown";let diagnostics="[]";let latest="null"
+    let text=listing ?? "";let normalized=try{let _=std.json.Doc.parse(text)?;text.clone()}catch{_=>"null"}
+    let doc=try{std.json.Doc.parse(normalized)?}catch{_=>{return invalid("Invalid response")}}
+    if !doc.root().is_array(){
+        diagnostics=rel_diag("UPDATE_CHECK_UNAVAILABLE","Unable to determine official updates (release listing unavailable).","Check connectivity/rate limits and retry later, or inspect the official releases page.")
+    }else{
+        let best="";let data=""
+        for i in 0..doc.root().len(){
+            let .Some(row)=doc.root().at(i) else {continue}
+            let .Some(draft)=row.get("draft") else {continue};if draft.as_bool()!=.Some(false){continue}
+            let .Some(pre)=row.get("prerelease") else {continue};let .Some(preflag)=pre.as_bool() else{continue}
+            let tag=field(row,"tag_name") ?? "";let .Some(v)=tag_version(tag) else{continue}
+            if usechan=="stable" && (preflag || v.pre.len()>0){continue}
+            let url="${release_base()}$tag"
+            if field(row,"html_url")!=.Some(url.clone()){continue}
+            if best!="" {let .Some(prev)=tag_version(best) else{continue};if tag_cmp(v,prev)<=0{continue}}
+            best=tag.clone()
+            data="{\"version\":${quote(std.text.strip_prefix(tag,"v") ?? tag.clone())},\"tag\":${quote(tag)},\"release_url\":${quote(url)},\"prerelease\":${if preflag{"true"}else{"false"}},\"published_at\":${raw(row,"published_at","null")}}"
+        }
+        if best==""{diagnostics=rel_diag("NO_ELIGIBLE_RELEASE","No eligible published release found in this channel.","Try --channel preview to include prereleases, or inspect the official releases page.")}
+        else{latest=data.clone()
+            if tag_version(cv) is .Some(cur){if tag_version(best) is .Some(win){
+                let ord=tag_cmp(win,cur);available=if ord>0{"true"}else{"false"};cmp=if ord>0{"update_available"}else if ord==0{"current"}else{"ahead"}
+                if ord<=0{next="No newer eligible release found in the checked listing; retain the installed instance and local rules."}
+            }}else{diagnostics=rel_diag("LOCAL_VERSION_UNKNOWN","Installed version is unknown; compare release and source metadata manually.","Run version with the authoritative workspace manifest; do not reinitialize the project.")}
+        }
+    }
+    let val="{\"package\":${pkg.encode()},\"installed\":${inst.encode()},\"package_source_differs\":${raw(local,"package_source_differs","null")},\"repository\":${raw(local,"repository","null")},\"current_version\":$current,\"channel\":${quote(usechan)},\"latest\":$latest,\"update_available\":$available,\"comparison\":${quote(cmp)},\"checked_at\":${quote(now)},\"source\":${quote(release_source())},\"coverage\":\"up to 100 most recent official releases\",\"next_steps\":[${quote(next)}]}"
+    Reply{code:0,status:if diagnostics=="[]"{"ok"}else{"ok_with_warnings"},result:move val,diagnostics:move diagnostics}
+}
+priv fn check_update_native(manifest:str,channel:str)->Reply needs {std.sys.Fs,std.sys.Clock,std.sys.Process}{
+    let r=version(manifest);if r.status!="ok"{return r}
+    if channel!="" && channel!="stable" && channel!="preview"{return invalid("channel must be stable or preview")}
+    let doc=try{std.json.Doc.parse(r.result)?}catch{_=>{return invalid("Invalid local package metadata")}}
+    release_compare(doc.root(),channel,fetch_listing(),std.time.format_rfc3339(std.sys.Clock.wall()))
+}
+
+priv fn checked_tag_order(a:str,b:str)->i64 {let .Some(x)=tag_version(a) else {return -9};let .Some(y)=tag_version(b) else{return -9};tag_cmp(x,y)}
+
+test "version precedence and invalid release tags" {
+    assert(checked_tag_order("0.9.0","0.10.0")==-1)
+    assert(checked_tag_order("1.0.0-rc.2","1.0.0-rc.10")==-1)
+    assert(checked_tag_order("1.0.0-rc.10","1.0.0")==-1)
+    assert(checked_tag_order("v1.2.3+build.1","1.2.3+build.2")==0)
+    assert(checked_tag_order("100000000000000000000000000000000.0.0","9.0.0")>0)
+    for bad in ["legacy","1.2","01.2.3","1.2.3-01","v1.2.3<script>","1٢.0.0","1.2٢.0","1.0.0+.","1.0.0-","1.2.3+a+b"] {assert(tag_version(bad) is .None)}
+}
+test "read-only official release discovery never marks a failed check current" {
+    let local=std.json.Doc.parse("{\"package\":{\"version\":\"1.0.0\",\"release_channel\":\"stable\"},\"installed\":null}")?
+    let row="{\"tag_name\":\"v2.0.0\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/cat9999aaa/qiming-skill/releases/tag/v2.0.0\"}"
+    let good=release_compare(local.root(),"stable",.Some("[$row]"),"2027")
+    assert(good.status=="ok" && good.result.contains("\"update_available\":true"))
+    let unavailable=release_compare(local.root(),"preview",.None,"2027")
+    assert(unavailable.status=="ok_with_warnings" && unavailable.result.contains("\"update_available\":null") && unavailable.diagnostics.contains("UPDATE_CHECK_UNAVAILABLE"))
+    let empty=release_compare(local.root(),"stable",.Some("[]"),"2027")
+    assert(empty.diagnostics.contains("NO_ELIGIBLE_RELEASE"))
+    let malicious="{\"tag_name\":\"v3.0.0\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://example.invalid\"}"
+    let r=release_compare(local.root(),"stable",.Some("[$malicious]"),"2027")
+    assert(r.diagnostics.contains("NO_ELIGIBLE_RELEASE"))
+    let hidden="{\"tag_name\":\"v2.0.1-pre\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/cat9999aaa/qiming-skill/releases/tag/v2.0.1-pre\"}"
+    assert(release_compare(local.root(),"stable",.Some("[$hidden]"),"now").diagnostics.contains("NO_ELIGIBLE_RELEASE"))
+    assert(release_compare(local.root(),"preview",.Some("[$hidden]"),"now").result.contains("\"update_available\":true"))
+}

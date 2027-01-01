@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.log
+
+/native/reforge
+/native/reforge.exe
+/native/.blood/

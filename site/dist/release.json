@@ -2,6 +2,14 @@
   "repo_url": "https://github.com/cat9999aaa/qiming-skill",
   "site_url": "https://qiming.dashen.wang",
   "published": true,
+  "native": {
+    "preview_version": "1.0.0",
+    "source_url": "https://github.com/cat9999aaa/qiming-skill/tree/f297310884d2e213e44a1824c2f54c141e151985/native",
+    "stable_tag": null,
+    "linux_install_url": null,
+    "source_commit": "f297310884d2e213e44a1824c2f54c141e151985",
+    "published": false
+  },
   "version": "0.3.0",
   "release": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0",
   "release_channel": "preview"

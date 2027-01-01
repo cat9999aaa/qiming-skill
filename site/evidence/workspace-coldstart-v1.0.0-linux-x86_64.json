@@ -1,0 +1,85 @@
+{
+  "schema": "qiming.native.coldstart/1",
+  "utc": "2027-01-01T18:59:06+00:00",
+  "claim": "fresh CLI process elapsed time including spawn and JSON IO; OS cache not flushed; not development or whole-project speed",
+  "platform": "Linux x86_64",
+  "python": "3.12.16",
+  "native_binary_sha256": "0bd11fe058d37509fa27e14a662261dbbf7091ebf54ae67b279ae20d6a0ed19a",
+  "reference_cli_sha256": "99952dbbb76f4141d082fafa91e7fcaca7a2c43410afd400820dd49f9ccd9687",
+  "pairs_per_operation": 11,
+  "alternation": "reference first for pair 1 and every odd pair; native first for even pairs",
+  "operations": {
+    "inspect": {
+      "exact_parity": 11,
+      "elapsed_ns": {
+        "reference": [
+          166263032,
+          176174785,
+          148905498,
+          133456323,
+          130622606,
+          123877397,
+          113190060,
+          163197050,
+          138351614,
+          134528343,
+          179222279
+        ],
+        "native": [
+          2386868,
+          1923082,
+          8475586,
+          5162190,
+          2924937,
+          1690949,
+          7119993,
+          3708421,
+          2664748,
+          1915531,
+          2269214
+        ]
+      },
+      "median_ms": {
+        "reference": 138.351614,
+        "native": 2.664748
+      },
+      "ratio": 51.91921112240257
+    },
+    "scope_check": {
+      "exact_parity": 11,
+      "elapsed_ns": {
+        "reference": [
+          167760630,
+          371540779,
+          170460597,
+          118589678,
+          133819843,
+          130154022,
+          119031640,
+          187313745,
+          122450245,
+          116141872,
+          141205279
+        ],
+        "native": [
+          2864754,
+          2207933,
+          4834612,
+          2018001,
+          1997010,
+          2490299,
+          3073521,
+          2448847,
+          5203918,
+          5070040,
+          3543075
+        ]
+      },
+      "median_ms": {
+        "reference": 133.819843,
+        "native": 2.864754
+      },
+      "ratio": 46.71250760100169
+    }
+  }
+}

@@ -1,0 +1,60 @@
+namespace qiming_native.workspace
+// Blood's official YAML parser retains scalar style and tags. Convert only the
+// local Qiming JSON-compatible subset: quoted numbers remain strings; unknown
+// tags, anchors, merges, duplicate keys and ambiguous unquoted dates are rejected.
+priv fn yaml_scalar(s:str,plain:bool)->str {
+    if !plain{return quote(s)}
+    let l=std.text.ascii_lower_str(s)
+    let ambiguous:Vec<str> =["yes","no","on","off","y","n",".inf","+.inf","-.inf",".nan","nan","inf"]
+    if ambiguous.contains(l){return ""}
+    if s.len()>=10 {
+        let b=std.bytes.of_str(s)
+        let date=b[4]==45 && b[7]==45
+        for i in 0..10{if i!=4 && i!=7 && (b[i]<48 || b[i]>57){date=false}}
+        if date && (s.len()==10 || b[10]==84 || b[10]==116 || b[10]==32){return ""}
+    }
+    if s=="true" || s=="false" || s=="null"{return s.clone()}
+    let candidate=try{std.json.Doc.parse(s)?}catch{_=>{return quote(s)}}
+    if candidate.root().is_number(){return candidate.root().encode()};quote(s)
+}
+priv fn allowed_yaml(d:yaml.Doc,id:yaml.NodeId)->bool {
+    if d.anchor(id) is .Some(_){return false}
+    if d.tag(id) is .Some(t){
+        let tag=std.text.from_utf8_lossy(t)
+        if tag!="!" && tag!="tag:yaml.org,2002:str" && tag!="tag:yaml.org,2002:int" && tag!="tag:yaml.org,2002:float" && tag!="tag:yaml.org,2002:bool" && tag!="tag:yaml.org,2002:null" && tag!="!!str" && tag!="!!int" && tag!="!!float" && tag!="!!bool" && tag!="!!null"{return false}
+    }
+    true
+}
+priv fn yaml_tree(d:yaml.Doc,id:yaml.NodeId)->str {
+    if !allowed_yaml(d,id){return ""}
+    let kind=d.kind(id)
+    if kind is .Scalar {return yaml_scalar(d.as_str(id) ?? "", d.scalar_style(id) is .Plain)}
+    let seq=kind is .Seq
+    if !seq && !(kind is .Map){return ""}
+    let items:Vec<str> =[];let keys:Set<str> = Set.new();let current=d.first_child(id)
+    while current is .Some(k) {
+        if seq{let val=yaml_tree(d,k);if val==""{return ""};items.push(val);current=d.next_child(id,k)}
+        else{
+            if !(d.kind(k) is .Scalar) || !allowed_yaml(d,k){return ""}
+            let key=d.as_str(k) ?? "";if key=="<<" || !keys.insert(key.clone()){return ""}
+            let .Some(v)=d.next_child(id,k) else{return ""}
+            let val=yaml_tree(d,v);if val==""{return ""};items.push("${quote(key)}:$val");current=d.next_child(id,v)
+        }
+    }
+    if seq{"[${std.text.join(items,",")}]"}else{"{${std.text.join(items,",")}}"}
+}
+pub fn decode_source(text:str,codec:str)->str {
+    if codec=="json"{return text.clone()}
+    let body=text.clone()
+    if codec=="markdown-frontmatter" {
+        let lines=text.split("\n")
+        if lines.len()==0 || lines[0].trim()!="---"{return ""}
+        let front:Vec<str> =[];let closed=false
+        for i in 1..lines.len(){if lines[i].trim()=="---"{closed=true;break};front.push(lines[i].clone())}
+        if !closed{return ""};body=std.text.join(front,"\n");body.push("\n")
+    }else if codec!="yaml"{return ""}
+    let doc=try{yaml.parse(body)?}catch{_=>{return ""}}
+    if doc.doc_count()!=1{return ""}
+    let .Some(root)=doc.doc_root(0) else{return ""}
+    if !(doc.kind(root) is .Map){return ""};yaml_tree(doc,root)
+}

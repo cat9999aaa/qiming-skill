@@ -1,0 +1,17 @@
+[
+  {
+    "model": "observed-host-check",
+    "baseline": {
+      "cases": "same-workload-receipt",
+      "passed": 5,
+      "total": 5,
+      "seconds": 0.009563965999859647
+    },
+    "candidate": {
+      "cases": "same-workload-receipt",
+      "passed": 5,
+      "total": 5,
+      "seconds": 0.008599971999956324
+    }
+  }
+]

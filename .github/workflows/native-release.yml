@@ -1,0 +1,109 @@
+name: Build or publish Qiming native
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Exact full 40-character source commit
+        type: string
+        required: true
+      tag:
+        description: Existing release tag at that exact commit (required only for publishing)
+        type: string
+        required: false
+      publish:
+        description: Create the final GitHub Release from this build
+        type: boolean
+        default: false
+
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    env:
+      COMMIT: ${{ inputs.commit }}
+      TAG: ${{ inputs.tag }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - name: Check selectors
+        shell: bash
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$PUBLISH" == true ]]; then [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; fi
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release source
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          if [[ "$PUBLISH" == true ]]; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$COMMIT"
+            git merge-base --is-ancestor "$COMMIT" origin/main
+          fi
+      - name: Install pinned Blood toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLOOD_SHA: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=$(gh api 'repos/anomalyco/blood/releases/tags/v0.0.28')
+          url=$(jq -er --arg hash "sha256:$BLOOD_SHA" '[.assets[]|select(.digest==$hash)|.browser_download_url]|if length==1 then .[0] else error("pinned compiler asset not found") end' <<<"$release")
+          [[ "$url" == https://github.com/anomalyco/blood/releases/download/v0.0.28/* ]]
+          curl -fLsS --proto '=https' --proto-redir '=https' "$url" -o "$RUNNER_TEMP/blood.tgz"
+          (cd "$RUNNER_TEMP" && echo "$BLOOD_SHA  blood.tgz" | sha256sum -c -)
+          mkdir -p "$RUNNER_TEMP/tool"
+          tar -xzf "$RUNNER_TEMP/blood.tgz" -C "$RUNNER_TEMP/tool"
+          echo "BLOOD_BIN=$RUNNER_TEMP/tool/blood" >> "$GITHUB_ENV"
+          echo "QIMING_BUILD_DIR=$RUNNER_TEMP/qiming-build" >> "$GITHUB_ENV"
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+          test -x /usr/lib/llvm-18/bin/clang
+          "$RUNNER_TEMP/tool/blood" --version
+      - name: Install test dependencies (not native runtime dependencies)
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qiming-tests"
+          "$RUNNER_TEMP/qiming-tests/bin/python" -m pip install --disable-pip-version-check PyYAML==6.0.3 pytest==8.3.5
+          echo "$RUNNER_TEMP/qiming-tests/bin" >> "$GITHUB_PATH"
+      - name: Build, install and verify native CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$BLOOD_BIN" --frozen pkg fetch
+          native/scripts/build.sh
+          native/scripts/verify-native.sh "$QIMING_BUILD_DIR/qiming"
+          native/scripts/release-assets.sh "$QIMING_BUILD_DIR/qiming" "$RUNNER_TEMP/upload" "$RUNNER_TEMP/tool"
+          if [[ "$PUBLISH" == true ]]; then test "$("$QIMING_BUILD_DIR/qiming" --version)" = "qiming-native ${TAG#v}"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qiming-native-linux-x86_64
+          path: ${{ runner.temp }}/upload/
+          if-no-files-found: error
+  publish:
+    if: ${{ inputs.publish }}
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qiming-native-linux-x86_64
+          path: assets
+      - name: Publish verified tagged binary and installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd assets
+          sha256sum -c qiming-linux-x86_64.sha256
+          sha256sum -c install.sh.sha256
+          sha256sum -c qiming-NOTICES.txt.sha256
+          gh release create "$TAG" qiming-linux-x86_64 qiming-linux-x86_64.sha256 install.sh install.sh.sha256 qiming-NOTICES.txt qiming-NOTICES.txt.sha256 --verify-tag --draft --title "启明 × 炼峰 $TAG" --notes "Source: $COMMIT. Linux x86_64 / glibc. No Python or npm runtime required."
+          gh release edit "$TAG" --draft=false

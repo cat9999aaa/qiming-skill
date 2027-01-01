@@ -1,0 +1,181 @@
+namespace qiming_native.workspace
+
+// Read the authority files directly. No daemon, index, or hosted model is required.
+priv fn pointer_value(row:std.json.DocNode, ptr:str)->str {
+    if ptr=="" {return row.encode()}
+    if !ptr.starts_with("/") {return "!bad"}
+    let val=row.encode()
+    let rem=try {std.text.strip_prefix(ptr,"/")?} catch {_=>""}
+    for piece in rem.split("/") {
+        let doc=try{std.json.Doc.parse(val)?}catch{_=>{return "!bad"}};let n=doc.root()
+        let p0=piece.replace("~0","");let probe=p0.replace("~1","")
+        if probe.contains("~"){return "!bad"}
+        let p1=piece.replace("~1","/");let key=p1.replace("~0","~")
+        if n.is_array() {
+            if key.starts_with("0") && key!="0"{return ""}
+            let i=try {std.num.parse_u64(key)?} catch {_=>{return ""}}
+            let .Some(v)=n.at(i) else{return ""};val=v.encode()
+        } else {let .Some(v)=n.get(key) else{return ""};val=v.encode()}
+    }
+    val
+}
+priv fn mapped_json(row:std.json.DocNode, mapping:std.json.DocNode)->str {
+    let updates:Map<str,str> = Map.new()
+    let it=mapping.fields()
+    while it.next(mapping) is .Some(f){
+        let rule=f.value;let .Some(ptr)=field(rule,"source") else{return ""}
+        let s=pointer_value(row,ptr)
+        if s=="!bad"{return ""}
+        if s=="" {let .Some(d)=rule.get("default") else{continue};s=d.encode()}
+        if rule.get("values") is .Some(values){
+            if !values.is_object() && truth(values){return ""}
+            let d=try {std.json.Doc.parse(s)?} catch {_=>{return ""}}
+            if d.root().as_str() is .Some(key) {if values.get(key) is .Some(val){s=val.encode()}}
+        }
+        updates.insert(f.key_str(),s)
+    }
+    // Unmapped lifecycle is purposely ignored by the legacy public interface.
+    if !updates.contains("lifecycle"){updates.insert("lifecycle","null")}
+    patch(row,updates)
+}
+priv fn keys_in_order(n:std.json.DocNode)->Vec<str> {let out:Vec<str>=[];let it=n.fields();while it.next(n) is .Some(f){out.push(f.key_str())};out}
+priv fn compact_json(n:std.json.DocNode)->str {
+    let pieces:Vec<str>=[]
+    if n.is_object(){let keys=keys_in_order(n);keys.sort();for k in keys{if n.get(k) is .Some(v){pieces.push("${quote(k)}:${compact_json(v)}")}};return "{${std.text.join(pieces,",")}}"}
+    if n.is_array(){for i in 0..n.len(){if n.at(i) is .Some(v){pieces.push(compact_json(v))}};return "[${std.text.join(pieces,",")}]"}
+    if n.is_str(){return quote(n.as_str() ?? "")};n.encode()
+}
+priv fn node_same(a:std.json.DocNode,b:std.json.DocNode)->bool {compact_json(a)==compact_json(b)}
+priv fn review_status(date:str)->str needs {std.sys.Clock} {
+    if date==""{return "not-scheduled"}
+    let s=date.replace(" ","T")
+    if s.len()==10 {s.push("T00:00:00Z")}
+    if !s.ends_with("Z") && !s.contains("+") && s.split("-").len()<=3{s.push("Z")}
+    let when=try {std.time.parse_rfc3339(s)?} catch {_=>{return "invalid-date"}}
+    if when.ns<=std.sys.Clock.wall().ns {"due"} else {"current"}
+}
+priv struct MatchRow {rank:u8, identity:str, value:str}
+priv fn recovery(what:str,path:str)->Reply {
+    Reply{code:3,status:"conflict",result:"null",diagnostics:"[{\"code\":\"RECOVERY_REQUIRED\",\"message\":${quote(what)},\"locator\":${quote(path)},\"retryable\":false,\"details\":{},\"hint\":\"Inspect the named record and diagnostic details before retrying.\"}]"}
+}
+priv fn search_native(mp_in:str,req:std.json.DocNode)->Reply needs {std.sys.Fs,std.sys.Clock} { source_records(mp_in,req,false) }
+priv fn source_records(mp_in:str,req:std.json.DocNode,authority:bool)->Reply needs {std.sys.Fs,std.sys.Clock} {
+    let mp=resolve(mp_in);let .Some(ms)=file_json(mp) else{return invalid("Invalid workspace manifest")}
+    let md=try{std.json.Doc.parse(ms)?}catch{_=>{return invalid("Invalid workspace manifest")}};let m=md.root()
+    if field(m,"protocol")!=.Some("qiming.workspace/1"){return invalid("unsupported workspace protocol")}
+    let .Some(pk)=field(m,"profile") else{return invalid("workspace profile path missing")}
+    let .Some(ps)=file_json(control_file(parent(mp),pk))else{return invalid("Invalid workspace profile")}
+    let pd=try{std.json.Doc.parse(ps)?}catch{_=>{return invalid("Invalid workspace profile")}};let p=pd.root()
+    if field(p,"protocol")!=.Some("qiming.profile/1"){return invalid("unsupported profile protocol")}
+    let .Some(colls)=p.get("collections") else{return invalid("profile collections and mappings must be objects")}
+    let .Some(maps)=p.get("mappings") else{return invalid("profile collections and mappings must be objects")}
+    let .Some(sc)=array_strings(req,"scope_ids") else{return invalid("scope_ids must be a list of strings")}
+    let scopes:Vec<str> =if req.get("scope_ids") is .Some(_){sc.clone()}else{["workspace"]}
+    let cats:Vec<str>=[]
+    let with_cats=req.get("categories") is .Some(x) && !x.is_null()
+    if with_cats {let .Some(cc)=array_strings(req,"categories") else{return invalid("categories must be a list of strings")};cats=cc}
+    let types=array_strings(req,"types") ?? []
+    let limit=integer_field(req,"limit",20)
+    if limit<1 || limit>100{return invalid("search limit must be 1..100")}
+    let selected=if req.get("collections") is .Some(_){array_strings(req,"collections") ?? []}else{keys_in_order(colls)}
+    let marker=std.path.join(parent(mp),"migration.json")
+    if !authority && exists(marker) {
+        let .Some(data)=file_json(marker) else{return recovery("Migration marker cannot be read",marker)}
+        let doc=try{std.json.Doc.parse(data)?}catch{_=>{return recovery("Migration marker cannot be read",marker)}}
+        let affected=array_strings(doc.root(),"affected_collections") ?? [];let hit=selected.len()==0
+        for c in selected{if affected.contains(c){hit=true}}
+        if hit{return recovery("A profile migration is incomplete; inspect its operation journal",field(doc.root(),"journal_ref") ?? marker)}
+    }
+    let restrictions:Vec<str>=[]
+    if p.get("scope_rules") is .Some(sr){restrictions=array_strings(sr,"exclude") ?? []}
+    let max_rows:i64=-1
+    if !authority && p.get("retrieval") is .Some(cfg){max_rows=integer_field(cfg,"max_candidates",-1)}
+    let redirects_path=std.path.join(parent(mp),"redirects.json")
+    let rd=try{std.json.Doc.parse(if exists(redirects_path){file_json(redirects_path) ?? ""}else{"{}"})?}catch{_=>{return invalid("Invalid redirect registry")}}
+    let rid=field(m,"workspace_id") ?? "";let query=field(req,"query") ?? "";let folded=case_key(query)
+    let hist=if req.get("include_history") is .Some(h){truth(h)}else{false}
+    let actual=if selected.len()==0 {keys_in_order(colls)}else{selected.clone()}
+    let visited:u64=0;let trunc=false;let errors:Vec<str>=[];let skipped:Vec<str>=[];let skipfiles:Vec<str>=[]
+    let authority_rows:Vec<str>=[];let tokens:Vec<str>=[];let matches:Vec<MatchRow>=[]
+    for key in actual{
+        let .Some(c)=colls.get(key) else{errors.push("unknown collection: $key");continue}
+        let alias=field(c,"root") ?? "";let root=rooted(mp,m,alias);if root==""{return invalid("unknown root alias: $alias")}
+        let directory=field(c,"directory") ?? "."
+        if std.path.is_abs(directory)||directory.split("/").contains(".."){return invalid("relative path escapes registered root")}
+        let dir=std.path.normalize(std.path.join(root,directory))
+        if !under(resolve(dir),root)||(try{std.sys.Fs.lstat(dir)?.kind is .Symlink}catch{_=>false}){return invalid("Collection directory escapes its registered root")}
+        if !isdir(dir){errors.push("missing collection directory: $key");continue}
+        for path in list_matches(root,dir,field(c,"pattern") ?? "**/*.json",restrictions,array_strings(c,"exclude") ?? []){
+            if max_rows>=0 && visited>=max_rows.to_u64(){trunc=true;break};visited+=1
+            let rel=std.path.relative(root,path);let codec=field(c,"codec") ?? "json"
+            let text=try{std.sys.Fs.read_text(path)?}catch{_=>{errors.push(rel.clone());continue}}
+            if codec=="markdown-frontmatter" && !text.starts_with("---"){
+                skipped.push(rel.clone());skipfiles.push("{\"path\":${quote(rel)},\"root\":${quote(alias)},\"collection\":${quote(key)},\"reason\":\"missing-frontmatter\"}");continue
+            }
+            let body=decode_source(text,codec);let sd=try{std.json.Doc.parse(body)?}catch{_=>{errors.push(rel.clone());continue}}
+            if !sd.root().is_object() || !unique_tree(sd.root()){errors.push(rel.clone());continue}
+            let .Some(mapping)=maps.get(field(c,"mapping") ?? "") else{errors.push(rel.clone());continue}
+            let rowtext=mapped_json(sd.root(),mapping)
+            let rowdoc=try{std.json.Doc.parse(rowtext)?}catch{_=>{errors.push(rel.clone());continue}}
+            let row=rowdoc.root();let id=field(row,"id") ?? "";if id==""{errors.push(rel.clone());continue}
+            if rd.root().get("$rid:$id") is .Some(_){continue}
+            let hash=digest(text);tokens.push("$rid:$id:$hash")
+            if authority {
+                let loc="{\"kind\":\"file\",\"root\":${quote(alias)},\"path\":${quote(rel)},\"collection\":${quote(key)}}"
+                let fields:Map<str,str> =Map.new()
+                fields.insert("workspace_id",quote(rid));fields.insert("id",quote(id));fields.insert("record_locator",loc);fields.insert("sha256",quote(hash))
+                fields.insert("type",raw(row,"type","\"custom\""));fields.insert("scope",raw(row,"scope","\"workspace\""))
+                fields.insert("relations",raw(sd.root(),"relations","[]"))
+                authority_rows.push(patch(row,fields));continue
+            }
+            if !scopes.contains(field(row,"scope") ?? "workspace"){continue}
+            if with_cats && !cats.contains(field(row,"category") ?? "") {continue}
+            if types.len()>0 && !types.contains(field(row,"type") ?? "custom"){continue}
+            let lc=field(row,"lifecycle") ?? ""
+            if !hist && (lc=="archived" || lc=="retired"){continue}
+            let exact=false
+            if req.get("ref") is .Some(rr) && truth(rr) {if field(rr,"workspace_id")!=.Some(rid.clone())||field(rr,"id")!=.Some(id.clone())||rr.len()!=2{continue};exact=true}
+            let meta="${field(row,"name") ?? ""}\n${field(row,"summary") ?? ""}\n$id"
+            let rank:u8=0
+            if !exact && (query=="" || query!=rel){
+                if query=="" || case_key(meta).contains(folded){rank=1}
+                else if case_key(text).contains(folded){rank=2}else{continue}
+            }
+            let label=match rank {0=>"exact",1=>"metadata",_=>"text"}
+            let loc="{\"kind\":\"file\",\"root\":${quote(alias)},\"path\":${quote(rel)},\"collection\":${quote(key)}}"
+            let rs=review_status(field(row,"review_after") ?? "")
+            let value="{\"workspace_id\":${quote(rid)},\"id\":${quote(id)},\"category\":${raw(row,"category","null")},\"name\":${raw(row,"name","null")},\"summary\":${raw(row,"summary","null")},\"type\":${raw(row,"type","\"custom\"")},\"scope\":${raw(row,"scope","\"workspace\"")},\"record_locator\":$loc,\"record_fingerprint\":${quote(hash)},\"match\":${quote(label)},\"freshness\":\"source-current\",\"review_status\":${quote(rs)}}"
+            matches.push(MatchRow{rank,identity:id.clone(),value})
+        }
+        if trunc{break}
+    }
+    tokens.sort();let snapshot=digest(std.text.join(tokens,"\n"))
+    if authority {
+        let coverage="{\"collections\":${std.json.encode(actual)},\"visited\":$visited,\"truncated\":${std.json.encode(trunc)},\"errors\":${std.json.encode(errors)},\"skipped\":${std.json.encode(skipped)},\"skipped_files\":[${std.text.join(skipfiles,",")}],\"skipped_count\":${skipfiles.len()}}"
+        let val="{\"rows\":[${std.text.join(authority_rows,",")}],\"snapshot\":${quote(snapshot)},\"coverage\":$coverage}"
+        if trunc || errors.len()>0 || skipped.len()>0 {return Reply{code:4,status:"partial",result:move val,diagnostics:"[{\"code\":\"INCOMPLETE_COVERAGE\",\"message\":\"Search coverage incomplete: ${skipped.len()} skipped files, ${errors.len()} errors.\",\"hint\":\"Inspect result.coverage.skipped_files and errors. Plain Markdown needs explicit adaptation; no member IDs were invented.\"}]"}}
+        return ok(val)
+    }
+    let signature_raw="{\"categories\":${raw(req,"categories","null")},\"scopes\":${std.json.encode(scopes)},\"query\":${quote(query)},\"types\":${raw(req,"types","null")},\"ref\":${raw(req,"ref","null")},\"collections\":${std.json.encode(selected)},\"include_history\":${std.json.encode(hist)},\"limit\":$limit}"
+    let sg=try{std.json.Doc.parse(signature_raw)?}catch{_=>{return invalid("Invalid search request")}}
+    let signature=digest(compact_json(sg.root()))
+    let offset:u64=0
+    if field(req,"cursor") is .Some(cursor) && cursor!=""{
+        let rawcur=try{std.enc.base64_decode_vec(cursor,.UrlNoPad)?}catch{_=>{return invalid("invalid search cursor")}}
+        let cur=try{std.json.Doc.parse(std.text.from_utf8(rawcur)?)?}catch{_=>{return invalid("invalid search cursor")}}
+        if !cur.root().is_object(){return invalid("invalid search cursor")}
+        if field(cur.root(),"snapshot")!=.Some(snapshot.clone())||field(cur.root(),"request")!=.Some(signature.clone()){
+            return Reply{code:3,status:"conflict",result:"null",diagnostics:"[{\"code\":\"STALE_CURSOR\",\"message\":\"Search sources or request changed; restart at first page\",\"locator\":null,\"retryable\":true,\"details\":{},\"hint\":\"Inspect the named record and diagnostic details before retrying.\"}]"}
+        }
+        offset=integer_field(cur.root(),"offset",0).to_u64()
+    }
+    matches.sort_by {a,b=>if a.rank<b.rank{.Less}else if a.rank>b.rank{.Greater}else if a.identity<b.identity{.Less}else if a.identity>b.identity{.Greater}else{.Equal}}
+    let items:Vec<str>=[];let j=offset
+    while j<matches.len() && items.len()<limit.to_u64(){items.push(matches[j].value.clone());j+=1}
+    let next="null"
+    if j<matches.len(){let pl="{\"snapshot\":${quote(snapshot)},\"request\":${quote(signature)},\"offset\":$j}";next=quote(std.enc.base64_str(pl,.UrlNoPad))}
+    let coverage="{\"collections\":${std.json.encode(actual)},\"visited\":$visited,\"truncated\":${std.json.encode(trunc)},\"errors\":${std.json.encode(errors)},\"skipped\":${std.json.encode(skipped)},\"skipped_files\":[${std.text.join(skipfiles,",")}],\"skipped_count\":${skipfiles.len()},\"source_set_fingerprint\":${quote(snapshot)},\"searched_scopes\":${std.json.encode(scopes)},\"matched\":${matches.len()}}"
+    let value="{\"items\":[${std.text.join(items,",")}],\"next_cursor\":$next,\"coverage\":$coverage,\"warnings\":[\"Index optional; searched source files\"]}"
+    if trunc || errors.len()>0 || skipped.len()>0{return Reply{code:4,status:"partial",result:move value,diagnostics:"[{\"code\":\"INCOMPLETE_COVERAGE\",\"message\":\"Search coverage incomplete: ${skipped.len()} skipped files, ${errors.len()} errors.\",\"hint\":\"Inspect result.coverage.skipped_files and errors. Plain Markdown needs explicit adaptation; no member IDs were invented.\"}]"}}
+    ok(value)
+}

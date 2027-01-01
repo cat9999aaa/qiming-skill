@@ -1,0 +1,52 @@
+namespace qiming_native.reforge
+
+// Direct, explicit Orca CLI argv only. Never replay a refused request or create
+// authorization. This adapter is optional and requires a preconfigured Orca.
+pub fn orca_argv(args:Vec<str>) -> Option<Vec<str>> {
+    let i:u64=1
+    let binary="orca"
+    if i<args.len() && args[i]=="--binary" {
+        if i+1>=args.len() || args[i+1]=="" {return .None}
+        binary=args[i+1].clone(); i=i+2
+    }
+    if i>=args.len() {return .None}
+    let action=args[i]; i=i+1
+    let xs:Map<str,str>=Map.new()
+    while i<args.len() {
+        if i+1>=args.len() {return .None}
+        let k=args[i]
+        let accepted=k=="--environment" || (action=="profile" && (k=="--bot" || k=="--mode")) || (action=="send" && (k=="--session" || k=="--text")) || (action=="wait" && (k=="--request" || k=="--timeout"))
+        if !accepted || xs.contains_str(k) || args[i+1]=="" {return .None}
+        xs.insert(k.clone(),args[i+1].clone());i=i+2
+    }
+    let out:Vec<str>=[move binary]
+    if action=="profile" {
+        let bot=xs.lookup_str("--bot")?
+        let mode=xs.lookup_str("--mode")?
+        if mode!="workers" && mode!="self" && mode!="default" {return .None}
+        out.push("bot");out.push("set");out.push("--bot");out.push(move bot);out.push("--code-work");out.push(move mode)
+    } else if action=="send" {
+        let session=xs.lookup_str("--session")?
+        let msg=xs.lookup_str("--text")?
+        out.push("agent");out.push("send");out.push(move session);out.push(move msg)
+    } else if action=="wait" {
+        let req=xs.lookup_str("--request")?
+        out.push("agent");out.push("wait");out.push(move req)
+    } else {return .None}
+    if xs.lookup_str("--environment") is .Some(e) {out.push("--environment");out.push(e.clone())}
+    if action=="wait" {
+        let t=xs.lookup_str("--timeout") ?? "60"
+        let n=std.num.parse_u64(t) ?? 0
+        if n<1 || n>600 {return .None}
+        out.push("--timeout");out.push("$n")
+    }
+    out.push("--json")
+    .Some(move out)
+}
+pub fn orca_run(argv:Vec<str>) -> u8 needs {std.sys.Process} fails {std.sys.IoError} {
+    let cmd=std.sys.argv_command(argv)
+    cmd.stdout=.Inherit; cmd.stderr=.Inherit
+    let result=std.sys.Process.run_status(cmd)?
+    match result.status { .Code(c)=>c, .Signal(n)=>if n<128 { n+128 } else {255}, .Unknown=>1 }
+}
+

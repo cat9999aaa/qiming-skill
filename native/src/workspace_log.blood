@@ -1,0 +1,94 @@
+namespace qiming_native.worklog
+priv fn fld(n:std.json.DocNode,k:str)->str{qiming_native.logcheck.field(n,k)}
+priv fn q(s:str)->str{std.json.encode(s)}
+priv fn err(k:str,m:str)->qiming_native.worklogtx.Reply{qiming_native.worklogtx.problem(if k=="INVALID_INPUT"||k=="IO_ERROR"{2}else{3},k,m)}
+priv fn check_path(base:str,rel:str)->str needs {std.sys.Fs} {
+    if !qiming_native.logcheck.rel_ok(rel){return ""}
+    let p=base.clone()
+    for x in std.text.split(rel,"/"){if x!="" && x!="."{p=std.path.join(p,x);if (try {std.sys.Fs.lstat(p)?.kind is .Symlink}catch {_=>false}){return ""}}}
+    p
+}
+priv fn text(p:str)->str needs {std.sys.Fs}{try {std.sys.Fs.read_text(p)?}catch {_=>""}}
+priv fn preserved(n:std.json.DocNode,event:std.json.DocNode)->str {
+    let pieces:Vec<str> = []
+    let values:Vec<str> = []
+    if n.get("events") is .Some(a){for i in 0..a.len(){if a.at(i) is .Some(v){values.push(v.encode())}}}
+    values.push(event.encode());let es="[${std.text.join(values,",")}]"
+    let it=n.fields()
+    while it.next(n) is .Some(f){let k=f.key_str();let v=if k=="events"{es.clone()}else{f.value.encode()};pieces.push("${q(k)}:$v")}
+    if n.get("events").is_none(){pieces.push("\"events\":$es")}
+    let out="{${std.text.join(pieces,",")}}"
+    try {let pretty=std.json.format_pretty(out)?;"${pretty}\n"}catch {_=>""}
+}
+priv fn append(manifest:str,ref:std.json.DocNode,event:std.json.DocNode,intent_arg:str,default_intent:bool,expected:Option<str>,is_cli:bool)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Random} {
+    if !default_intent && std.text.trim(intent_arg)=="" {return err("INVALID_INPUT","intent_ref is required")}
+    if !event.is_object() {return err("INVALID_INPUT","event must be an object")}
+    let id=fld(event,"id");let kind=fld(event,"kind");let sum=fld(event,"summary");let at=fld(event,"observed_at")
+    if !qiming_native.logcheck.valid_id(id){return err("INVALID_INPUT","event.id must be a stable simple identifier")}
+    if (kind!="observation"&&kind!="decision"&&kind!="action"&&kind!="handoff")||std.text.trim(sum)==""||std.text.char_count(sum)>2000||std.text.contains(sum,"\n"){return err("INVALID_INPUT","event needs a kind and one-line summary (1-2000 chars)")}
+    if !(try{let _=std.time.parse_rfc3339(at)?;true}catch{_=>false}){return err("INVALID_INPUT","event.observed_at must be ISO-8601 with a timezone")}
+    if event.len()!=4 || !qiming_native.logcheck.unique(event){return err("INVALID_INPUT","event has unsupported fields")}
+    if qiming_native.logcheck.secret(event,false){return err("SECRET_VALUE_FORBIDDEN","Credential-like value must be replaced with a provider reference")}
+    let mpath=try{std.sys.Fs.resolve(manifest)?}catch{_=>{return err("INVALID_INPUT","Cannot resolve workspace manifest")}}
+    let base=try{std.path.parent(mpath)?}catch{_=>{return err("INVALID_INPUT","Invalid workspace manifest")}}
+    let mb=text(mpath);let md=try{std.json.Doc.parse(mb)?}catch{_=>{return err("INVALID_INPUT","Invalid manifest JSON")}}
+    let m=md.root();if !qiming_native.logcheck.unique(m)||fld(m,"protocol")!="qiming.workspace/1"{return err("UNSUPPORTED_PROTOCOL","Unsupported workspace protocol")}
+    let pp=check_path(base,fld(m,"profile"));if pp==""{return err("PATH_ESCAPE","Profile path escapes control directory")}
+    let pb=text(pp);let pd=try{std.json.Doc.parse(pb)?}catch{_=>{return err("INVALID_INPUT","Invalid profile JSON")}}
+    let p=pd.root();if !qiming_native.logcheck.unique(p)||fld(p,"protocol")!="qiming.profile/1"{return err("SCHEMA_INVALID","Invalid profile")}
+    if p.get("mappings") is .Some(maps) {if !maps.is_object(){return err("SCHEMA_INVALID","Profile mappings must be an object")}}else{return err("SCHEMA_INVALID","Missing profile mappings")}
+    let .Some(cols)=p.get("collections") else{return err("SCHEMA_INVALID","Profile collections missing")}
+    let .Some(w)=cols.get("work") else{return err("SCOPE_MISMATCH","Missing work collection")}
+    let root=fld(w,"root");let rel=fld(ref,"path")
+    if fld(w,"codec")!="json"||(!is_cli&&fld(ref,"root")!=root){return err("SCOPE_MISMATCH","This work collection is read-only or has a different root; log requires a mapped JSON work record. Keep Markdown content and map a JSON sidecar explicitly.")}
+    if !qiming_native.logcheck.contains(p,w,rel){return err("SCOPE_MISMATCH","target is outside the mapped work collection")}
+    let .Some(roots)=m.get("roots") else{return err("INVALID_INPUT","Missing roots")}
+    let .Some(r)=roots.get(root) else{return err("INVALID_INPUT","Unknown root")}
+    if fld(ref,"kind")!="file"||fld(r,"access")!="read-write" {return err("INVALID_INPUT","root is unavailable or read-only")}
+    let location=fld(r,"location");if location==""{return err("INVALID_INPUT","Root lacks location")}
+    let rb=try{std.sys.Fs.resolve(std.path.join(base,location))?}catch{_=>{return err("INVALID_INPUT","Invalid root")}}
+    let target=check_path(rb,rel)
+    if target==""{return err("INVALID_INPUT","symlink in file path")}
+    let stat=try{std.sys.Fs.lstat(target)?}catch{_=>{return err("NOT_FOUND","work record does not exist")}}
+    if !(stat.kind is .File)||stat.nlink!=1{return err("INVALID_INPUT","target is not an unshared regular file")}
+    let before=text(target);let od=try{std.json.Doc.parse(before)?}catch{_=>{return err("INVALID_INPUT","Invalid work record JSON")}}
+    let o=od.root();if !qiming_native.logcheck.unique(o)||fld(o,"type")!="work"{return err("SCHEMA_INVALID","target is not a work record")}
+    let intent=if default_intent{fld(o,"id")}else{intent_arg.clone()};if std.text.trim(intent)==""{return err("INVALID_INPUT","Work record has no id; provide --intent-ref explicitly")}
+    if o.get("events") is .Some(a){
+        if !a.is_array(){return err("SCHEMA_INVALID","work events must be a list")}
+        for j in 0..a.len(){if a.at(j) is .Some(e){if fld(e,"id")==id{if fld(e,"kind")==kind && fld(e,"summary")==sum{return qiming_native.worklogtx.ok("{\"event_id\":${q(id)},\"already_recorded\":true}","[]")};return err("WRITE_CONFLICT","event id already has different content")}}}
+    }
+    if expected is .Some(wanted){if wanted!=qiming_native.worklogtx.sha(before){return err("WRITE_CONFLICT","work record changed since it was read")}}
+    if fld(m,"state")=="repair_required"{return err("RECOVERY_REQUIRED","Workspace requires repair")}
+    if qiming_native.logcheck.secret(o,false){return err("SECRET_VALUE_FORBIDDEN","Credential-like value must be replaced with a provider reference")}
+    if o.get("credential_ref") is .Some(c){ if !c.is_null(){let .Some(provider)=c.get("provider") else {return err("SCHEMA_INVALID","credential_ref requires provider and opaque id")}; let opaque=if c.get("id").is_some(){c.get("id")}else{c.get("object_id")}; if !provider.is_str()||opaque.is_none(){return err("SCHEMA_INVALID","credential_ref requires provider and opaque id")}; if opaque is .Some(v){if !v.is_str(){return err("SCHEMA_INVALID","credential_ref requires provider and opaque id")}} }}
+    let after=preserved(o,event);if after==""{return err("INVALID_INPUT","Unable to encode work record")}
+    qiming_native.worklogtx.append(qiming_native.worklogtx.Input{base:base,manifest:mpath,manifestbytes:mb,profile:pp,profilebytes:pb,ws:fld(m,"workspace_id"),target:target,root:root,relative:rel,before:before,after:after,intent:intent,event_id:id})
+}
+priv fn render(id:str,r:qiming_native.worklogtx.Reply)->u8 needs {std.sys.Stdio} fails {std.sys.IoError} {
+    std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${q(id)},\"status\":${q(r.status)},\"result\":${r.result},\"diagnostics\":${r.diag},\"changed\":${r.changed},\"run_id\":null}\n")?
+    r.code
+}
+pub fn protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Random} fails {std.sys.IoError} {
+    if op!="log_event"||manifest==""{return render(id,err("INVALID_INPUT","Invalid log operation or workspace"))?}
+    let .Some(ref)=args.get("work_ref") else{return render(id,err("INVALID_INPUT","work_ref is required"))?}
+    let .Some(event)=args.get("event") else{return render(id,err("INVALID_INPUT","event is required"))?}
+    let .Some(intent)=args.get("intent_ref") else{return render(id,err("INVALID_INPUT","intent_ref is required"))?}
+    let exp:Option<str> = if args.get("expected_sha256") is .Some(e){if e.is_null(){.None}else{.Some(e.as_str()??"")}}else{.None}
+    render(id,append(manifest,ref,event,intent.as_str()??"",intent.is_null(),exp,false))?
+}
+pub fn dispatch(args:Vec<str>)->u8 needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Random} fails {std.sys.IoError} {
+    let pos:Vec<str> = [];let kind="observation";let mf="";let id="";let intent="";let default_intent=true;let i=1u64
+    while i<args.len(){let key=args[i].clone();i+=1
+        if std.text.starts_with(key,"--"){
+            if i>=args.len(){return render("log",err("INVALID_INPUT","Missing option value"))?};let v=args[i].clone();i+=1
+            match key{"--workspace-manifest"=>{mf=v.clone()},"--kind"=>{kind=v.clone()},"--event-id"=>{id=v.clone()},"--intent-ref"=>{intent=v.clone();default_intent=false},_=>{return render("log",err("INVALID_INPUT","Unknown log option"))?}}
+        }else{pos.push(key)}
+    }
+    if pos.len()!=2||mf==""{return render("log",err("INVALID_INPUT","log WORK_PATH SUMMARY --workspace-manifest PATH"))?}
+    if id==""{let uuid=try{std.Uuid.v4()?.text()}catch{_=>{return render("log",err("IO_ERROR","Unable to allocate event id"))?}};id="evt-$uuid"}
+    let at=std.time.format_rfc3339(std.sys.Clock.wall());let data="{\"ref\":{\"kind\":\"file\",\"path\":${q(pos[0])}},\"event\":{\"id\":${q(id)},\"kind\":${q(kind)},\"summary\":${q(pos[1])},\"observed_at\":${q(at)}}}"
+    let doc=try{std.json.Doc.parse(data)?}catch{_=>{return render("log",err("INVALID_INPUT","Invalid event"))?}}
+    let .Some(ref)=doc.root().get("ref") else{return 2};let .Some(e)=doc.root().get("event") else{return 2}
+    render("log",append(mf,ref,e,intent,default_intent,.None,true))?
+}

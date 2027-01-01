@@ -1,0 +1,81 @@
+namespace qiming_native.transactions
+
+// Profile migrations are copy-on-write. Existing authority files remain untouched
+// until the returned plan is applied by the ordinary transaction engine.
+priv fn migration_plan(c:Ctx,a:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {
+    if qiming_native.worklogtx.exists(std.path.join(c.base,"migration.json")){fail why("RECOVERY_REQUIRED")}
+    let name=fld(a,"new_profile_ref");if name==""{fail why("INVALID_INPUT")}
+    let candidate=std.sys.Fs.resolve(name)?
+    if candidate==c.profile||!std.path.is_under_in(std.path.host_flavor(),candidate,c.base)||std.sys.Fs.lstat(name)?.kind is .Symlink{fail why("PATH_ESCAPE")}
+    let candidate_rel=std.path.relative(c.base,candidate);if confined(c.base,candidate_rel)?!=candidate{fail why("PATH_ESCAPE")}
+    let _=current(candidate)?;let newraw=try{std.sys.Fs.read_text(candidate)?}catch{_=>{fail why("SCHEMA_INVALID")}};let np=object(newraw)?;let op=object(c.profilebytes)?
+    if fld(np.root(),"protocol")!="qiming.profile/1"{fail why("UNSUPPORTED_PROTOCOL")}
+    let names=stringlist(a,"affected_collections")?;let intent=fld(a,"intent_ref")
+    if names.len()==0||intent==""{fail why("INVALID_INPUT")}
+    let oc=child(op.root(),"collections")?;let nc=child(np.root(),"collections")?;let maps=child(np.root(),"mappings")?
+    let selected:Set<str> = Set.new()
+    for k in names{
+        if !selected.insert(k.clone()){fail why("INVALID_INPUT")}
+        let before=child(oc,k)?;let after=child(nc,k)?
+        for f in ["root","directory","pattern","codec"]{if raw(before,f,"null")!=raw(after,f,"null"){fail why("SCHEMA_INVALID")}}
+        if fld(before,"codec")!="json"{fail why("SCHEMA_INVALID")}
+        let _=child(maps,fld(after,"mapping"))?
+    }
+    // All collections and mappings remain structurally valid, including unaffected ones.
+    for k in keys(nc){let col=child(nc,k)?;let _=root_for(c,fld(col,"root"),false)?
+        let directory=raw(col,"directory","\".\"");let pat=raw(col,"pattern","\"**/*.json\"")
+        if !qiming_native.logcheck.rel_ok(str_json(directory))||!qiming_native.logcheck.rel_ok(str_json(pat)){fail why("SCHEMA_INVALID")}
+        let codes:Vec<str> = ["json","yaml","markdown-frontmatter"];if !codes.contains(str_json(raw(col,"codec","\"json\""))){fail why("SCHEMA_INVALID")}
+        if col.get("mapping").is_some(){let _=child(maps,fld(col,"mapping"))?}
+    }
+    let empty=object("{}")?
+    for k in keys(maps){let m=child(maps,k)?;if !m.is_object(){fail why("SCHEMA_INVALID")};for f in keys(m){let _=map_value(empty.root(),child(m,f)?)?}}
+    let ms=member_scan(c,names,true)?;if ms.errors.len()>0{fail why("SCHEMA_INVALID")}
+    let redirects=std.path.join(c.base,"redirects.json");let rd=object(if qiming_native.worklogtx.exists(redirects){let _=current(redirects)?;try{std.sys.Fs.read_text(redirects)?}catch{_=>{fail why("SCHEMA_INVALID")}}}else{"{}"})?
+    let proposals:Vec<str> = [];let changed_rows:Vec<str> = [];let guards:Vec<str> = [];let ids:Vec<str> = []
+    for row in ms.rows{
+        if rd.root().get("${c.id}:${row.id}").is_some(){continue}
+        let sd=object(row.source)?;let lm=object(row.mapping)?;let loc=object(row.locator)?;let newcol=child(nc,fld(loc.root(),"collection"))?;let mapping=child(maps,fld(newcol,"mapping"))?
+        let old=sd.root();let oldmap=lm.root();let updated=canonical(old)
+        for field in ["id","name","scope","type"]{
+            let oldval=if field=="id"{q(row.id)}else{value_field(old,oldmap,field,if field=="type"{"\"custom\""}else if field=="scope"{"\"workspace\""}else{"null"})?}
+            if oldval=="null"{continue}
+            if mapping.get(field) is .Some(rule){
+                let current_doc=object(updated)?;let n=current_doc.root();let value=map_value(n,rule)?
+                if value==""||value=="null"{
+                    let ptr=fld(rule,"source");let parts=std.text.split(ptr,"/")
+                    if parts.len()!=2||!std.text.starts_with(ptr,"/"){fail why("SCHEMA_INVALID")}
+                    let part=std.text.replace(std.text.replace(parts[1],"~1","/"),"~0","~")
+                    if n.get(part).is_some()&&raw(n,part,"null")!=oldval{fail why("SCHEMA_INVALID")}
+                    let overrides:Map<str,str> = Map.new();overrides.insert(part,oldval.clone())
+                    if field=="name"&&raw(old,"name","null")==oldval{
+                        let aliases=arr(raw(n,"aliases","[]"))?;let ls:Vec<str> = []
+                        for i in 0..aliases.root().len(){if aliases.root().at(i) is .Some(v){ls.push(canonical(v))}}
+                        if !ls.contains(oldval){ls.push(oldval.clone())};overrides.insert("aliases","[${std.text.join(ls,",")}]")
+                    }
+                    updated=edit_object(n,overrides,[])
+                }else if value!=oldval{fail why("SCHEMA_INVALID")}
+            }
+        }
+        let nd=object(updated)?;let normalized=value_field(nd.root(),mapping,"id","null")?
+        if normalized!=q(row.id){fail why("SCHEMA_INVALID")}
+        let life=lifecycle_value(old,oldmap)?;if life!="null"{if mapping.get("lifecycle") is .Some(rule){if map_value(nd.root(),rule)?!=life{fail why("SCHEMA_INVALID")}}else{fail why("SCHEMA_INVALID")}}
+        let locator="{\"kind\":\"file\",\"root\":${q(fld(loc.root(),"root"))},\"path\":${q(fld(loc.root(),"path"))}}"
+        if canonical(nd.root())!=canonical(old){
+            if qiming_native.logcheck.secret(nd.root(),false){fail why("SECRET_VALUE_FORBIDDEN")}
+            let payload="${canonical(nd.root())}\n";proposals.push(payload);changed_rows.push("{\"locator\":$locator,\"expected\":${q(row.hash)}}")
+        }else{guards.push("{\"target\":$locator,\"expected_sha256\":${q(row.hash)}}")}
+        ids.push(row.id.clone())
+    }
+    let changes:Vec<str> = []
+    for i in 0..proposals.len(){
+        let pair=object(changed_rows[i])?;let payload=proposals[i].clone();let staged=stagebytes(c,"migration",std.bytes.of_str(payload))?
+        changes.push(change("replace",raw(pair.root(),"locator","null"),raw(pair.root(),"expected","null"),q(staged),q(qiming_native.worklogtx.sha(payload))))
+    }
+    let h=qiming_native.worklogtx.sha(c.profilebytes);let nh=qiming_native.worklogtx.sha(newraw)
+    changes.push(change("replace",control_locator(c,c.profile)?,q(h),q(candidate_rel),q(nh)))
+    let plan=make_plan(c,changes,intent)?;let pd=object(plan.result)?;let edit:Map<str,str> = Map.new()
+    edit.insert("migration","{\"old_profile_sha256\":${q(h)},\"new_profile_sha256\":${q(nh)},\"affected_collections\":${std.json.encode(names)},\"affected_ids\":${std.json.encode(ids)},\"marker\":\"migration.json\",\"postconditions\":{\"ids_preserved\":true,\"new_profile_valid\":true}}")
+    if guards.len()>0{edit.insert("guards","[${std.text.join(guards,",")}]")}
+    qiming_native.worklogtx.ok(edit_object(pd.root(),edit,[]),"[]")
+}

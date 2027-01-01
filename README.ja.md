@@ -1,4 +1,34 @@
-# 啓明 Qiming Skill
+# 啓明 + 煉峰
+
+<img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
+
+開発 Agent が **前回の作業を続けられる** ように、重複した文脈を減らします。**開発結果を記録** し、繰り返す失敗を見つけ、次の手を提案します。
+
+[官网 / Website](https://qiming.dashen.wang/) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [English](README.en.md)
+
+**AI 最严厉的父亲** · [dashen.wang](https://dashen.wang/) · [@dashen_wang](https://x.com/dashen_wang) · © 2026–2027 王大神
+
+公平で開かれた AI 研究を支持し、Anthropic による非対称な研究制限に反対します。この声明は MIT が許諾する権利を制限せず、MITNC の採用を意味しません。 [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
+
+## ネイティブ版の使い方
+
+対象プロジェクトで変更のプレビューを確認してから導入します。既存のファイルを残し、前回の続きから作業できます。
+
+```sh
+qiming init --root . --dry-run
+qiming init --root .
+```
+
+**Blood ネイティブ CLI v1.0.0：** Linux x86_64（glibc）向け。sudo、Python、npm、モデル契約は不要です。[ソースからのビルド手順](native/README.md)もあります。
+
+```sh
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh | QIMING_RELEASE_TAG=v1.0.0 sh
+```
+
+<details>
+<summary>旧版資料：Skill で導入する v0.3 のプロジェクト用シード</summary>
+
+## 啓明 Qiming Skill
 
 [![Tests](https://github.com/cat9999aaa/qiming-skill/actions/workflows/tests.yml/badge.svg)](https://github.com/cat9999aaa/qiming-skill/actions/workflows/tests.yml) · Python 3.11+ · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
 
@@ -15,6 +45,8 @@ Qiming は、AI を使い始める人にも分かるプロジェクトローカ�
 ```sh
 npx skills add cat9999aaa/qiming-skill --skill qiming
 ```
+
+新しい CLI は簡体字中国語（既定）、繁体字中国語、英語、日本語に対応します。環境変数 `QIMING_LANG` に `zh-CN`、`zh-TW`、`en`、`ja` のいずれかを指定するか、コマンドごとに `--lang ja` を指定できます。ローカライズするのはヘルプと人向け CLI メッセージのみで、機械用 JSON、診断フィールド、ユーザー記録、プロジェクトルールは変更されません。
 
 その後 Agent に伝えます：
 
@@ -64,3 +96,5 @@ Version/update checks: `python3 .qiming/qiming-user/scripts/qiming.py version --
 プレビュー版です。Windows の検証は未完了です。詳細と使い方、検証範囲は公式更新履歴をご覧ください。
 
 [Changelog](https://qiming.dashen.wang/ja/updates/) · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
+
+</details>

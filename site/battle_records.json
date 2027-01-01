@@ -1,0 +1,552 @@
+{
+  "schema_version": 1,
+  "updated": "2027-01-02",
+  "records": [
+    {
+      "id": "qiming-native-v1-inspect-coldstart-20270102",
+      "date": "2027-01-02",
+      "utc": "2027-01-01T18:59:06+00:00",
+      "scope": "v1.0.0 Linux x86_64 fresh CLI processes, same anonymized real development copy",
+      "before": 138.351614,
+      "after": 2.664748,
+      "unit": "ms",
+      "precision": 3,
+      "display": "speedup",
+      "pairs": 11,
+      "exact_parity": 11,
+      "label": "inspectStartup",
+      "condition": {
+        "zh-CN": "v1.0.0 · 11 对新进程，完整 JSON/状态 11/11 一致；Linux x86_64，OS 缓存未清，含启动与 JSON I/O。",
+        "zh-TW": "v1.0.0 · 11 對新程序，完整 JSON/狀態 11/11 一致；Linux x86_64，OS 快取未清，含啟動與 JSON I/O。",
+        "en": "v1.0.0 · 11 matched fresh-process pairs with full JSON/status parity; Linux x86_64, OS cache not flushed, spawn and JSON I/O included.",
+        "ja": "v1.0.0 · 新規プロセス11組、完全JSONと状態11/11一致。Linux x86_64、OSキャッシュ未消去、起動・JSON I/Oを含む。"
+      },
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/f297310884d2e213e44a1824c2f54c141e151985",
+      "raw_file": "site/evidence/workspace-coldstart-v1.0.0-linux-x86_64.json",
+      "reproduction_script": "site/evidence/workspace_coldstart.py",
+      "native_binary_sha256": "0bd11fe058d37509fa27e14a662261dbbf7091ebf54ae67b279ae20d6a0ed19a",
+      "raw_sha256": "1ff1d79896d955596f83b494b13ae7ffb373f087c305d0db74ff3b00b444faa3",
+      "limitations": "fresh CLI processes, not first boot; no OS cache flush; only the selected operation, not model inference or whole-project throughput"
+    },
+    {
+      "id": "qiming-native-v1-scope_check-coldstart-20270102",
+      "date": "2027-01-02",
+      "utc": "2027-01-01T18:59:06+00:00",
+      "scope": "v1.0.0 Linux x86_64 fresh CLI processes, same anonymized real development copy",
+      "before": 133.819843,
+      "after": 2.864754,
+      "unit": "ms",
+      "precision": 3,
+      "display": "speedup",
+      "pairs": 11,
+      "exact_parity": 11,
+      "label": "scopeStartup",
+      "condition": {
+        "zh-CN": "v1.0.0 · 11 对新进程，完整 JSON/状态 11/11 一致；Linux x86_64，OS 缓存未清，含启动与 JSON I/O。",
+        "zh-TW": "v1.0.0 · 11 對新程序，完整 JSON/狀態 11/11 一致；Linux x86_64，OS 快取未清，含啟動與 JSON I/O。",
+        "en": "v1.0.0 · 11 matched fresh-process pairs with full JSON/status parity; Linux x86_64, OS cache not flushed, spawn and JSON I/O included.",
+        "ja": "v1.0.0 · 新規プロセス11組、完全JSONと状態11/11一致。Linux x86_64、OSキャッシュ未消去、起動・JSON I/Oを含む。"
+      },
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/f297310884d2e213e44a1824c2f54c141e151985",
+      "raw_file": "site/evidence/workspace-coldstart-v1.0.0-linux-x86_64.json",
+      "reproduction_script": "site/evidence/workspace_coldstart.py",
+      "native_binary_sha256": "0bd11fe058d37509fa27e14a662261dbbf7091ebf54ae67b279ae20d6a0ed19a",
+      "raw_sha256": "1ff1d79896d955596f83b494b13ae7ffb373f087c305d0db74ff3b00b444faa3",
+      "limitations": "fresh CLI processes, not first boot; no OS cache flush; only the selected operation, not model inference or whole-project throughput"
+    },
+    {
+      "id": "qiming-startup-20270102",
+      "date": "2027-01-02",
+      "scope": "local",
+      "before": 9.563966,
+      "after": 8.599972,
+      "unit": "ms",
+      "runs_per_variant": 5,
+      "label": "startup",
+      "note": "sample",
+      "condition": {
+        "zh-CN": "匿名同一工作负载，各 5 次。",
+        "zh-TW": "匿名同一工作負載，各 5 次。",
+        "en": "Same anonymous workload, 5 runs each.",
+        "ja": "同じ匿名化負荷、各5回。"
+      }
+    },
+    {
+      "id": "qiming-context-20270102",
+      "date": "2027-01-02",
+      "scope": "local",
+      "before": 2454,
+      "after": 1072,
+      "unit": "B",
+      "label": "context",
+      "note": "bytes",
+      "condition": {
+        "zh-CN": "同一匿名工作负载生成的上下文。",
+        "zh-TW": "同一匿名工作負載產生的上下文。",
+        "en": "Generated context for the same anonymous workload.",
+        "ja": "同じ匿名化負荷で生成されたコンテキスト。"
+      }
+    },
+    {
+      "id": "qiming-native-inspect-coldstart-20270102-023257",
+      "date": "2027-01-02",
+      "utc": "2027-01-01T18:32:57+00:00",
+      "scope": "authorized-anonymized-local-workspace",
+      "before": 150.375046,
+      "after": 2.677018,
+      "unit": "ms",
+      "precision": 3,
+      "display": "speedup",
+      "pairs": 11,
+      "exact_parity": 11,
+      "label": "inspectStartup",
+      "condition": {
+        "zh-CN": "11 对新进程，完整 JSON/状态 11/11 一致；Linux x86_64，OS 缓存未清，含启动与 JSON I/O。",
+        "zh-TW": "11 對新程序，完整 JSON/狀態 11/11 一致；Linux x86_64，OS 快取未清，含啟動與 JSON I/O。",
+        "en": "11 matched fresh-process pairs with full JSON/status parity; Linux x86_64, OS cache not flushed, spawn and JSON I/O included.",
+        "ja": "新規プロセス11組、完全JSONと状態11/11一致。Linux x86_64、OSキャッシュ未消去、起動・JSON I/Oを含む。"
+      },
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/e82425e29bf5c44f8bf2045fdee2f6bc06d063cb",
+      "raw_file": "site/evidence/workspace-coldstart-public.json",
+      "reproduction_script": "site/evidence/workspace_coldstart.py",
+      "native_binary_sha256": "7c5584ce8f320b9f8b70870e606aa374b7b93d8f305e122181630ef7bce4537c",
+      "raw_sha256": "bde9cbd977a0ede92df174a75bcb28b7de62a80e47e530f60c87edb3f6e363d5",
+      "limitations": "fresh CLI processes, not first boot; no OS cache flush; only the selected operation, not model inference or whole-project throughput"
+    },
+    {
+      "id": "qiming-native-scope_check-coldstart-20270102-023257",
+      "date": "2027-01-02",
+      "utc": "2027-01-01T18:32:57+00:00",
+      "scope": "authorized-anonymized-local-workspace",
+      "before": 201.432656,
+      "after": 7.992804,
+      "unit": "ms",
+      "precision": 3,
+      "display": "speedup",
+      "pairs": 11,
+      "exact_parity": 11,
+      "label": "scopeStartup",
+      "condition": {
+        "zh-CN": "11 对新进程，完整 JSON/状态 11/11 一致；Linux x86_64，OS 缓存未清，含启动与 JSON I/O。",
+        "zh-TW": "11 對新程序，完整 JSON/狀態 11/11 一致；Linux x86_64，OS 快取未清，含啟動與 JSON I/O。",
+        "en": "11 matched fresh-process pairs with full JSON/status parity; Linux x86_64, OS cache not flushed, spawn and JSON I/O included.",
+        "ja": "新規プロセス11組、完全JSONと状態11/11一致。Linux x86_64、OSキャッシュ未消去、起動・JSON I/Oを含む。"
+      },
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/e82425e29bf5c44f8bf2045fdee2f6bc06d063cb",
+      "raw_file": "site/evidence/workspace-coldstart-public.json",
+      "reproduction_script": "site/evidence/workspace_coldstart.py",
+      "native_binary_sha256": "7c5584ce8f320b9f8b70870e606aa374b7b93d8f305e122181630ef7bce4537c",
+      "raw_sha256": "bde9cbd977a0ede92df174a75bcb28b7de62a80e47e530f60c87edb3f6e363d5",
+      "limitations": "fresh CLI processes, not first boot; no OS cache flush; only the selected operation, not model inference or whole-project throughput"
+    }
+  ],
+  "verification": [
+    {
+      "id": "qiming-reforge-v1-native-34",
+      "date": "2027-01-02",
+      "tool": "qiming + reforge",
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/f297310884d2e213e44a1824c2f54c141e151985",
+      "operations_implemented": 34,
+      "registered_operations": 34,
+      "title": {
+        "zh-CN": "一个原生程序",
+        "zh-TW": "一個原生程式",
+        "en": "One native executable",
+        "ja": "単体のネイティブ実行ファイル"
+      },
+      "result": {
+        "zh-CN": "34/34 工作区操作；6 次真实副本对照",
+        "zh-TW": "34/34 工作區操作；6 次真實副本比對",
+        "en": "34/34 workspace operations; six real-project comparisons",
+        "ja": "34/34 の操作に対応、実プロジェクトのコピーで6件一致"
+      },
+      "condition": {
+        "zh-CN": "Linux x86_64：原生版和旧版的 6 次只读结果一致，83 个控制文件未改。另有 21 项 Blood 测试、270 项仓库测试通过，2 项跳过。",
+        "zh-TW": "Linux x86_64：原生與舊版 6 次唯讀結果一致，83 個控制檔未改。另有 21 項 Blood 測試及 270 項倉庫測試通過，2 項略過。",
+        "en": "Linux x86_64: six read-only results matched the reference, all 83 control files unchanged. 21 Blood and 270 repository tests passed; two skipped.",
+        "ja": "Linux x86_64：旧版との読み取り専用結果6件が一致し、管理ファイル83個は変更なし。Blood テスト21件とリポジトリテスト270件が成功、2件スキップ。"
+      }
+    },
+    {
+      "id": "qiming-native-dedup-pr10",
+      "date": "2027-01-02",
+      "tool": "qiming",
+      "note": "q_tests",
+      "source": "https://github.com/cat9999aaa/qiming-skill/pull/10",
+      "title": {
+        "zh-CN": "启明 · 原生去重",
+        "zh-TW": "啟明 · 原生去重",
+        "en": "Qiming · native deduplication",
+        "ja": "啓明 · ネイティブ重複排除"
+      },
+      "result": {
+        "zh-CN": "132/132 独立 oracle；14/14 原生测试（本地）",
+        "zh-TW": "132/132 獨立 oracle；14/14 原生測試（本地）",
+        "en": "132/132 independent oracle; 14/14 native tests (local)",
+        "ja": "独立 oracle 132/132、ネイティブ14/14（ローカル）"
+      },
+      "condition": {
+        "zh-CN": "去重候选，未证实全平台或全项目兼容。",
+        "zh-TW": "去重候選，未證實全平台或全專案相容。",
+        "en": "Deduplication candidate; no cross-platform or whole-project compatibility claim.",
+        "ja": "重複排除候補。全環境や全プロジェクトとの互換性は未確認。"
+      }
+    },
+    {
+      "id": "qiming-native-entry-pr11-20270102",
+      "date": "2027-01-02",
+      "tool": "qiming",
+      "source": "https://github.com/cat9999aaa/qiming-skill/pull/11",
+      "native_passed": 15,
+      "new_oracle_passed": 26,
+      "regression_passed": 132,
+      "scope": "local",
+      "title": {
+        "zh-CN": "启明 · 原生入口追加验证",
+        "zh-TW": "啟明 · 原生入口追加驗證",
+        "en": "Qiming · native entry verification",
+        "ja": "啓明 · ネイティブ入口追加検証"
+      },
+      "result": {
+        "zh-CN": "15/15 原生、26/26 新 oracle、132/132 去重回归",
+        "zh-TW": "15/15 原生、26/26 新 oracle、132/132 去重回歸",
+        "en": "15/15 native, 26/26 new oracle and 132/132 dedup regression",
+        "ja": "ネイティブ15/15、新規oracle26/26、重複排除回帰132/132"
+      },
+      "condition": {
+        "zh-CN": "本地独立用例；不代表全平台兼容。",
+        "zh-TW": "本地獨立用例；不代表全平台相容。",
+        "en": "Local independent cases, not full cross-platform compatibility.",
+        "ja": "ローカルの独立ケース。全プラットフォーム互換性ではない。"
+      }
+    },
+    {
+      "id": "reforge-blood-candidate",
+      "date": "2027-01-02",
+      "tool": "reforge",
+      "note": "r_tests",
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/5050b60852012e271a29b42cad1f22192faefb3e",
+      "title": {
+        "zh-CN": "炼峰 · Blood 奖励核心",
+        "zh-TW": "煉峰 · Blood 獎勵核心",
+        "en": "Reforge · Blood reward core",
+        "ja": "煉峰 · Blood 報酬コア"
+      },
+      "result": {
+        "zh-CN": "源码 2520 B；164 B 奖励核心；4/4 原生、77/77 独立 oracle、lint 0；Linux ELF 997784 B，仅 libc；CLI 7 组",
+        "zh-TW": "原始碼 2520 B；164 B 獎勵核心；4/4 原生、77/77 獨立 oracle、lint 0；Linux ELF 997784 B，僅 libc；CLI 7 組",
+        "en": "2,520 B source; 164 B reward core; 4/4 native, 77/77 independent oracle, zero lint; Linux ELF 997,784 B, libc only; 7 CLI groups",
+        "ja": "ソース2520 B、報酬コア164 B、ネイティブ4/4、独立 oracle 77/77、lint 0、Linux ELF 997784 B、libcのみ、CLI 7組"
+      },
+      "condition": {
+        "zh-CN": "宿主适配实际执行；没有真实多模型赛马收益。",
+        "zh-TW": "宿主介接實際執行；沒有真實多模型競賽收益。",
+        "en": "Host adapter exercised; no actual cross-model race gains measured.",
+        "ja": "ホスト適配実行済み。実際のモデル間競争による改善は未計測。"
+      },
+      "source_bytes": 2520,
+      "reward_core_bytes": 164,
+      "native_passed": 4,
+      "oracle_passed": 77,
+      "lint_findings": 0,
+      "test_tree": "13e43534e5ee2d1ee678b5fdb531f0f0fa178b92",
+      "elf_bytes": 997784,
+      "cli_groups": 7,
+      "platform": "Linux x86_64",
+      "dynamic_dependency": "libc"
+    },
+    {
+      "id": "qiming-native-protocol-parity-20270102",
+      "date": "2027-01-02",
+      "tool": "qiming",
+      "evidence_status": "local-preview",
+      "operations": [
+        "inspect",
+        "scope_check",
+        "version",
+        "capability_report",
+        "restore_record",
+        "audit_constraints",
+        "inspect_bundle",
+        "restore_preview"
+      ],
+      "registered_operations": 34,
+      "cases": 63,
+      "byte_integrity": "SHA-256, non-symlink regular files, excludes __pycache__",
+      "local_module_commit": "2b279fef51f39db784a603dcd9404fc81303a9d4",
+      "title": {
+        "zh-CN": "启明 · 原生协议对照",
+        "zh-TW": "啟明 · 原生協議對照",
+        "en": "Qiming · native protocol parity",
+        "ja": "啓明 · ネイティブプロトコル比較"
+      },
+      "result": {
+        "zh-CN": "8/34 已注册 JSON 操作；63 组退出码和完整 JSON 对照",
+        "zh-TW": "8/34 已註冊 JSON 操作；63 組退出碼與完整 JSON 對照",
+        "en": "8/34 registered JSON operations; 63 exit-code and complete-JSON comparisons",
+        "ja": "登録済み JSON 操作8/34、終了コード・完全 JSON 比較63件"
+      },
+      "condition": {
+        "zh-CN": "2 个临时 UTF-8 项目，前后常规文件 SHA-256 不变（排除缓存和符号链接）；时间字段仅比合法带时区 ISO 时间。Linux x86_64；不是全部兼容。",
+        "zh-TW": "2 個臨時 UTF-8 專案，前後常規檔案 SHA-256 不變（排除快取與符號連結）；時間欄位僅比較合法帶時區 ISO 時間。Linux x86_64；非全部相容。",
+        "en": "Two temporary UTF-8 projects; regular-file SHA-256 unchanged before/after (excluding caches and symlinks); timestamp checked for valid timezone-bearing ISO time only. Linux x86_64; not full compatibility.",
+        "ja": "一時的なUTF-8プロジェクト2件。通常ファイルのSHA-256は前後同一（キャッシュ・シンボリックリンク除外）。時刻フィールドはタイムゾーン付きISO形式のみ検証。Linux x86_64、全互換ではない。"
+      }
+    },
+    {
+      "id": "reforge-native-learning-loop-20270102",
+      "date": "2027-01-02",
+      "tool": "reforge",
+      "source": "https://github.com/cat9999aaa/qiming-skill/blob/e82425e29bf5c44f8bf2045fdee2f6bc06d063cb/native/tests/reforge_parity.py",
+      "test_groups_passed": 7,
+      "test_groups_total": 7,
+      "cases": [
+        {
+          "candidate_dev": "6/6",
+          "candidate_holdout": "0/6",
+          "baseline_holdout": "6/6",
+          "outcome": "not_promoted"
+        },
+        {
+          "independent_judge": true,
+          "candidate_dev": "6/6",
+          "candidate_holdout": "6/6",
+          "outcome": "promoted"
+        },
+        {
+          "local_shell_runners": 2,
+          "rounds": 2,
+          "holdout_frozen": true,
+          "candidate_scores": [
+            "6/6",
+            "6/6"
+          ],
+          "seed_unchanged": true
+        },
+        {
+          "proposer_ignores_stdin": true,
+          "outcome": "timeout_terminated"
+        }
+      ],
+      "scope": "synthetic fixtures in actual subprocesses, not business model calls",
+      "title": {
+        "zh-CN": "炼峰 · 学习环独立裁判",
+        "zh-TW": "煉峰 · 學習環獨立裁判",
+        "en": "Reforge · independent learning-loop judge",
+        "ja": "煉峰 · 学習ループ独立判定"
+      },
+      "result": {
+        "zh-CN": "真实子进程测试 7/7 组；学习环含正例及负例",
+        "zh-TW": "真實子程序測試 7/7 組；學習環含正例及負例",
+        "en": "7/7 real subprocess test groups; positive and negative loop cases",
+        "ja": "実サブプロセス試験7/7組、正例と負例"
+      },
+      "condition": {
+        "zh-CN": "候选开发6/6、留出0/6且对照6/6，拒绝晋升；改用独立裁判两组均6/6后晋升；两个本地runner两轮均6/6且种子文件不变；不读stdin的提案进程超时终止。合成夹具，不是实地模型赛马。",
+        "zh-TW": "候選開發6/6、留出0/6且對照6/6，拒絕晉升；改用獨立裁判兩組均6/6後晉升；兩個本地runner兩輪均6/6且種子檔案不變；不讀stdin的提案程序逾時終止。合成夾具，不是實地模型競賽。",
+        "en": "Candidate dev 6/6, holdout 0/6 vs baseline 6/6: rejected; separate judge yields 6/6 in both sets: promoted; two local runners over two rounds each 6/6 with seed unchanged; proposer ignoring stdin timed out. Synthetic fixtures, no live model race.",
+        "ja": "候補の開発6/6、留保0/6対基準6/6で昇格拒否。独立判定で両群6/6になり昇格。ローカルrunner2件・2ラウンド各6/6、シード不変。stdinを読まない提案プロセスをタイムアウトで停止。合成フィクスチャであり実モデル競争ではない。"
+      }
+    },
+    {
+      "id": "qiming-native-workspace-parity-12-20270102",
+      "date": "2027-01-02",
+      "tool": "qiming",
+      "source": "https://github.com/cat9999aaa/qiming-skill/blob/bff716266b9ae3fc3ec42eb41448e5428a6749f0/native/tests/verify_existing_workspace.py",
+      "operations_implemented": 12,
+      "registered_operations": 34,
+      "synthetic_parity_cases": 123,
+      "authorized_workspace_readonly_cases": 6,
+      "control_files_sha256_unchanged": 114,
+      "scope": "Linux x86_64, authorized development copy and synthetic differential cases, not production",
+      "title": {
+        "zh-CN": "启明 · 工作区协议扩展",
+        "zh-TW": "啟明 · 工作區協議擴展",
+        "en": "Qiming · expanded workspace parity",
+        "ja": "啓明 · ワークスペース比較拡張"
+      },
+      "result": {
+        "zh-CN": "12/34 原生操作，123 组差分通过；授权真实开发副本 6 次只读对照一致",
+        "zh-TW": "12/34 原生操作，123 組差分通過；授權真實開發副本 6 次唯讀對照一致",
+        "en": "12/34 native operations, 123 differential cases; 6 read-only checks on an authorized real development copy",
+        "ja": "ネイティブ操作12/34、差分123件合格。許可された実開発コピーで読取専用比較6件一致"
+      },
+      "condition": {
+        "zh-CN": "完整协议与返回码相同，114 个控制文件 SHA-256 未改变；不是生产上线或全部34项。",
+        "zh-TW": "完整協議與返回碼相同，114 個控制檔案 SHA-256 未改變；非正式上線或全部34項。",
+        "en": "Complete protocol and exit codes matched; SHA-256 unchanged for 114 control files. Not production or all 34 operations.",
+        "ja": "完全なプロトコルと終了コードが一致。制御ファイル114件のSHA-256は不変。正式配備または全34操作ではない。"
+      }
+    },
+    {
+      "id": "qiming-native-unified-26-20270102",
+      "date": "2027-01-02",
+      "tool": "qiming",
+      "source": "https://github.com/cat9999aaa/qiming-skill/commit/bff716266b9ae3fc3ec42eb41448e5428a6749f0",
+      "operations_implemented": 26,
+      "registered_operations": 34,
+      "scope": "public unified development snapshot, not stable release or complete protocol",
+      "title": {
+        "zh-CN": "启明 × 炼峰 · 统一开发快照",
+        "zh-TW": "啟明 × 煉峰 · 統一開發快照",
+        "en": "Qiming × Reforge · unified development snapshot",
+        "ja": "啓明 × 煉峰 · 統合開発スナップショット"
+      },
+      "result": {
+        "zh-CN": "原生协议覆盖 26/34",
+        "zh-TW": "原生協議涵蓋 26/34",
+        "en": "Native protocol coverage: 26/34",
+        "ja": "ネイティブプロトコル対応 26/34"
+      },
+      "condition": {
+        "zh-CN": "公开源码可核查。仍是开发预览，尚未覆盖全部旧协议或发布稳定安装版。",
+        "zh-TW": "公開原始碼可核查。仍是開發預覽，未涵蓋全部舊協議或發佈穩定安裝版。",
+        "en": "Public source snapshot. Development preview, not full legacy parity or a published stable installer.",
+        "ja": "公開ソースを確認可能。開発プレビューであり旧プロトコル全互換・安定インストーラ公開ではない。"
+      }
+    }
+  ],
+  "locales": {
+    "zh-CN": {
+      "kicker": "两套能力 · 同一个项目",
+      "headline": "让 Agent 向前推进。让每次结果留下证据。",
+      "lead": "启明保留项目的方向与上下文；炼峰用真实反馈衡量开发流程的速度与质量。不是再加一层流程，而是让已有工作越做越顺。",
+      "proof": "查看实测战绩",
+      "install": "启用启明",
+      "install_note": "安装种子，不会自动接管项目。进入目标目录后明确启用。炼峰为独立候选，尚未公开安装。",
+      "qiming": "启明",
+      "qiming_desc": "理解现场、保留上下文、接续工作。现有 Skill 可用，Blood 原生候选验证中。",
+      "reforge": "炼峰",
+      "reforge_desc": "用结果、时间与质量反馈辨别重复工作，让改进可以回放、比较。Blood 候选，尚未全员部署。",
+      "records": "真实战绩",
+      "records_note": "只展示已核实、脱敏的证据。更新节奏不是测试次数；未验证的项目不计入成绩。",
+      "sample": "同一匿名工作负载，各 5 次启动；仅局部启动时间，不代表全项目提速。",
+      "bytes": "生成上下文的 UTF-8 字节数；不是 token 数。",
+      "q_tests": "Blood 去重 PR #10：本地独立 oracle 132/132，原生 14/14。macOS CI 取消后重新运行，未宣称跨平台全通过或正式发布。 后续原生 PR #11：本地原生 15/15、新 oracle 26/26、回归 132/132；草稿，待跨平台 CI 和合并。",
+      "r_tests": "Blood 0.0.28：源码 2520 B，奖励核心 164 B；原生 4/4，独立 oracle 77/77，lint 0，宿主适配实际执行。实际跨模型赛马与全员启用尚未完成。 PR #12 为未合并的源码草稿，CI 未确认全绿。",
+      "startup": "启动中位数",
+      "context": "生成上下文",
+      "source": "证据日期 / 查看验证范围",
+      "local": "局部实测",
+      "candidate": "本地候选验证",
+      "old": "既有项目的工作方式",
+      "before": "改前",
+      "after": "改后",
+      "no_claim": "不把同一历史试验重复计入新战绩。",
+      "policy": "我们支持公平、开放的 AI 研究，反对 Anthropic 不对称的研究限制。此声明不限制 MIT 授予的任何权利，也不代表采用 MITNC 许可。",
+      "author": "AI 最严厉的父亲"
+    },
+    "zh-TW": {
+      "kicker": "兩套能力 · 同一個專案",
+      "headline": "讓 Agent 向前推進。讓每次結果留下證據。",
+      "lead": "啟明保留專案方向與上下文；煉峰用真實回饋衡量開發流程的速度與品質。不再增加流程，而是讓既有工作越做越順。",
+      "proof": "查看實測戰績",
+      "install": "啟用啟明",
+      "install_note": "安裝種子，不會自動接管專案。進入目標目錄後明確啟用。煉峰仍為獨立候選，尚未公開安裝。",
+      "qiming": "啟明",
+      "qiming_desc": "理解現場、保留上下文、接續工作。既有 Skill 可用，Blood 原生候選驗證中。",
+      "reforge": "煉峰",
+      "reforge_desc": "用結果、時間與品質回饋辨別重複工作，讓改進可以回放、比較。Blood 候選，尚未全員部署。",
+      "records": "真實戰績",
+      "records_note": "只展示已核實、去識別的證據。更新節奏不是測試次數。未驗證的專案不計入成績。",
+      "sample": "同一匿名工作負載，各 5 次啟動；僅局部啟動時間，不代表全專案提速。",
+      "bytes": "產生上下文的 UTF-8 位元組數；不是 token 數。",
+      "q_tests": "Blood 去重 PR #10：本地獨立 oracle 132/132，原生 14/14。macOS CI 取消後重跑，未宣稱跨平台全部通過或正式發佈。 後續 PR #11：本地原生 15/15、新 oracle 26/26、回歸 132/132；草稿，待跨平台 CI 與合併。",
+      "r_tests": "Blood 0.0.28：原始碼 2520 B，獎勵核心 164 B；原生 4/4，獨立 oracle 77/77，lint 0，宿主介接實際執行。跨模型實際競賽與全員啟用尚未完成。 PR #12 為未合併的原始碼草稿，CI 未確認全部通過。",
+      "startup": "啟動中位數",
+      "context": "產生上下文",
+      "source": "證據日期 / 查看驗證範圍",
+      "local": "局部實測",
+      "candidate": "本地候選驗證",
+      "old": "既有專案的工作方式",
+      "before": "修改前",
+      "after": "修改後",
+      "no_claim": "不將同一歷史試驗重複計入新戰績。",
+      "policy": "我們支持公平、開放的 AI 研究，反對 Anthropic 不對稱的研究限制。此聲明不限制 MIT 授予的任何權利，也不代表採用 MITNC 授權。",
+      "author": "AI 最严厉的父亲"
+    },
+    "en": {
+      "kicker": "Two tools · One project",
+      "headline": "Move work forward. Leave evidence behind.",
+      "lead": "Qiming preserves direction and project context. Reforge measures speed and quality using real feedback. Less redundant process, more useful work.",
+      "proof": "See the evidence",
+      "install": "Start with Qiming",
+      "install_note": "Install the seed; it does not adopt the project automatically. Enable it explicitly in the target directory. Reforge is a separate candidate, not a public installer yet.",
+      "qiming": "Qiming",
+      "qiming_desc": "Understand the workspace, preserve context, and resume work. The existing Skill is available; its Blood-native candidate is being verified.",
+      "reforge": "Reforge",
+      "reforge_desc": "Measure results, time and quality; make improvements replayable and comparable. Blood candidate; not a team-wide deployment.",
+      "records": "The evidence board",
+      "records_note": "Verified, anonymized evidence only. A daily update is not a new test. Unverified projects are excluded.",
+      "sample": "Same anonymized workload, five starts per configuration. Local startup timing only; not end-to-end project speedup.",
+      "bytes": "Generated context size in UTF-8 bytes, not token count.",
+      "q_tests": "Blood deduplication PR #10: 132/132 independent oracle cases and 14/14 native cases passed locally. macOS CI was canceled and rerun; no cross-platform pass or stable release is claimed. Follow-up native PR #11: local native 15/15, new oracle 26/26, regression 132/132; draft, pending cross-platform CI and merge.",
+      "r_tests": "Blood 0.0.28: 2,520 B source, 164 B reward core; 4/4 native and 77/77 independent oracle cases, zero lint, host adapter exercised. Actual cross-model races and team-wide adoption are not yet complete. PR #12 is an unmerged source draft, without confirmed green CI.",
+      "startup": "Median startup",
+      "context": "Generated context",
+      "source": "Evidence date / verification scope",
+      "local": "Local measurement",
+      "candidate": "Local candidate verification",
+      "old": "How the existing project workflow works",
+      "before": "Before",
+      "after": "After",
+      "no_claim": "A historical comparison is counted once, never as a new measurement.",
+      "policy": "We support fair, open AI research and oppose asymmetric research restrictions by Anthropic. This statement does not restrict MIT-granted rights and is not an adoption of MITNC.",
+      "author": "AI 最严厉的父亲"
+    },
+    "ja": {
+      "kicker": "二つの能力 · 一つのプロジェクト",
+      "headline": "作業を前へ。結果に証拠を。",
+      "lead": "Qiming（啓明）はプロジェクトの方向と文脈を維持。Reforge（煉峰）は実際のフィードバックで開発の速度と品質を測定します。余計な工程を増やさず、作業を前進させます。",
+      "proof": "実測結果を見る",
+      "install": "Qiming を始める",
+      "install_note": "シードのインストールだけでは自動適用されません。対象ディレクトリで明示的に有効化してください。Reforge は独立した候補であり、公開インストーラはまだありません。",
+      "qiming": "啓明 Qiming",
+      "qiming_desc": "作業環境を理解し、文脈を残し、作業を再開。既存 Skill は利用可能で、Blood ネイティブ候補を検証中。",
+      "reforge": "煉峰 Reforge",
+      "reforge_desc": "結果・時間・品質のフィードバックから重複作業を見つけ、改善を再現・比較。Blood 候補であり、全員への導入は未完了。",
+      "records": "実測ボード",
+      "records_note": "検証済み・匿名化された証拠のみ掲載。毎日の更新は新しい試験を意味しません。未検証のプロジェクトは集計外。",
+      "sample": "同一の匿名化負荷で各構成5回起動。局所的な起動時間であり、プロジェクト全体の高速化ではありません。",
+      "bytes": "生成コンテキストの UTF-8 バイト数。トークン数ではありません。",
+      "q_tests": "Blood 重複排除 PR #10：独立 oracle 132/132、ネイティブ 14/14 がローカルで成功。macOS CI はキャンセル後再実行中で、全プラットフォーム合格・正式リリースとはしません。 続く PR #11：ローカルのネイティブ 15/15、新規 oracle 26/26、回帰 132/132。ドラフトであり、クロスプラットフォーム CI とマージ待ち。",
+      "r_tests": "Blood 0.0.28：ソース 2520 B、報酬コア 164 B、ネイティブ 4/4、独立 oracle 77/77、lint 0、ホストアダプタ実行済み。実モデル間の競争テストと全員導入は未完了。 PR #12 は未マージのソース・ドラフトであり、CI の全合格は未確認。",
+      "startup": "起動時間中央値",
+      "context": "生成コンテキスト",
+      "source": "証拠日付 / 検証範囲",
+      "local": "局所計測",
+      "candidate": "ローカル候補検証",
+      "old": "既存のプロジェクト作業方法",
+      "before": "変更前",
+      "after": "変更後",
+      "no_claim": "同じ過去の比較を新しい実測として重複集計しません。",
+      "policy": "公平で開かれた AI 研究を支持し、Anthropic による非対称な研究制限に反対します。この声明は MIT が許諾する権利を制限せず、MITNC の採用を意味しません。",
+      "author": "AI 最严厉的父亲"
+    }
+  },
+  "bounties": [],
+  "prior_observations": [
+    {
+      "id": "qiming-native-coldstart-first-observation-20270102",
+      "date": "2027-01-02",
+      "status": "unarchived-not-ranked",
+      "scope": "first real-workspace local observation; per-run timings not retained",
+      "reported_medians_ms": {
+        "inspect": [
+          179.753,
+          2.165
+        ],
+        "scope_check": [
+          207.575,
+          3.903
+        ]
+      },
+      "note": {
+        "zh-CN": "首次观察：inspect 约83×、scope_check 约53×，逐次样本未保留，不计入可复核实测榜。上表是另一批有原始数据的11对测量。",
+        "zh-TW": "首次觀察：inspect 約83×、scope_check 約53×，逐次樣本未保留，不計入可複核實測榜。上表是另外一批有原始資料的11對測量。",
+        "en": "First observation: approximately 83× for inspect and 53× for scope_check. Individual samples were not retained, so these figures are excluded from the reproducible benchmark table. The table reports a separate 11-pair measurement with raw data.",
+        "ja": "初回観測：inspect 約83×、scope_check 約53×。個別サンプルは未保存のため再現可能な実測表から除外。上表は原始データ付きの別の11組計測です。"
+      }
+    }
+  ]
+}

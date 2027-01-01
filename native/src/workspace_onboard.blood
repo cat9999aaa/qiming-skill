@@ -1,0 +1,416 @@
+namespace qiming_native.onboard
+
+// Project-local onboarding. All paths supplied by a profile are relative to its
+// owning scope. New resources use exclusive creation; ready user instances are
+// never reseeded by init.
+priv struct Fault { code:str, message:str }
+priv fn bad(s:str)->Fault { Fault{code:"INVALID_INPUT",message:s.clone()} }
+priv fn issue(c:str,s:str)->Fault { Fault{code:c.clone(),message:s.clone()} }
+priv fn q(s:str)->str {std.json.encode(s)}
+priv fn doc(s:str)->std.json.Doc fails {Fault} {try {std.json.Doc.parse(s)?} catch {_ => {fail bad("Malformed JSON")}}}
+priv fn opt(r:std.json.DocNode,k:str)->Option<str> {let .Some(v)=r.get(k) else {return .None};v.as_str()}
+priv fn boolean(r:std.json.DocNode,k:str)->bool fails {Fault} {let .Some(v)=r.get(k) else {return false};let .Some(b)=v.as_bool() else {fail bad("Expected boolean")};b}
+priv fn strfield(r:std.json.DocNode,k:str,def:str)->str fails {Fault} {let .Some(v)=r.get(k) else {return def.clone()};if v.is_null(){return def.clone()};let .Some(s)=v.as_str() else {fail bad("Expected text: $k")};s}
+priv fn getraw(r:std.json.DocNode,k:str,def:str)->str {let .Some(v)=r.get(k) else {return def.clone()};v.encode()}
+priv fn rep(r:std.json.DocNode,k:str,val:str)->str {let a:Vec<str>=[];let it=r.fields();while it.next(r) is .Some(f) {if f.key_str()!=k {a.push("${q(f.key_str())}:${f.value.encode()}")}};a.push("${q(k)}:$val");"{${std.text.join(a,",")}}"}
+priv fn maybe(s:str)->str {if s=="" {"null"} else {q(s)}}
+priv fn external_id(prefix:str)->str needs {std.sys.Random} fails {Fault} {let v=try {std.Uuid.v4()?.text()} catch {_=>{fail bad("Cannot initialize random instance ID")}};"$prefix$v"}
+priv fn bytes(s:str)->std.bytes.Bytes {let b=std.bytes.Bytes.new();b.push_str(s);b}
+priv fn sha(s:str)->str {let b=bytes(s);std.enc.hex_32(std.crypto.sha256(b.view_of()))}
+priv fn directory(p:str)->str {std.path.parent(p) ?? ""}
+priv fn under(p:str,root:str)->bool {p==root || std.path.is_under_in(std.path.host_flavor(),p,root)}
+priv fn relok(p:str)->bool { p!="" && !std.path.is_abs(p) && !p.contains("\\") && !p.split("/").contains("..") && !p.contains("\0") }
+priv fn read(p:str)->str needs {std.sys.Fs} fails {Fault} {try {std.sys.Fs.read_text(p)?} catch {_=>{fail issue("BROKEN_ENTRY","Cannot read UTF-8 file: $p")}}}
+priv fn kind(p:str)->str needs {std.sys.Fs} fails {Fault} {
+    try {match std.sys.Fs.lstat(p)?.kind { .File=>"file",.Dir=>"dir",.Symlink=>"link",_=>"other" }}
+    catch {std.sys.IoError{kind:.NotFound,..}=>"missing",_=>{fail issue("IO_ERROR","Cannot inspect: $p")}}
+}
+priv fn path(root:str,rel:str)->str needs {std.sys.Fs} fails {Fault} {
+    if !relok(rel) {fail issue("PATH_ESCAPE","Unsafe local path: $rel")}
+    let cur=root.clone();let parts=rel.split("/")
+    for i in 0..parts.len(){if parts[i]!="" && parts[i]!="." {cur=std.path.join(cur,parts[i]);let k=kind(cur)?;if k=="link" || k=="other" || (i+1<parts.len() && k=="file"){fail issue("PATH_ESCAPE","Not a local path: $cur")}}}
+    cur
+}
+priv fn mk(p:str) needs {std.sys.Fs} fails {Fault} {try {std.sys.Fs.make_dir_all(p)?} catch {_=>{fail issue("IO_ERROR","Cannot create directory: $p")}}}
+priv fn create(p:str,s:str) needs {std.sys.Fs} fails {Fault} {
+    mk(directory(p))?
+    let fd=try {std.sys.Fs.open_mode_os(std.path.OsPath.from_str(p),.CreateNew,384)?} catch {_=>{fail issue("OWNERSHIP_CONFLICT","Cannot exclusively create: $p")}}
+    let b=bytes(s);try {std.sys.Fs.write_all(fd,b.view_of())?;std.sys.Fs.sync(fd,.Stable)?} catch {_=>{std.sys.close_quiet(move fd);fail issue("IO_ERROR","Cannot write: $p")}}
+    try {std.sys.Fs.close(move fd)?} catch {_=>{fail issue("IO_ERROR","Cannot close: $p")}}
+}
+priv fn swap(p:str,old:str,s:str) needs {std.sys.Fs} fails {Fault} {
+    if kind(p)?!="file" || read(p)?!=old {fail issue("WRITE_CONFLICT","File changed: $p")}
+    let mode=try{std.sys.Fs.lstat(p)?.mode.to_u32() & 511u32}catch{_=>{fail issue("IO_ERROR","Cannot read mode: $p")}}
+    try{let f=std.sys.AtomicFile.create(p,mode)?;try{f.write_all(s)?}catch{e=>{f.abort();fail e}};f.commit_durable(.Stable)?}catch{_=>{fail issue("IO_ERROR","Cannot replace: $p")}}
+}
+priv fn changed(mut c:Vec<str>,p:str,a:str) {c.push("{\"path\":${q(p)},\"action\":${q(a)}}")}
+priv fn put(root:str,rel:str,s:str,strict:bool,mut c:Vec<str>) needs {std.sys.Fs} fails {Fault} {
+    let p=path(root,rel)?;let k=kind(p)?
+    if k=="missing" {create(p,s)?;changed(mut c,p,"created")}
+    else if k!="file" || (strict && read(p)?!=s) {fail issue("WRITE_CONFLICT","Existing content differs: $p")}
+}
+priv fn docpatch_mut(p:str,old:str,data:str,mut c:Vec<str>) needs {std.sys.Fs} fails {Fault} {if old!=data {swap(p,old,data)?;changed(mut c,p,"updated")}}
+priv fn sameval(a:std.json.DocNode,b:std.json.DocNode)->bool {
+    if a.kind()!=b.kind(){return false}
+    if a.is_object(){if a.len()!=b.len(){return false};let cells=a.fields();while cells.next(a) is .Some(f){let .Some(v)=b.get(f.key_str()) else{return false};if !sameval(f.value,v){return false}};return true}
+    if a.is_array(){if a.len()!=b.len(){return false};for i in 0..a.len(){let .Some(x)=a.at(i) else{return false};let .Some(y)=b.at(i) else{return false};if !sameval(x,y){return false}};return true}
+    a.encode()==b.encode()
+}
+priv fn preflight_doc(p:str,data:str) needs {std.sys.Fs} fails {Fault} {
+    if kind(p)?=="missing"{return}
+    if kind(p)?!="file"{fail issue("OWNERSHIP_CONFLICT","Existing control path: $p")}
+    let a=doc(read(p)?)?;let b=doc(data)?
+    if !sameval(a.root(),b.root()){fail issue("OWNERSHIP_CONFLICT","Existing control file differs: $p")}
+}
+priv fn profile_ok(m:std.json.DocNode,p:std.json.DocNode)->bool {
+    if opt(p,"protocol")!=.Some("qiming.profile/1"){return false}
+    let .Some(cols)=p.get("collections") else{return false};let .Some(maps)=p.get("mappings") else{return false};if !cols.is_object() || !maps.is_object(){return false}
+    let fields=cols.fields();while fields.next(cols) is .Some(f){let cfg=f.value;let .Some(roots)=m.get("roots") else{return false};let .Some(alias)=opt(cfg,"root") else{return false};if roots.get(alias).is_none(){return false};if opt(cfg,"mapping") is .Some(mapname){if maps.get(mapname).is_none(){return false}};let codec=opt(cfg,"codec") ?? "json";if codec!="json" && codec!="yaml" && codec!="markdown-frontmatter"{return false};if !relok(opt(cfg,"directory") ?? ".") || !relok(opt(cfg,"pattern") ?? "**/*.json"){return false}}
+    true
+}
+priv fn ownroot(root:str,control:str,m:std.json.DocNode) -> bool needs {std.sys.Fs} {
+    if m.get("project_root") is .Some(v){if !v.is_null(){let .Some(s)=v.as_str() else{return false};if s=="" || std.path.is_abs(s){return false};return (std.path.resolve(std.path.join(control,s)) ?? "")==root}}
+    if (std.path.file_name(control) ?? "")==".qiming"{return directory(control)==root}
+    let candidate="";if m.get("roots") is .Some(roots){let it=roots.fields();while it.next(roots) is .Some(f){if opt(f.value,"location") is .Some(loc){let r=std.path.resolve(std.path.join(control,loc)) ?? "";if r!="" && under(control,r){if candidate!="" && candidate!=r{return false};candidate=r}}}}
+    candidate!="" && candidate==root
+}
+priv fn bootstrap(root:str,control:str,m:std.json.DocNode,p:std.json.DocNode,ii:str,mut c:Vec<str>)->str needs {std.sys.Fs} fails {Fault} {
+    if root==control || !under(control,root) || kind(root)?!="dir" || ii=="" || opt(m,"state")!=.Some("initializing") || opt(m,"protocol")!=.Some("qiming.workspace/1") || !profile_ok(m,p) {fail bad("Invalid bootstrap root, manifest or profile")}
+    let _=path(root,std.path.relative(root,control))?
+    if m.get("project_root").is_some() && !ownroot(root,control,m){fail bad("project_root differs from explicit bootstrap root")}
+    let mp=path(control,"workspace.json")?;let pr=path(control,strfield(m,"profile","profile.json")?)?;let jp=path(control,strfield(m,"init_journal","init.json")?)?
+    if mp==pr || mp==jp || jp==pr {fail bad("Control paths must be distinct")}
+    let initial=rep(m,"project_root",q(std.path.relative(control,root)))
+    if m.get("project_root").is_none() && kind(mp)?=="file" {
+        let old=doc(read(mp)?)?
+        if sameval(old.root(),m) && ownroot(root,control,m) {initial=m.encode()}
+    }
+    let journal="{\"protocol\":\"qiming.initialization/1\",\"initialization_id\":${q(ii)},\"workspace_id\":${getraw(m,"workspace_id","null")},\"stage\":\"discovered\",\"completed\":[\"bootstrap\"],\"initial_manifest\":$initial,\"initial_profile\":${p.encode()}}"
+    preflight_doc(mp,initial)?;preflight_doc(pr,p.encode())?;preflight_doc(jp,journal)?
+    if kind(jp)?=="missing"{create(jp,"$journal\n")?;changed(mut c,jp,"created")}
+    if kind(pr)?=="missing"{create(pr,"${p.encode()}\n")?;changed(mut c,pr,"created")}
+    if kind(mp)?=="missing"{create(mp,"$initial\n")?;changed(mut c,mp,"created")}
+    "{\"manifest_path\":${q(mp)},\"initialization_id\":${q(ii)}}"
+}
+
+priv fn efiles(policy:str)->Vec<str> fails {Fault} {match policy {"all"=>["AGENTS.md","CLAUDE.md","GEMINI.md"],"agents"=>["AGENTS.md"],"none"=>[],_=>{fail bad("Unknown entry policy")}}}
+priv fn hosts(root:str,s:str)->Vec<str> needs {std.sys.Fs} fails {Fault} {
+    let a:Vec<str>=[];if s=="auto"{a.push("codex");for k in ["claude","gemini","cursor","opencode"]{if kind(std.path.join(root,".$k"))?=="dir"{a.push(k.clone())}};return a}
+    for k in s.split(","){if !"codex,claude,gemini,cursor,opencode".split(",").contains(k.clone()){fail bad("Unknown host: $k")};if !a.contains(k.clone()){a.push(k.clone())}};a
+}
+priv struct Write { p:str, before:str, after:str, missing:bool }
+priv fn journal_text(plan:str,steps:Vec<str>,backups:Vec<str>,state:str)->str {
+    "{\"protocol\":\"qiming.journal/1\",\"plan_fingerprint\":${q(sha(plan))},\"plan\":$plan,\"state\":${q(state)},\"steps\":${std.json.encode(steps)},\"created_parents\":[],\"backups\":[${std.text.join(backups,",")}]}\n"
+}
+priv fn entry_apply(root:str,control:str,m:std.json.DocNode,writes:Vec<Write>,mut c:Vec<str>)->str needs {std.sys.Fs,std.sys.Random,std.sys.Clock} fails {Fault}{
+    if writes.len()==0{return ""}
+    let ws=strfield(m,"workspace_id","")?;let profile=read(path(control,strfield(m,"profile","profile.json")?)?)?
+    let selected="";let rr=""
+    if m.get("roots") is .Some(roots){let it=roots.fields();while it.next(roots) is .Some(f){if opt(f.value,"access")==.Some("read-write"){let loc=strfield(f.value,"location","")?;let x=std.path.resolve(std.path.join(control,loc)) ?? "";if x!="" && under(root,x) && (rr=="" || x.len()>rr.len()){selected=f.key_str();rr=x}}}}
+    if rr==""{fail issue("CAPABILITY_MISSING","Project entrypoints have no writable root")}
+    let id=external_id("plan_")?;let at=std.time.format_rfc3339(std.sys.Clock.wall())
+    let planops:Vec<str>=[];let backup:Vec<str>=[];let steps:Vec<str>=[];let stages:Vec<str>=[]
+    let jr=path(control,"operations/$id.json")?
+    for n in 0..writes.len(){let w=writes[n];let stage=".staging/entry-$id-$n";let target=path(root,std.path.relative(root,w.p))?;let prior=if w.missing{"null"}else{q(sha(w.before))}
+        if (w.missing && kind(target)?!="missing") || (!w.missing && (kind(target)?!="file" || read(target)?!=w.before)){fail issue("WRITE_CONFLICT","Entry changed: $target")}
+        let action=if w.missing{"create"}else{"replace"}
+        planops.push("{\"action\":${q(action)},\"content_ref\":${q(stage)},\"desired_sha256\":${q(sha(w.after))},\"expected_sha256\":$prior,\"target\":{\"kind\":\"file\",\"path\":${q(std.path.relative(rr,w.p))},\"root\":${q(selected)}}}")
+        let staged=path(control,stage)?;create(staged,w.after)?;stages.push(staged)
+        if w.missing{backup.push("null")}else{let b=path(control,"operations/$id.bak-$n")?;create(b,w.before)?;backup.push(q(b))}
+        steps.push("pending")
+    }
+    let plan="{\"changes\":[${std.text.join(planops,",")}],\"created_at\":${q(at)},\"expected_outcome\":null,\"intent_ref\":\"refresh-project-startup\",\"parents_to_create\":[],\"plan_id\":${q(id)},\"profile_sha256\":${q(sha(profile))},\"protocol\":\"qiming.plan/1\",\"workspace_id\":${q(ws)}}"
+    let last=journal_text(plan,steps,backup,"prepared");create(jr,last)?
+    for n in 0..writes.len(){
+        let w=writes[n]
+        let failure=try{let t=path(root,std.path.relative(root,w.p))?;if w.missing{create(t,w.after)?}else{swap(t,w.before,w.after)?};""}catch{Fault{message,..}=>message.clone()}
+        if failure!=""{fail issue("RECOVERY_REQUIRED","$failure; journal: $jr")}
+        let before=if w.missing{"null"}else{q(sha(w.before))}
+        c.push("{\"path\":${q(w.p)},\"before_sha256\":$before,\"after_sha256\":${q(sha(w.after))}}")
+        steps[n]="done";let next=journal_text(plan,steps,backup,if n+1==writes.len(){"completed"}else{"applying"})
+        swap(jr,last,next)?;last=next
+    }
+    for fp in stages {try{std.sys.Fs.remove(fp)?}catch{_=>()}}
+    jr
+}
+priv fn entries(root:str,control:str,m:std.json.DocNode,mut c:Vec<str>)->str needs {std.sys.Fs,std.sys.Random,std.sys.Clock} fails {Fault} {
+    let policy=if m.get("extensions") is .Some(x){opt(x,"entry_policy") ?? "all"}else{"all"}
+    let files=efiles(policy)?;let ws=opt(m,"workspace_id") ?? ""
+    let r=std.path.relative(root,control);let start=opt(m,"workspace_entry") ?? "START.md";let conv=opt(m,"conventions") ?? "conventions.md"
+    let .Some(inst)=m.get("instance") else{fail bad("Missing instance")}
+    let entry=strfield(inst,"entry","")?
+    let mark="<!-- qiming:entry:start -->";let end="<!-- qiming:entry:end -->"
+    let state=path(control,"project-entrypoints.json")?;let sr=strfield(m,"startup_context","startup.md")?;let context_path=path(control,sr)?
+    let basename=std.path.file_name(root) ?? ""
+    let context=if kind(context_path)?=="file"{read(context_path)?}else{"项目：$basename。职责、关键偏好和长期约束从本项目实际资料确认后写在这里；当前目标与进展见短入口。\n"}
+    if context.contains(mark) || context.contains(end) || context.len()>12000{fail bad("Invalid local startup summary")}
+    let context_text=context.replace("\r\n","\n").trim_end()
+    let old=if kind(state)?=="missing"{"{}"}else{read(state)?};let od=doc(old)?
+    if old!="{}" && (opt(od.root(),"workspace_id")!=.Some(ws.clone()) || od.root().get("blocks").is_none()){fail issue("OWNERSHIP_CONFLICT","Project entrypoint owner differs")}
+    let blocks:Vec<str>=[];let writes:Vec<Write>=[]
+    let all:Vec<str>=["AGENTS.md","CLAUDE.md","GEMINI.md"]
+    for f in all {
+        let enabled=files.contains(f.clone());let p=std.path.join(root,f);let k=kind(p)?
+        let saved=if od.root().get("blocks") is .Some(z){opt(z,f) ?? ""}else{""}
+        if !enabled && saved=="" && k!="file"{continue}
+        let _=path(root,f)?
+        let content=if k=="file"{read(p)?}else if k=="missing"{""}else{fail issue("WRITE_CONFLICT","Cannot safely open project entry: $p")}
+        let block=match f {"CLAUDE.md"=>"$mark\n@AGENTS.md\n$end","GEMINI.md"=>"$mark\n@./AGENTS.md\n$end",_=>"$mark\n## 启明项目入口\n\n工作区 `$ws`；权威清单 `$r/workspace.json`。当前任务与状态见 `$r/$start`；需要约定或管理工具时按需读取 `$r/$conv`、`$r/$entry`。普通问答直接回答，不扫描全库。项目及独立子项目的资料、身份和授权各自独立。\n\n“会员”是持续维护的独立对象，不是付费订阅。工作状态、决策、实际验收和可复用成果留在对应记录；临时偏好不自动升级为永久约束。用项目原则、可测目标和最小实证决定取舍。未验证保持未验证，凭据只保存引用。\n\n### 本项目关键上下文\n\n来源：`$r/$sr`。在来源文件维护此摘要，再运行本实例的 `refresh_context` 刷新本区块；本区块之外的项目指令原样保留。\n\n$context_text\n$end"}
+        let next=content.clone()
+        if content.contains(mark) || content.contains(end){
+            if content.count(mark)!=1 || content.count(end)!=1{fail issue("WRITE_CONFLICT","Modified project entry markers: $p")}
+            let begin=std.text.find(content,mark) ?? content.len();let finish=std.text.find(content,end) ?? 0
+            if finish<begin{fail issue("WRITE_CONFLICT","Reversed entry markers: $p")}
+            let e=finish+end.len();let cur=content[begin..e].clone().replace("\r\n","\n")
+            if (!enabled || cur!=block) && (saved=="" || saved!=sha(cur)){fail issue("WRITE_CONFLICT","User-modified or unowned generated region: $p")}
+            let replacement=if enabled{block.clone()}else{""};next="${content[0..begin]}$replacement${content[e..content.len()]}"
+        }else if enabled{next=if content==""{"$block\n"}else{"$content\n\n$block\n"}}
+        if enabled{blocks.push("${q(f)}:${q(sha(block))}")}
+        if content!=next{writes.push(Write{p:p.clone(),before:content.clone(),after:next.clone(),missing:k=="missing"})}
+    }
+    let saved="{\"protocol\":\"qiming.project-entrypoints/1\",\"workspace_id\":${q(ws)},\"source\":${q(sr)},\"source_sha256\":${q(sha(context))},\"blocks\":{${std.text.join(blocks,",")}}}"
+    if kind(context_path)?=="missing"{writes.push(Write{p:context_path.clone(),before:"",after:context.clone(),missing:true})}
+    if kind(state)?=="missing" || !sameval(od.root(),doc(saved)?.root()){writes.push(Write{p:state.clone(),before:old.clone(),after:"$saved\n",missing:kind(state)?=="missing"})}
+    entry_apply(root,control,m,writes,mut c)?
+}
+priv fn verify_ready(control:str,m:std.json.DocNode)->str needs {std.sys.Fs} fails {Fault} {
+    let .Some(inst)=m.get("instance") else {fail issue("BROKEN_ENTRY","Missing instance binding")}
+    let p=path(control,strfield(inst,"manifest","")?)?
+    let e=path(control,strfield(inst,"entry","")?)?
+    let base=directory(p);let it=doc(read(p)?)?
+    if opt(it.root(),"protocol")!=.Some("qiming.instance/1") || opt(inst,"id")!=opt(it.root(),"instance_id") || kind(e)?!="file" {fail issue("BROKEN_ENTRY","Instance entry or ID mismatch")}
+    if kind(path(control,strfield(m,"workspace_entry","START.md")?)?)?!="file" || kind(path(control,strfield(m,"conventions","conventions.md")?)?)?!="file"{fail issue("BROKEN_ENTRY","Missing workspace entries")}
+    if it.root().get("resources") is .Some(resources){for i in 0..resources.len(){let .Some(row)=resources.at(i) else{fail bad("Invalid instance resource")};if boolean(row,"required")? && kind(path(base,strfield(row,"path","")?)?)?!="file"{fail issue("BROKEN_ENTRY","Required instance resource missing")}}}
+    e
+}
+priv fn resource(base:str,rel:str,data:str,purpose:str,origin:str,required:bool,mut files:Vec<str>,mut c:Vec<str>) needs {std.sys.Fs} fails {Fault} {
+    put(base,rel,data,true,mut c)?
+    files.push("{\"path\":${q(rel)},\"purpose\":${q(purpose)},\"required\":$required,\"sha256\":${q(sha(data))},\"origin\":$origin}")
+}
+priv fn material(root:str,mp:str,ar:std.json.DocNode,ii:str,mut c:Vec<str>)->str needs {std.sys.Fs,std.sys.Random,std.sys.Clock} fails {Fault} {
+    let control=directory(mp);let raw=read(mp)?;let md=doc(raw)?;let m=md.root()
+    if opt(m,"protocol")!=.Some("qiming.workspace/1") || !ownroot(root,control,m){fail bad("Invalid workspace identity or root")}
+    let p=doc(read(path(control,strfield(m,"profile","profile.json")?)?)?)?
+    if !profile_ok(m,p.root()) {fail bad("Invalid workspace profile")}
+    let x=doc(getraw(ar,"instance_manifest","{}"))?;let im=x.root()
+    if !im.is_object(){fail bad("instance_manifest must be an object")}
+    if opt(m,"state")==.Some("ready"){let e=verify_ready(control,m)?;let .Some(inst)=m.get("instance") else{fail bad("Invalid binding")};if opt(im,"instance_id").is_some() && opt(im,"instance_id")!=opt(inst,"id"){fail issue("WRITE_CONFLICT","Existing instance ID differs")};let _=entries(root,control,m,mut c)?;return "{\"instance_entry\":${q(e)},\"already_materialized\":true}"}
+    if opt(m,"state")!=.Some("initializing"){fail issue("RECOVERY_REQUIRED","Workspace is not initializing")}
+    let ws=strfield(m,"workspace_id","")?;if ws==""{fail bad("Missing workspace ID")}
+    let jp=path(control,strfield(m,"init_journal","init.json")?)?;let jb=read(jp)?;let jd=doc(jb)?;let j=jd.root()
+    if ii=="" || opt(j,"initialization_id")!=.Some(ii.clone()) || opt(j,"workspace_id")!=.Some(ws.clone()){fail issue("WRITE_CONFLICT","Initialization ID or workspace differs")}
+    let writable=false
+    if m.get("roots") is .Some(roots){let it=roots.fields();while it.next(roots) is .Some(f){if opt(f.value,"access")==.Some("read-write"){let loc=strfield(f.value,"location","")?;let rp=std.path.resolve(std.path.join(control,loc)) ?? "";if rp!="" && under(control,rp){writable=true}}}}
+    if !writable{fail issue("CAPABILITY_MISSING","No writable root contains control directory")}
+    let id=strfield(im,"instance_id","ins_${sha("$ws:$ii")}")?;if id==""{fail bad("Invalid instance ID")}
+    let base=path(control,"qiming-user")?
+    let plans=doc(getraw(ar,"resource_plan","[]"))?;let plan=plans.root()
+    if !plan.is_array(){fail bad("resource_plan must be array")}
+    let overrides:Map<str,str>=Map.new();let names=qiming_native.onboard_seed.paths()
+    for i in 0..plan.len(){let .Some(row)=plan.at(i) else{fail bad("Invalid resource plan")};let src=strfield(row,"source","")?;let dest=strfield(row,"path","")?;let _=path(base,dest)?;if !relok(src) || "SKILL.md,instance.json,agents/openai.yaml".split(",").contains(dest.clone()) || overrides.contains(dest){fail issue("PATH_ESCAPE","Ambiguous or unsafe resource")};if !qiming_native.onboard_seed.paths().contains(src.clone()){fail issue("BROKEN_ENTRY","Source not in embedded native seed: $src")};if opt(row,"sha256")!=.Some(sha(qiming_native.onboard_seed.text(src))) && (qiming_native.onboard_seed.legacy_text(src)=="" || opt(row,"sha256")!=.Some(sha(qiming_native.onboard_seed.legacy_text(src)))){fail issue("STALE_SOURCE","Source hash mismatch")};if !names.contains(dest.clone()){names.push(dest.clone())};overrides.insert(dest,row.encode())}
+    let items:Vec<str>=[]
+    let en="---\nname: qiming-user\ndescription: Project-local Qiming workspace entry. Use only in its owning project.\n---\n\n# 本项目的启明实例\n\n工作区：$ws。已安装的原生可执行程序 `qiming` 是工具入口；无需 Python、npm 或安装 Skill。先读 [短入口](../START.md)，按需读[简中](references/quickstart.md)、[繁中](references/quickstart.zh-TW.md)、[English](references/quickstart.en.md)、[日本語](references/quickstart.ja.md)。程序调用 `qiming --stdin`，协议 qiming.tool/1。升级保留本地修改。\n"
+    resource(base,"SKILL.md",en,"entry",q("generated-for-workspace"),true,mut items,mut c)?
+    resource(base,"agents/openai.yaml","policy:\n  allow_implicit_invocation: true\n","project-invocation",q("generated-for-workspace"),true,mut items,mut c)?
+    for name in names {
+        let details=doc(overrides.get(name) ?? "{}")?;let r=details.root()
+        let src=strfield(r,"source",name)?;let pur=strfield(r,"purpose","method-or-contract")?
+        let req=if r.get("required").is_some(){boolean(r,"required")?}else{true}
+        let origin="{\"source\":${q(src)},\"license\":${getraw(r,"license",q("source-package"))}}"
+        let legacy=qiming_native.onboard_seed.legacy_text(src);let data=if legacy!="" && opt(r,"sha256")==.Some(sha(legacy)){legacy.clone()}else{qiming_native.onboard_seed.text(src)};resource(base,name,data,pur,origin,req,mut items,mut c)?
+    }
+    let short=strfield(m,"workspace_entry","START.md")?;let conventions=strfield(m,"conventions","conventions.md")?
+    if short==conventions || short=="workspace.json" || conventions=="workspace.json"{fail issue("WRITE_CONFLICT","Conflicting workspace entry paths")}
+    put(control,short,"# 当前工作区\n\n工作区 ID：$ws。当前目标与下一步由正在执行的工作记录维护；尚未提供时保持未知。\n\n用户实例：[SKILL.md](qiming-user/SKILL.md)。本地结构：[profile.json](profile.json)。\n\n原生命令：`qiming --help`；程序接入：`qiming --stdin`。不需要 Python 或 npm。\n",false,mut c)?
+    put(control,conventions,"# 本地约定\n\n此文件记录经用户确认或实际工作验证的稳定偏好。初始结构由 profile.json 解释；未有证据的领域词汇、分类和状态保持待定。修改范围、原因与验证应留在工作或演化记录。\n",false,mut c)?
+    let info="{\"protocol\":\"qiming.instance/1\",\"instance_id\":${q(id)},\"instance_version\":${getraw(im,"instance_version",q("1.0.0"))},\"workspace_manifest\":\"../workspace.json\",\"resources\":[${std.text.join(items,",")}],\"dependencies\":${getraw(im,"dependencies","[]")},\"seed_origin\":${getraw(im,"seed_origin","{\"name\":\"qiming-native\",\"version\":\"0.1.0-dev\"}")},\"seed_version\":\"0.1.0-dev\",\"seed_package_sha256\":${q(qiming_native.onboard_seed.digest())}}\n"
+    put(base,"instance.json",info,true,mut c)?
+    let brief=strfield(m,"startup_context","startup.md")?
+    let base_name=std.path.file_name(root) ?? ""
+    put(control,brief,"项目：$base_name。原生工具用 `qiming`（如 `qiming --stdin`）；无需 Python、npm 或安装 Skill。当前目标和进展见短入口。\n",false,mut c)?
+    let step=doc(rep(m,"state",q("ready")))?;let s2=doc(rep(step.root(),"instance","{\"id\":${q(id)},\"entry\":\"qiming-user/SKILL.md\",\"manifest\":\"qiming-user/instance.json\"}"))?
+    let s3=doc(rep(s2.root(),"workspace_entry",q(short)))?;let ready=rep(s3.root(),"conventions",q(conventions))
+    docpatch_mut(mp,raw,"$ready\n",mut c)?
+    let j2=doc(rep(j,"stage",q("active")))?;let saved=rep(j2.root(),"completed","[\"bootstrap\",\"materialize\",\"validate\",\"activate\"]")
+    docpatch_mut(jp,jb,"$saved\n",mut c)?
+    let rd=doc(ready)?;let e=verify_ready(control,rd.root())?;let _=entries(root,control,rd.root(),mut c)?
+    "{\"instance_entry\":${q(e)},\"instance_manifest\":${q(std.path.join(base,"instance.json"))},\"already_materialized\":false}"
+}
+
+priv fn take_lock(control:str) -> str needs {std.sys.Fs} fails {Fault}{
+    if kind(path(control,"migration.json")?)?!="missing"{fail issue("RECOVERY_REQUIRED","Incomplete migration blocks new writes")}
+    let p=path(control,"operations/.lock")?
+    if kind(p)?!="missing"{fail issue("LOCKED","Existing operation lock: $p")}
+    let host=try{std.sys.Fs.read_text("/proc/sys/kernel/hostname")?.trim()}catch{_=>"unknown"}
+    create(p,"{\"host\":${q(host)},\"pid\":${std.os.current_pid()},\"run_id\":\"native-onboard\"}\n")?;p
+}
+priv fn drop_lock(p:str) needs {std.sys.Fs} {try{std.sys.Fs.remove(p)?}catch{_=>()}}
+priv fn project_scope(r:str)->str needs {std.sys.Fs} fails {Fault} {if r==""{fail bad("Missing project root")};let p=std.path.resolve(r) ?? "";if p=="" || kind(p)?!="dir"{fail bad("Choose an existing project directory")};p}
+priv fn bind_hosts(root:str,control:str,m:std.json.DocNode,selected:Vec<str>,policy:str,mut c:Vec<str>)->str needs {std.sys.Fs} fails {Fault} {
+    let rows:Vec<str>=[];let .Some(inst)=m.get("instance") else{fail bad("Missing instance")};let entry=path(control,strfield(inst,"entry","")?)?;let source=directory(entry);let leaf=std.path.file_name(source) ?? ""
+    for host in selected {
+        if policy=="none" || (policy=="agents" && (host=="claude" || host=="gemini")) {rows.push("{\"host\":${q(host)},\"status\":\"manual-entry\",\"method\":\"manual\"}");continue}
+        let h=if host=="codex"{".agents"}else{".$host"};let pn=path(root,"$h/skills")?;let dest=std.path.join(pn,leaf)
+        let k=kind(dest)?;let method="symlink"
+        if k=="missing" {mk(pn)?;try{std.sys.Fs.symlink(std.path.relative(pn,source),dest)?}catch{_=>{fail issue("BINDING_CONFLICT","Cannot create selected host binding: $dest")}};changed(mut c,dest,"bound-symlink")}
+        else if k=="link" && (std.path.resolve(dest) ?? "")==source {}
+        else if k=="dir" && kind(path(dest,"instance.json")?)?=="file" && read(path(dest,"instance.json")?)?==read(path(source,"instance.json")?)? {
+            let d=doc(read(path(source,"instance.json")?)?)?;let .Some(rs)=d.root().get("resources") else{fail issue("BINDING_CONFLICT","Missing resource inventory")}
+            for i in 0..rs.len(){let .Some(rr)=rs.at(i) else{fail bad("Invalid resource")};let rel=strfield(rr,"path","")?;let p1=path(source,rel)?;let p2=path(dest,rel)?;if read(p1)?!=read(p2)?{fail issue("BINDING_CONFLICT","Modified copied host binding: $dest")}};method="copy"
+        } else {fail issue("BINDING_CONFLICT","Host binding already belongs to another instance: $dest")}
+        rows.push("{\"host\":${q(host)},\"binding_path\":${q(dest)},\"instance_id\":${getraw(inst,"id","null")},\"status\":\"bound\",\"method\":${q(method)}}")
+    }
+    "[${std.text.join(rows,",")}]"
+}
+priv fn secret_match(s:str)->bool{
+    let data=bytes(s);let b=data.view_of()
+    let prefixes=["sk-","ghp_","github_pat_","AKIA","xoxb-","xoxa-","xoxp-","xoxr-","xoxs-"]
+    for pref in prefixes{let at=0u64;while at<s.len(){let off=std.text.find_from(s,pref,at) ?? s.len();if off==s.len(){break};let pos=off+pref.len();let e=pos;while e<s.len(){let n=b[e];let valid=if pref=="AKIA"{std.text.is_ascii_upper(n)||std.text.is_ascii_digit(n)}else if pref=="ghp_"{std.text.is_ascii_alnum(n)}else{std.text.is_ascii_alnum(n)||n==95||n==45};if !valid{break};e+=1};let mn=if pref=="AKIA"{16u64}else if pref.starts_with("xox"){15u64}else{20u64};if e-pos>=mn{return true};at=pos}}
+    if s.contains("-----BEGIN ") && s.contains("PRIVATE KEY-----"){return true}
+    if s.starts_with("http://") || s.starts_with("https://"){
+        let parsed:Option<std.url.Url>=try{.Some(std.url.parse(s)?)}catch{_=>.None}
+        if parsed is .Some(url){if url.username()!="" || url.password()!=""{return true}}
+        let qm=std.text.find(s,"?") ?? s.len();if qm<s.len(){let end=std.text.find_from(s,"#",qm) ?? s.len();let query=s[qm+1..end].clone();let at=0u64;while at<query.len(){let prior=at;let z:Option<std.url.Param>=try{.Some(std.url.next_param(query,mut at)?)}catch{_=>.None};if z is .Some(par){let k=std.text.ascii_lower_str(par.key).replace("-","_");if "password,passwd,secret,token,api_key,access_key,private_key,client_secret,otp_seed,recovery_codes,key,sig,signature,access_token,auth,authorization".split(",").contains(k){return true}};if at<=prior{break}}}}
+    false
+}
+priv fn manifest_context(mp:str)->(str,str,str) needs {std.sys.Fs} fails {Fault}{
+    if mp=="" {fail bad("Missing workspace_manifest")}
+    let full=std.path.normalize(if std.path.is_abs(mp){mp.clone()}else{std.path.join(std.path.resolve(".") ?? "",mp)})
+    let ctrl=directory(full);if kind(full)?!="file" || kind(ctrl)?!="dir"{fail issue("PATH_ESCAPE","Unsafe workspace entry")}
+    let m=doc(read(full)?)?;let declared=strfield(m.root(),"project_root","")?
+    let root=""
+    if declared!=""{if std.path.is_abs(declared){fail bad("Invalid manifest project root")};root=project_scope(std.path.join(ctrl,declared))?}
+    else if (std.path.file_name(ctrl) ?? "")==".qiming"{root=directory(ctrl)}
+    else if m.root().get("roots") is .Some(roots){let it=roots.fields();while it.next(roots) is .Some(f){if opt(f.value,"location") is .Some(loc){let rr=std.path.resolve(std.path.join(ctrl,loc)) ?? "";if rr!="" && under(ctrl,rr){if root!="" && root!=rr{fail bad("Ambiguous custom workspace root")};root=rr}}}}
+    if root=="" || !under(ctrl,root) || full!=path(root,std.path.relative(root,full))?{fail bad("Unsafe workspace manifest")}
+    (root,ctrl,full)
+}
+priv fn initialize(ar:std.json.DocNode,mut c:Vec<str>)->str needs {std.sys.Fs,std.sys.Random,std.sys.Clock} fails {Fault} {
+    let root=project_scope(strfield(ar,"root",".")?)?;let control=path(root,".qiming")?;let mp=path(control,"workspace.json")?
+    let exists=kind(mp)?=="file";let ck=kind(control)?;if ck!="missing" && ck!="dir"{fail bad("Invalid control directory")}
+    let preset=strfield(ar,"preset","general")?;let profile=qiming_native.onboard_seed.profile(preset);if profile==""{fail bad("Unknown preset")}
+    let policy=strfield(ar,"entry","all")?;let _=efiles(policy)?
+    let goal=strfield(ar,"goal","")?;let name=strfield(ar,"name","")?;if (ar.get("goal").is_some() && getraw(ar,"goal","null")!="null" && goal.trim()=="") || std.text.char_count(goal)>2000{fail bad("Expected a nonempty short goal")}
+    for text in [goal.clone(),name.clone()]{if secret_match(text){fail issue("SECRET_VALUE_FORBIDDEN","Use references rather than embedded credentials")}}
+    let chosen=hosts(root,strfield(ar,"hosts","auto")?)?;let dry=boolean(ar,"dry_run")?
+    let saved="";let iid=""
+    if exists{saved=read(mp)?;let m=doc(saved)?;if !ownroot(root,control,m.root()) || opt(m.root(),"protocol")!=.Some("qiming.workspace/1"){fail bad("Foreign workspace identity")};profile=read(path(control,strfield(m.root(),"profile","profile.json")?)?)?}
+    else if ck=="dir"{let contents=try{std.sys.Fs.list(control)?}catch{_=>{fail bad("Cannot inspect control directory")}};if contents.len()>0 {let j=doc(read(path(control,"init.json")?)?)?;if opt(j.root(),"protocol")!=.Some("qiming.initialization/1"){fail issue("OWNERSHIP_CONFLICT","Unrecognized initialization")};saved=getraw(j.root(),"initial_manifest","");profile=getraw(j.root(),"initial_profile","");iid=strfield(j.root(),"initialization_id","")?;if saved=="" || profile=="" || iid==""{fail bad("Incomplete initialization marker")}}}
+    let ready=false
+    if saved!=""{let d=doc(saved)?;let m=d.root();let pr=doc(profile)?;if !ownroot(root,control,m) || !profile_ok(m,pr.root()){fail bad("Invalid saved workspace or profile")};if opt(m,"state")!=.Some("ready") && opt(m,"state")!=.Some("initializing"){fail bad("Workspace requires repair")};let ex=doc(getraw(m,"extensions","{}"))?;policy=strfield(ex.root(),"entry_policy","all")?;let setup=doc(getraw(ex.root(),"onboarding","{}"))?;ready=opt(m,"state")==.Some("ready") && (ex.root().get("onboarding").is_none() || boolean(setup.root(),"complete")?);if !ready && ex.root().get("onboarding").is_some(){goal=strfield(setup.root(),"goal","")?;name=strfield(setup.root(),"name","")?}}
+    let files=efiles(policy)?;let pf=doc(profile)?
+    if dry{let acts:Vec<str>=[];for f in files{let k=kind(std.path.join(root,f))?;let action=if k=="missing"{"create"}else{"inspect-and-preserve"};acts.push("{\"path\":${q(f)},\"action\":${q(action)}}")};return "{\"dry_run\":true,\"already_initialized\":$exists,\"root\":${q(root)},\"entry_policy\":${q(policy)},\"root_entry_files\":${std.json.encode(files)},\"root_file_actions\":[${std.text.join(acts,",")}],\"collections\":${getraw(pf.root(),"collections","{}")},\"hosts\":${std.json.encode(chosen)}}"}
+    if !exists {
+        if saved==""{let ws=external_id("ws_")?;iid=external_id("init_")?;saved="{\"protocol\":\"qiming.workspace/1\",\"workspace_id\":${q(ws)},\"state\":\"initializing\",\"workspace_entry\":\"START.md\",\"conventions\":\"conventions.md\",\"profile\":\"profile.json\",\"init_journal\":\"init.json\",\"roots\":{\"project\":{\"location\":\"..\",\"access\":\"read-write\"}},\"extensions\":{\"entry_policy\":${q(policy)},\"onboarding\":{\"goal\":${maybe(goal)},\"name\":${maybe(name)},\"complete\":false}}}"}
+        let md=doc(saved)?;let _=bootstrap(root,control,md.root(),pf.root(),iid,mut c)?
+    }
+    let lock=take_lock(control)?;defer drop_lock(lock)
+    let m0=doc(read(mp)?)?;if !ready && iid==""{let j=doc(read(path(control,strfield(m0.root(),"init_journal","init.json")?)?)?)?;iid=strfield(j.root(),"initialization_id","")?}
+    let none=doc("{}")?;let _=material(root,mp,none.root(),iid,mut c)?
+    let raw=read(mp)?;let md=doc(raw)?;let m=md.root()
+    if !ready {
+        let .Some(cols)=pf.root().get("collections") else{fail bad("Collections missing")}
+        let it=cols.fields();while it.next(cols) is .Some(f){let cfg=f.value;let .Some(alias)=opt(cfg,"root") else{continue};if m.get("roots") is .Some(roots){if roots.get(alias) is .Some(rc){let loc=strfield(rc,"location","")?;let rr=std.path.resolve(std.path.join(control,loc)) ?? "";if rr!="" && under(rr,root){let rel=strfield(cfg,"directory",".")?;let target=std.path.normalize(std.path.join(rr,rel));if under(target,control) && target!=control{mk(path(control,std.path.relative(control,target))?)?}}}}}
+        if goal!="" {let wp=path(control,"work/w-0001.json")?;if kind(wp)?=="missing"{put(control,"work/w-0001.json","{\"id\":\"w-0001\",\"type\":\"work\",\"name\":${q(goal)},\"summary\":${q(goal)},\"status\":\"open\",\"scope\":\"workspace\",\"lifecycle\":\"maintained\",\"next\":\"继续当前目标，先核验已有材料。\",\"acceptance\":[],\"events\":[]}\n",true,mut c)?};let start=path(control,strfield(m,"workspace_entry","START.md")?)?;let old=read(start)?;if !old.contains("(work/w-0001.json)") && opt(doc(read(wp)?)?.root(),"name")==.Some(goal.clone()){docpatch_mut(start,old,"$old\n## 当前任务\n\n[当前目标](work/w-0001.json)：$goal\n",mut c)?}}
+    }
+    put(control,".gitignore","index.sqlite*\noperations/\n.staging/\n.materialize/\n.host-entry-staging/\n__pycache__/\n",false,mut c)?
+    let _=entries(root,control,m,mut c)?;let bound=bind_hosts(root,control,m,chosen,policy,mut c)?
+    if !ready && m.get("extensions") is .Some(ext){if ext.get("onboarding") is .Some(setup){let updated=rep(m,"extensions",rep(ext,"onboarding",rep(setup,"complete","true")));docpatch_mut(mp,raw,"$updated\n",mut c)?}}
+    let inst=doc(getraw(m,"instance","{}"))?
+    "{\"workspace_id\":${getraw(m,"workspace_id","null")},\"instance_id\":${getraw(inst.root(),"id","null")},\"already_initialized\":$ready,\"created\":${!exists},\"entry_policy\":${q(policy)},\"root_entry_files\":${std.json.encode(files)},\"bound_hosts\":$bound,\"warnings\":[],\"next_steps\":[\"Read .qiming/START.md\"]}"
+}
+// Host discovery views never repair files, bind, or run another agent.
+priv fn instruction(host:str)->str {match host{"claude"=>"CLAUDE.md","gemini"=>"GEMINI.md",_=>"AGENTS.md"}}
+priv fn filehash(p:str)->str needs {std.sys.Fs} fails {Fault} {try{std.enc.hex_32(std.crypto.sha256(std.sys.Fs.read(p)?))}catch{_=>{fail issue("IO_ERROR","Cannot hash: $p")}}}
+priv fn diag_value(code:str,msg:str,p:str)->str {"{\"code\":${q(code)},\"message\":${q(msg)},\"locator\":${q(p)},\"retryable\":false,\"details\":{}}"}
+priv fn validation(control:str,m:std.json.DocNode)->str needs {std.sys.Fs} fails {Fault}{
+    let warnings:Vec<str>=[];let .Some(ins)=m.get("instance") else{fail bad("Missing instance")};let ip=path(control,strfield(ins,"manifest","")?)?;let d=doc(read(ip)?)?;let base=directory(ip)
+    let pf=doc(read(path(control,strfield(m,"profile","profile.json")?)?)?)?;if !profile_ok(m,pf.root()){fail bad("Invalid workspace profile")}
+    let _=verify_ready(control,m)?
+    if d.root().get("resources") is .Some(resources){for i in 0..resources.len(){let .Some(rr)=resources.at(i) else{fail bad("Invalid resource")};if !boolean(rr,"required")?{continue};let name=strfield(rr,"path","")?;let p=path(base,name)?;let actual=filehash(p)?;if opt(rr,"sha256")!=.Some(actual.clone()){
+        let dd=doc(diag_value("LOCAL_MODIFICATION","Resource differs from its recorded fingerprint: $name",p))?;let w=doc(rep(dd.root(),"severity",q("warning")))?;let h=doc(rep(w.root(),"hint",q("Local customization is preserved; this does not verify the changed content. Review it before execution or upgrade.")))?;warnings.push(rep(h.root(),"details","{\"expected_sha256\":${getraw(rr,"sha256","null")},\"actual_sha256\":${q(actual)}}"))}}}
+    "[${std.text.join(warnings,",")}]"
+}
+priv fn binding_preview(root:str,ctrl:str,full:str,m:std.json.DocNode,host:str,host_root:str)->str needs {std.sys.Fs} fails {Fault}{
+    let _=hosts(root,host)?;if host=="auto" || host.contains(","){fail bad("Specify one host")}
+    let resolved=std.path.resolve(host_root) ?? "";if resolved!=root{return "{\"status\":\"conflict\",\"reason\":\"outside-project\",\"source_path\":null,\"binding_path\":null}"}
+    if opt(m,"state")!=.Some("ready") || m.get("instance").is_none(){return "{\"status\":\"partial\",\"source_path\":null,\"binding_path\":null,\"reason\":\"user-instance-not-ready\"}"}
+    let ds=try{validation(ctrl,m)?}catch{Fault{code,message}=>{return "{\"status\":\"conflict\",\"source_path\":null,\"binding_path\":null,\"reason\":\"instance-validation-failed\",\"diagnostics\":[${diag_value(code,message,full)}]}"}}
+    let .Some(inst)=m.get("instance") else{fail bad("Missing instance")}
+    let source=path(ctrl,strfield(inst,"entry","")?)?;let ip=path(ctrl,strfield(inst,"manifest","")?)?;let dir=directory(source);let leaf=std.path.file_name(dir) ?? "";let h=if host=="codex"{".agents"}else{".$host"}
+    let binding=std.path.join(root,"$h/skills/$leaf");let ins=std.path.join(root,instruction(host));let hash=filehash(ip)?
+    "{\"status\":\"ok\",\"host\":${q(host)},\"workspace_manifest\":${q(full)},\"instance_id\":${getraw(inst,"id","null")},\"source_path\":${q(source)},\"source_directory\":${q(dir)},\"binding_path\":${q(binding)},\"instruction_path\":${q(ins)},\"source_fingerprint\":${q(hash)},\"validation_diagnostics\":$ds,\"method\":\"symlink-or-copy\",\"note\":\"Binding contains only discoverability; keep authority in the user instance\"}"
+}
+priv fn incomplete(reason:str)->str {"{\"status\":\"incomplete\",\"reason\":${q(reason)}}"}
+priv fn startup_view(root:str,ctrl:str,m:std.json.DocNode,host:str)->str needs {std.sys.Fs} fails {Fault}{
+    let ext=doc(getraw(m,"extensions","{}"))?;let files=efiles(strfield(ext.root(),"entry_policy","all")?)?;let name=instruction(host);let p=std.path.join(root,name);let mark="<!-- qiming:entry:start -->";let end="<!-- qiming:entry:end -->"
+    if !files.contains(name.clone()){
+        if kind(p)?=="file"{let text=read(p)?;if text.contains(mark)||text.contains(end){return "{\"status\":\"incomplete\",\"reason\":\"disabled-entry-still-present\",\"locator\":${q(p)},\"hint\":\"Run refresh_context for an owned generated region; reconcile an edited or untracked region without removing user rules.\"}"}}
+        return "{\"status\":\"manual-entry\",\"reason\":\"entry-file-disabled\",\"hint\":\"Read the project START.md and instance SKILL.md explicitly; automatic startup is not configured for this host.\"}"
+    }
+    let over=std.path.join(root,"AGENTS.override.md");if host=="codex" && kind(over)?!="missing" {if kind(over)?!="file" || read(over)?!="" {return "{\"status\":\"incomplete\",\"reason\":\"project-instruction-shadowed\",\"locator\":${q(over)}}"}}
+    let sp=path(ctrl,"project-entrypoints.json")?;let state=if kind(sp)?=="missing"{doc("{}")?}else{doc(read(sp)?)?};if state.root().len()>0 && opt(state.root(),"workspace_id")!=opt(m,"workspace_id"){return incomplete("invalid-startup-context")}
+    let src=path(ctrl,strfield(m,"startup_context","startup.md")?)?;let ctx=if kind(src)?=="file"{read(src)?}else{""};if ctx.contains(mark)||ctx.contains(end)||ctx.len()>12000{return incomplete("invalid-startup-context")}
+    let saved=doc(getraw(state.root(),"blocks","{}"))?
+    let names:Vec<str>=if name=="AGENTS.md"{[name.clone()]}else{["AGENTS.md",name.clone()]}
+    for file in names{let fp=path(root,file)?;if kind(fp)?!="file"{return incomplete("project-instruction-missing")};let body=read(fp)?;if !body.contains(mark)&&!body.contains(end){return incomplete("project-instruction-missing")};if body.count(mark)!=1 || body.count(end)!=1{return incomplete("invalid-startup-context")};let i=std.text.find(body,mark) ?? body.len();let j=std.text.find(body,end) ?? 0;if i>j{return incomplete("invalid-startup-context")};let segment=body[i..j+end.len()].clone().replace("\r\n","\n");if opt(saved.root(),file)!=.Some(sha(segment)){return incomplete("project-instruction-edited-or-untracked")}
+        let suffix=ctx.replace("\r\n","\n").trim_end();if file=="AGENTS.md" && kind(src)?=="file" && !segment.ends_with("$suffix\n$end"){return "{\"status\":\"stale-context\",\"reason\":\"startup-context-changed\"}"}
+    }
+    if kind(src)?!="file"||opt(state.root(),"source_sha256")!=.Some(sha(ctx)){return "{\"status\":\"stale-context\",\"reason\":\"startup-context-changed\"}"}
+    "{\"status\":\"ok\",\"context_coverage\":{\"generated_context\":\"current\",\"short_entry\":\"not_checked\",\"linked_records\":\"not_checked\",\"summary_accuracy\":\"not_checked\"}}"
+}
+priv fn copy_matches(source:str,binding:str,fingerprint:str)->bool needs {std.sys.Fs} fails {Fault}{
+    if kind(binding)?!="dir"{return false};let ip=path(binding,"instance.json")?;if kind(ip)?!="file" || filehash(ip)?!=fingerprint{return false}
+    let d=doc(read(ip)?)?;let .Some(rs)=d.root().get("resources") else{return false}
+    for i in 0..rs.len(){let .Some(row)=rs.at(i) else{return false};let name=strfield(row,"path","")?;let p=path(binding,name)?;let s=path(source,name)?;if kind(p)?!="file"||kind(s)?!="file"||filehash(p)?!=filehash(s)?{return false}}
+    true
+}
+priv fn binding_status(root:str,ctrl:str,full:str,m:std.json.DocNode,host:str)->str needs {std.sys.Fs} fails {Fault}{
+    let pv=doc(binding_preview(root,ctrl,full,m,host,root)?)?;let pr=pv.root();let ag=std.path.join(root,"AGENTS.md");let size=if kind(ag)?=="file"{read(ag)?.len()}else{0u64}
+    if opt(pr,"status")!=.Some("ok"){return rep(pr,"instruction_bytes","$size")}
+    let binding=strfield(pr,"binding_path","")?;let source=strfield(pr,"source_directory","")?;let fingerprint=strfield(pr,"source_fingerprint","")?;let inst=getraw(pr,"instance_id","null");let pathfield=getraw(pr,"instruction_path","null")
+    let startup=doc(try{startup_view(root,ctrl,m,host)?}catch{_=>incomplete("invalid-startup-context")})?;let stat=opt(startup.root(),"status") ?? ""
+    let merged=doc(rep(startup.root(),"binding_path",q(binding)))?;let row=doc(rep(merged.root(),"instance_id",inst))?
+    if stat=="manual-entry"{return row.root().encode()}
+    let safe=try{let _=path(root,std.path.relative(root,directory(binding)))?;true}catch{_=>false};if !safe{return "{\"status\":\"stale-or-conflicting\",\"binding_path\":${q(binding)},\"instance_id\":$inst}"}
+    let exists=if kind(binding)?=="link"{(std.path.resolve(binding) ?? "")!=""}else{kind(binding)?!="missing"}
+    if opt(startup.root(),"reason")==.Some("disabled-entry-still-present"){return rep(row.root(),"instruction_path",pathfield)}
+    if !exists{return "{\"status\":\"not-bound\",\"binding_path\":${q(binding)},\"instance_id\":$inst}"}
+    if stat!="ok" && stat!="ok_with_warnings"{return rep(row.root(),"instruction_path",pathfield)}
+    let method=if kind(binding)?=="link" && (std.path.resolve(binding) ?? "")==source{"symlink"}else if try{copy_matches(source,binding,fingerprint)?}catch{_=>false}{"copy"}else{""}
+    if method==""{return "{\"status\":\"stale-or-conflicting\",\"binding_path\":${q(binding)},\"instance_id\":$inst}"}
+    let bs=if method=="copy"{"bound-copy"}else{"bound"};"{\"status\":${q(bs)},\"instruction_bytes\":$size,\"method\":${q(method)},\"binding_path\":${q(binding)},\"instance_id\":$inst,\"source_fingerprint\":${q(fingerprint)},\"validation_diagnostics\":${getraw(pr,"validation_diagnostics","[]")},\"context_coverage\":${getraw(startup.root(),"context_coverage","{}")}}"
+}
+
+priv fn run(op:str,mp:str,ar:std.json.DocNode,mut c:Vec<str>)->str needs {std.sys.Fs,std.sys.Random,std.sys.Clock} fails {Fault} {
+    if op=="init"{if strfield(ar,"root","")?==""{fail bad("Missing root")};return initialize(ar,mut c)?}
+    if op=="bootstrap"{let root=project_scope(strfield(ar,"root","")?)?;let cs=strfield(ar,"control_dir","")?;let abs=std.path.normalize(if std.path.is_abs(cs){cs.clone()}else{std.path.join(std.path.resolve(".") ?? "",cs)});let .Some(m)=ar.get("manifest") else{fail bad("Missing manifest")};let .Some(p)=ar.get("profile") else{fail bad("Missing profile")};return bootstrap(root,abs,m,p,strfield(ar,"initialization_id","")?,mut c)?}
+    if op=="binding_preview" || op=="binding_status"{let (root,ctrl,full)=manifest_context(mp)?;let m=doc(read(full)?)?;let h=strfield(ar,"host","")?;if op=="binding_preview"{return binding_preview(root,ctrl,full,m.root(),h,strfield(ar,"host_root","")?)?};return binding_status(root,ctrl,full,m.root(),h)?}
+    if op=="materialize" || op=="bind" || op=="refresh_context"{
+        let (root,ctrl,full)=manifest_context(mp)?
+        let m=doc(read(full)?)?;if opt(m.root(),"protocol")!=.Some("qiming.workspace/1"){fail bad("Unsupported workspace protocol")}
+        let lock=take_lock(ctrl)?;defer drop_lock(lock)
+        if op=="materialize"{return material(root,full,ar,strfield(ar,"initialization_id","")?,mut c)?}
+        if opt(m.root(),"state")!=.Some("ready"){fail issue("BROKEN_ENTRY","Workspace is not ready")}
+        let _=verify_ready(ctrl,m.root())?
+        let policy=if m.root().get("extensions") is .Some(ex){opt(ex,"entry_policy") ?? "all"}else{"all"}
+        let fs=efiles(policy)?
+        if op=="refresh_context"{let jr=entries(root,ctrl,m.root(),mut c)?;let cov=if fs.len()>0{"current"}else{"not_configured"};return "{\"journal_ref\":${maybe(jr)},\"entrypoints\":${std.json.encode(fs)},\"context_coverage\":{\"generated_context\":${q(cov)},\"short_entry\":\"not_checked\",\"linked_records\":\"not_checked\",\"summary_accuracy\":\"not_checked\"}}"}
+        let h=strfield(ar,"host","")?;if h=="auto" || h.contains(","){fail bad("Specify one host")};let hs=hosts(root,h)?;let _=entries(root,ctrl,m.root(),mut c)?;let result=doc(bind_hosts(root,ctrl,m.root(),hs,policy,mut c)?)?;let .Some(row)=result.root().at(0) else{fail bad("Missing host")};return row.encode()
+    }
+    fail bad("Unsupported operation")
+}
+priv fn emit(id:str,op:str,mp:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {
+    let c:Vec<str>=[];let status="ok".clone();let code:u8=0;let diags="[]".clone()
+    let result=try{if op=="upgrade_preview" || op=="upgrade" {upgrade_request(op,mp,args,mut c)?}else{run(op,mp,args,mut c)?}}catch{Fault{code:key,message}=>{if key=="INVALID_INPUT"{code=2;status="error"}else{code=3;status="conflict"};diags="[{\"code\":${q(key)},\"message\":${q(message)},\"retryable\":false,\"details\":{}}]";"null"}}
+    let changed_json="[${std.text.join(c,",")}]";if (op=="upgrade_preview"||op=="upgrade")&&status=="ok"{let d=try{std.json.Doc.parse(result)?}catch{_=>{return 2}};status=(opt(d.root(),"status") ?? "error").clone();diags=getraw(d.root(),"diagnostics","[]");changed_json=getraw(d.root(),"changed","[]");result=getraw(d.root(),"result","null");code=if status=="ok"||status=="ok_with_warnings"{0u8}else if status=="partial"{4u8}else if status=="conflict"{3u8}else{2u8}}
+    if op=="binding_preview" && status=="ok" {let d=try{std.json.Doc.parse(result)?}catch{_=>{return 2}};let st=opt(d.root(),"status") ?? "ok";if st=="partial" || st=="conflict"{status=st.clone();code=if st=="partial"{4}else{3};diags=getraw(d.root(),"diagnostics","[]")}}
+    std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${q(id)},\"status\":${q(status)},\"result\":$result,\"diagnostics\":$diags,\"changed\":$changed_json,\"run_id\":null}\n")?;code
+}
+pub fn protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {emit(id,op,manifest,args)?}
+pub fn dispatch(args:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Random,std.sys.Clock} fails {std.sys.IoError} {
+    if args.len()<1 || args[0]!="init"{return 2};let pairs:Vec<str>=[];let used:Set<str>=Set.new();let i=1u64
+    while i<args.len(){let arg=args[i].clone();i+=1;if arg=="--help" || arg=="-h"{std.sys.Stdio.write_out("qiming init [--root PATH] [--preset general|dev|writing] [--goal TEXT] [--name TEXT] [--hosts auto|codex,claude,gemini,cursor,opencode] [--entry all|agents|none] [--dry-run]\n")?;return 0};if arg=="--dry-run"{pairs.push("\"dry_run\":true");continue};if !"--root,--preset,--name,--goal,--hosts,--entry".split(",").contains(arg.clone()) || i>=args.len() || !used.insert(arg.clone()){std.sys.Stdio.eprintln("Invalid or duplicate init option: $arg");return 2};let key=std.text.strip_prefix(arg,"--") ?? "";pairs.push("${q(key)}:${q(args[i])}");i+=1}
+    if !used.contains("--root"){pairs.push("\"root\":\".\"")};let d=try{std.json.Doc.parse("{${std.text.join(pairs,",")}}")?}catch{_=>{return 2}};emit("init","init","",d.root())?
+}
+

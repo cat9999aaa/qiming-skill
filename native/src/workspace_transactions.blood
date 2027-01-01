@@ -1,0 +1,176 @@
+namespace qiming_native.transactions
+priv fn plan_id_ok(s:str)->bool {
+    if !std.text.starts_with(s,"plan_")||s.len()<13||s.len()>133{return false}
+    for i in 5..s.len(){let v=std.text.byte(s,i);if !((v>=65&&v<=90)||(v>=97&&v<=122)||(v>=48&&v<=57)||v==95||v==45){return false}}
+    true
+}
+priv fn new_plan(c:Ctx,a:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Clock,std.sys.Random} fails {std.sys.IoError} {
+    let md=try{std.json.Doc.parse(c.manifest)?}catch{_=>{fail why("SCHEMA_INVALID")}}
+    if fld(md.root(),"state")=="repair_required"{fail why("RECOVERY_REQUIRED")}
+    if fld(a,"expected_profile_sha256")!=qiming_native.worklogtx.sha(c.profilebytes){fail why("WRITE_CONFLICT")}
+    let .Some(ch)=a.get("changes")else{fail why("INVALID_INPUT")};let .Some(intent)=a.get("intent_ref")else{fail why("INVALID_INPUT")}
+    let xs=entries(c,ch)?;let seen:Set<str> = Set.new();let dirs:Vec<str> = [];let maxd=0u64
+    for x in xs{
+        if current(x.path)?!=x.old{fail why("WRITE_CONFLICT")};let _=stage(c,x)?
+        for d in parents(x){if seen.insert(d.clone()){dirs.push(d.clone());maxd=if std.text.count(d,"/")>maxd{std.text.count(d,"/")}else{maxd}}}
+    }
+    dirs.sort();let output:Vec<str> = [];for depth in 0..(maxd+1){for d in dirs{if std.text.count(d,"/")==depth{output.push(d.clone())}}}
+    let uuid=try{std.Uuid.v4()?.text()}catch{_=>{fail why("IO_ERROR")}}
+    let ts=std.time.format_rfc3339(std.sys.Clock.wall())
+    let value="{\"protocol\":\"qiming.plan/1\",\"plan_id\":\"plan_$uuid\",\"workspace_id\":${q(c.id)},\"created_at\":${q(ts)},\"profile_sha256\":${q(qiming_native.worklogtx.sha(c.profilebytes))},\"intent_ref\":${intent.encode()},\"changes\":${ch.encode()},\"parents_to_create\":${std.json.encode(output)},\"expected_outcome\":null}"
+    qiming_native.worklogtx.ok(value,"[]")
+}
+priv struct Journal {plan:str,fp:str,state:str,steps:Vec<str>,made:Vec<str>,backups:Vec<Option<str>>}
+priv fn save(j:Journal,path:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let bytes="{\"protocol\":\"qiming.journal/1\",\"plan_fingerprint\":${q(j.fp)},\"plan\":${j.plan},\"state\":${q(j.state)},\"steps\":${std.json.encode(j.steps)},\"created_parents\":${std.json.encode(j.made)},\"backups\":${std.json.encode(j.backups)}}\n"
+    atomic(path,std.bytes.of_str(bytes),384)?
+}
+priv fn stringlist(n:std.json.DocNode,k:str)->Vec<str> fails {std.sys.IoError}{
+    let out:Vec<str> = [];let .Some(ls)=n.get(k)else{fail why("SCHEMA_INVALID")}
+    if !ls.is_array(){fail why("SCHEMA_INVALID")}
+    for i in 0..ls.len(){let .Some(x)=ls.at(i)else{fail why("SCHEMA_INVALID")};let .Some(v)=x.as_str()else{fail why("SCHEMA_INVALID")};out.push(v)}
+    out
+}
+priv fn load_j(c:Ctx,jp:str)->Journal needs {std.sys.Fs} fails {std.sys.IoError}{
+    let _=current(jp)?;let doc=try{std.json.Doc.parse(std.sys.Fs.read_text(jp)?)?}catch{_=>{fail why("SCHEMA_INVALID")}}
+    if !qiming_native.logcheck.unique(doc.root())||fld(doc.root(),"protocol")!="qiming.journal/1"{fail why("SCHEMA_INVALID")}
+    let n=doc.root();let .Some(p)=n.get("plan")else{fail why("SCHEMA_INVALID")};let .Some(ba)=n.get("backups")else{fail why("SCHEMA_INVALID")}
+    let fp=fld(n,"plan_fingerprint");let pid=fld(p,"plan_id")
+    if !plan_id_ok(pid)||jp!=std.path.join(c.base,"operations/$pid.json")||fp!=qiming_native.worklogtx.sha(canonical(p))||fld(p,"workspace_id")!=c.id{fail why("WRITE_CONFLICT")}
+    let bs:Vec<Option<str>> = [];if !ba.is_array(){fail why("SCHEMA_INVALID")}
+    for i in 0..ba.len(){let .Some(x)=ba.at(i)else{fail why("SCHEMA_INVALID")};if x.is_null(){bs.push(.None)}else{
+        let b=std.path.join(c.base,"operations/$pid.bak-$i");if x.as_str()!=.Some(b.clone()){fail why("PATH_ESCAPE")};bs.push(.Some(b))
+    }}
+    Journal{plan:canonical(p),fp:fp,state:fld(n,"state"),steps:stringlist(n,"steps")?,made:stringlist(n,"created_parents")?,backups:bs}
+}
+priv fn guards(c:Ctx,p:std.json.DocNode) needs {std.sys.Fs} fails {std.sys.IoError}{
+    if p.get("guards") is .Some(g){if !g.is_array(){fail why("INVALID_INPUT")}
+        for i in 0..g.len(){let .Some(one)=g.at(i)else{fail why("INVALID_INPUT")};let .Some(t)=one.get("target")else{fail why("INVALID_INPUT")};let path=path_target(c,t,false)?
+            if current(path)?!=raw(one,"expected_sha256","null"){fail why("WRITE_CONFLICT")}
+        }
+    }
+}
+priv fn marker(c:Ctx,p:std.json.DocNode,jp:str,make:bool) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let .Some(m)=p.get("migration")else{return};if !m.is_object(){return}
+    let path=std.path.join(c.base,"migration.json")
+    if make {
+        let s="{\"protocol\":\"qiming.migration/1\",\"plan_id\":${q(fld(p,"plan_id"))},\"journal_ref\":${q(jp)},\"affected_collections\":${raw(m,"affected_collections","[]")},\"old_profile_sha256\":${raw(m,"old_profile_sha256","null")},\"new_profile_sha256\":${raw(m,"new_profile_sha256","null")}}\n"
+        newbytes(path,std.bytes.of_str(s))?
+    }else if qiming_native.worklogtx.exists(path){
+        let _=current(path)?;let doc=try{std.json.Doc.parse(std.sys.Fs.read_text(path)?)?}catch{_=>{fail why("RECOVERY_REQUIRED")}}
+        if fld(doc.root(),"plan_id")!=fld(p,"plan_id"){fail why("RECOVERY_REQUIRED")}
+        std.sys.Fs.remove(path)?;std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(c.base))?
+    }
+}
+priv fn includes(xs:Vec<str>,v:str)->bool {for x in xs{if x==v{return true}};false}
+priv fn change_entry(p:str,b:str,a:str)->str{"{\"path\":${q(p)},\"before_sha256\":$b,\"after_sha256\":$a}"}
+priv fn steps(c:Ctx,p:std.json.DocNode,xs:Vec<Item>,j:Journal,jp:str,back:bool)->qiming_native.worklogtx.Reply needs {std.sys.Fs} fails {std.sys.IoError} {
+    let info=j.clone();let diff:Vec<str> = [];let allowed=stringlist(p,"parents_to_create")?
+    if info.steps.len()!=xs.len()||info.backups.len()!=xs.len(){fail why("SCHEMA_INVALID")}
+    for i in 0..xs.len(){let x=xs[i].clone();let h=current(x.path)?;if h!=x.old&&h!=x.next{fail why("WRITE_CONFLICT")}
+        if back&&h!=x.old&&x.old!="null"{if info.backups[i] is .Some(bp){if current(bp)?!=x.old{fail why("WRITE_CONFLICT")}}else{fail why("WRITE_CONFLICT")}}
+    }
+    for n in 0..xs.len(){
+        let i=if back{xs.len()-n-1}else{n};let x=xs[i].clone();let actual=current(x.path)?
+        let want=if back{x.old.clone()}else{x.next.clone()}
+        if actual==want{if !back{info.steps[i]="done"};continue}
+        if actual!=(if back{x.next.clone()}else{x.old.clone()}){fail why("WRITE_CONFLICT")}
+        let b:Vec<u8> = []
+        if back{
+            if info.backups[i] is .Some(bp){if current(bp)?!=x.old{fail why("WRITE_CONFLICT")};b=std.sys.Fs.read(bp)?}else if x.old!="null"{fail why("SCHEMA_INVALID")}
+        }else{
+            b=stage(c,x)?
+            for dir in parents(x){
+                if !includes(allowed,dir){fail why("WRITE_CONFLICT")}
+                std.sys.Fs.create_dir_mode(dir,448)?;info.made.push(dir.clone());save(info,jp)?
+            }
+        }
+        change_target(x,b,want=="null")?;diff.push(change_entry(x.path,actual,want))
+        if !back{info.steps[i]="done";info.state="applying";save(info,jp)?}
+    }
+    if back{
+        let i=info.made.len();while i>0{i-=1;let d=info.made[i].clone()
+            if !includes(allowed,d){fail why("PATH_ESCAPE")}
+            let anchored=false;for x in xs{if std.path.is_under_in(std.path.host_flavor(),x.path,d){anchored=true}}
+            if !anchored{fail why("PATH_ESCAPE")}
+            if qiming_native.worklogtx.exists(d){let st=std.sys.Fs.lstat(d)?;if st.kind is .Dir && std.sys.Fs.resolve(d)?==d && std.sys.Fs.list(d)?.len()==0{std.sys.Fs.remove(d)?}}
+        }
+        info.state="rolled_back"
+    }else{info.state="completed"}
+    save(info,jp)?;marker(c,p,jp,false)?
+    let result=if back{"{\"journal_ref\":${q(jp)},\"state\":\"rolled_back\"}"}else{"{\"journal_ref\":${q(jp)},\"steps\":${std.json.encode(info.steps)}}"}
+    qiming_native.worklogtx.ok(result,"[${std.text.join(diff,",")}]")
+}
+priv fn guarded_apply(c:Ctx,p:std.json.DocNode,jp:str) -> qiming_native.worklogtx.Reply needs {std.sys.Fs} fails {std.sys.IoError}{
+    if fld(p,"protocol")!="qiming.plan/1"||fld(p,"workspace_id")!=c.id{fail why("WRITE_CONFLICT")}
+    if qiming_native.worklogtx.exists(std.path.join(c.base,"migration.json")){fail why("RECOVERY_REQUIRED")}
+    let encoded=canonical(p);let fp=qiming_native.worklogtx.sha(encoded)
+    if qiming_native.worklogtx.exists(jp){let j=load_j(c,jp)?;if j.fp!=fp{fail why("WRITE_CONFLICT")}
+        if j.state=="completed"{return qiming_native.worklogtx.ok("{\"journal_ref\":${q(jp)},\"steps\":${std.json.encode(j.steps)},\"already_completed\":true}","[]")}
+        fail why("RECOVERY_REQUIRED")
+    }
+    if fld(p,"profile_sha256")!=qiming_native.worklogtx.sha(c.profilebytes){fail why("WRITE_CONFLICT")}
+    let _=stringlist(p,"parents_to_create")?;guards(c,p)?
+    let .Some(ch)=p.get("changes")else{fail why("INVALID_INPUT")};let xs=entries(c,ch)?
+    for x in xs{if current(x.path)?!=x.old{fail why("WRITE_CONFLICT")};let _=stage(c,x)?}
+    let j=Journal{plan:encoded,fp:fp,state:"prepared",steps:[],made:[],backups:[]}
+    let pid=fld(p,"plan_id");let ops=std.path.join(c.base,"operations")
+    for i in 0..xs.len(){let x=xs[i].clone()
+        j.steps.push("pending")
+        if x.act!="create"{let dest=std.path.join(ops,"$pid.bak-$i");let b=std.sys.Fs.read(x.path)?;if q(shab(b))!=x.old{fail why("WRITE_CONFLICT")};newbytes(dest,b)?;j.backups.push(.Some(dest))}else{j.backups.push(.None)}
+    }
+    save(j,jp)?;marker(c,p,jp,true)?
+    steps(c,p,xs,j,jp,false)?
+}
+priv fn recover(c:Ctx,jp:str,mode:str)->qiming_native.worklogtx.Reply needs {std.sys.Fs} fails {std.sys.IoError}{
+    let j=load_j(c,jp)?
+    let doc=try{std.json.Doc.parse(j.plan)?}catch{_=>{fail why("SCHEMA_INVALID")}};let p=doc.root()
+    let .Some(ch)=p.get("changes")else{fail why("SCHEMA_INVALID")};let xs=entries(c,ch)?
+    if mode=="inspect"{let actual:Vec<str> = [];for x in xs{let h=current(x.path)?;actual.push(if h==x.old{"old"}else if h==x.next{"desired"}else{"changed"})}
+        return qiming_native.worklogtx.ok("{\"journal_ref\":${q(jp)},\"state\":${q(j.state)},\"targets\":${std.json.encode(actual)}}","[]")
+    }
+    if mode=="resume"&&j.state=="completed"{return qiming_native.worklogtx.ok("{\"journal_ref\":${q(jp)},\"already_completed\":true}","[]")}
+    if mode=="resume"{guards(c,p)?}
+    steps(c,p,xs,j,jp,mode=="rollback")?
+}
+priv fn with_lock(c:Ctx,args:std.json.DocNode,op:str)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Clock,std.sys.Env} fails {std.sys.IoError} {
+    let ops=std.path.join(c.base,"operations");let jp="";let run_id="reconcile";let mode=fld(args,"mode")
+    if op=="apply"{let .Some(p)=args.get("plan")else{fail why("INVALID_INPUT")};run_id=fld(p,"plan_id");if !plan_id_ok(run_id){fail why("INVALID_INPUT")};jp=std.path.join(ops,"$run_id.json")}
+    else {
+        jp=fld(args,"journal_ref");if !qiming_native.worklogtx.exists(jp)||std.sys.Fs.resolve(jp)?!=jp||par(jp)!=ops{fail why("PATH_ESCAPE")}
+        if mode!="inspect"&&mode!="resume"&&mode!="rollback"{fail why("INVALID_INPUT")}
+        if mode=="inspect"{return recover(c,jp,mode)?}
+    }
+    safe_dir(ops)?;let lock=std.path.join(ops,".lock");let (pid,_)=std.sys.Fs.temp_seed("qiming-tx")
+    let host=std.sys.Env.hostname()?;let at=std.time.format_rfc3339(std.sys.Clock.wall())
+    let ls="{\"host\":${q(host)},\"pid\":$pid,\"run_id\":${q(run_id)},\"created_at\":${q(at)}}"
+    try{newbytes(lock,std.bytes.of_str(ls))?}catch{e=>{if qiming_native.worklogtx.exists(lock){fail why("LOCKED")};fail e}}
+    let r=try{
+        if op=="apply"{let .Some(p)=args.get("plan")else{fail why("INVALID_INPUT")};guarded_apply(c,p,jp)?}else{recover(c,jp,mode)?}
+    }catch{e=>{
+        let problem=bad(e)
+        if qiming_native.worklogtx.exists(jp){
+            problem.result="{\"journal_ref\":${q(jp)}}"
+            if !(e.kind is .Invalid){problem=qiming_native.worklogtx.problem(4,"RECOVERY_REQUIRED","Operation was interrupted; inspect the journal before resuming.");problem.result="{\"journal_ref\":${q(jp)}}"}
+        }
+        problem
+    }}
+    std.sys.Fs.remove(lock)?;r
+}
+pub fn perform(manifest:str,op:str,args:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Random} {
+    try{let c=context(manifest)?
+        if op=="plan"{new_plan(c,args)?}
+        else if op=="apply"||op=="reconcile"{with_lock(c,args,op)?}
+        else if op=="plan_migration"{migration_plan(c,args)?}
+        else if op=="record_redirect"{record_redirect_native(c,args)?}
+        else if op=="deletion_preview"{deletion_preview_native(c,child(args,"member_ref")?,child(args,"requested_scope")?)?}
+        else if op=="delete_member"{delete_native(c,args)?}
+        else{bad(why("INVALID_INPUT"))}
+    }catch{e=>bad(e)}
+}
+pub fn protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env,std.sys.Clock,std.sys.Random} fails {std.sys.IoError}{
+    let r=perform(manifest,op,args)
+    std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${q(id)},\"status\":${q(r.status)},\"result\":${r.result},\"diagnostics\":${r.diag},\"changed\":${r.changed},\"run_id\":null}\n")?
+    r.code
+}
+

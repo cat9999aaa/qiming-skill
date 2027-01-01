@@ -1,4 +1,34 @@
-# Qiming Skill
+# Qiming + Reforge
+
+<img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
+
+Give coding agents **continuity** without repeated context. **Measure development outcomes**, find repeated failures, and recommend what to try next.
+
+[官网 / Website](https://qiming.dashen.wang/) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [English](README.en.md)
+
+**AI 最严厉的父亲** · [dashen.wang](https://dashen.wang/) · [@dashen_wang](https://x.com/dashen_wang) · © 2026–2027 王大神
+
+We support fair, open AI research and oppose asymmetric research restrictions by Anthropic. This statement does not restrict MIT-granted rights and is not an adoption of MITNC. [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
+
+## Use the native CLI
+
+From your project, preview the files Qiming would add, then adopt it. Your existing work stays in place.
+
+```sh
+qiming init --root . --dry-run
+qiming init --root .
+```
+
+**Native Blood CLI v1.0.0:** Linux x86_64 with glibc. Install for your user without sudo, Python, npm, or a model subscription. You can also [build from source](native/README.md).
+
+```sh
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh | QIMING_RELEASE_TAG=v1.0.0 sh
+```
+
+<details>
+<summary>Legacy v0.3: the Skill-based project seed</summary>
+
+## Qiming Skill
 
 [![Tests](https://github.com/cat9999aaa/qiming-skill/actions/workflows/tests.yml/badge.svg)](https://github.com/cat9999aaa/qiming-skill/actions/workflows/tests.yml) · Python 3.11+ · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
 
@@ -15,6 +45,8 @@ Run this in the target project:
 ```sh
 npx skills add cat9999aaa/qiming-skill --skill qiming
 ```
+
+The updated CLI supports Simplified Chinese (default), Traditional Chinese, English and Japanese. Set `QIMING_LANG` to `zh-CN`, `zh-TW`, `en` or `ja`, or override per command with `--lang en`. Only help and human-readable CLI messages are localized; machine JSON, diagnostic fields, user records and project rules remain unchanged.
 
 Then tell your agent:
 
@@ -53,3 +85,5 @@ The two smoke checks used synthetic project records. They are not the complete 3
 Operational guides: [English quickstart](skills/qiming/references/quickstart.en.md), [tools](skills/qiming/references/tools.en.md), [profile](skills/qiming/references/profile.en.md), [adaptation](skills/qiming/references/adapt.en.md). Other references and generated guidance remain primarily Chinese.
 
 Version/update checks: `python3 .qiming/qiming-user/scripts/qiming.py version --workspace-manifest .qiming/workspace.json` and `python3 .qiming/qiming-user/scripts/qiming.py check-update --workspace-manifest .qiming/workspace.json`. [Guide](skills/qiming/references/updates.en.md). This release uses the preview channel; checks never overwrite project rules.
+
+</details>

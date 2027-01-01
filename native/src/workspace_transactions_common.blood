@@ -1,0 +1,138 @@
+namespace qiming_native.transactions
+// Paths and all file mutation are scoped to the selected workspace's declared roots.
+// No shell commands, tools, provider calls, credentials, or background activity.
+priv fn q(s:str)->str {std.json.encode(s)}
+priv fn fld(n:std.json.DocNode,k:str)->str {qiming_native.logcheck.field(n,k)}
+priv fn raw(n:std.json.DocNode,k:str,alt:str)->str {if n.get(k) is .Some(v){v.encode()}else{alt.clone()}}
+priv fn why(k:str)->std.sys.IoError {std.sys.io(.Invalid,k)}
+priv fn par(p:str)->str {try{std.path.parent(p)?}catch{_=>"."}}
+priv fn shab(b:Vec<u8>)->str {std.enc.hex_32(std.crypto.sha256(b))}
+priv fn canonical(n:std.json.DocNode)->str {
+    let xs:Vec<str> = []
+    if n.is_object(){
+        let ks:Vec<str> = [];let it=n.fields();while it.next(n) is .Some(f){ks.push(f.key_str())};ks.sort()
+        for k in ks{if n.get(k) is .Some(v){xs.push("${q(k)}:${canonical(v)}")}}
+        return "{${std.text.join(xs,",")}}"
+    }
+    if n.is_array(){for i in 0..n.len(){if n.at(i) is .Some(v){xs.push(canonical(v))}};return "[${std.text.join(xs,",")}]"}
+    n.encode()
+}
+priv fn safe_dir(p:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    if !qiming_native.worklogtx.exists(p){try{std.sys.Fs.create_dir_mode(p,448)?}catch{e=>{if !(e.kind is .Exists){fail e}}}}
+    if !(std.sys.Fs.lstat(p)?.kind is .Dir){fail why("PATH_ESCAPE")}
+}
+priv fn newbytes(p:str,b:Vec<u8>) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(p),.CreateNew,384)?
+    try{std.sys.Fs.write_all(fd,b)?;std.sys.Fs.sync(fd,.Stable)?}catch{e=>{std.sys.Fs.close_quiet(fd);fail e}}
+    std.sys.Fs.close(fd)?;std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(par(p)))?
+}
+priv fn atomic(p:str,b:Vec<u8>,mode:u32) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let out=std.sys.AtomicFile.create(p,mode)?
+    try{out.write_all(b)?}catch{e=>{out.abort();fail e}}
+    out.commit_durable(.Stable)?
+}
+priv fn current(p:str)->str needs {std.sys.Fs} fails {std.sys.IoError} {
+    let s=try{std.sys.Fs.lstat(p)?}catch{e=>{if e.kind is .NotFound{return "null"};fail e}}
+    if !(s.kind is .File)||s.nlink!=1{fail why("PATH_ESCAPE")}
+    q(shab(std.sys.Fs.read(p)?))
+}
+priv fn confined(base:str,rel:str)->str needs {std.sys.Fs} fails {std.sys.IoError} {
+    if !qiming_native.logcheck.rel_ok(rel)||rel=="."{fail why("PATH_ESCAPE")}
+    let p=base.clone();let ps=std.text.split(rel,"/")
+    for c in ps{if c==""||c=="."{continue};p=std.path.join(p,c);if qiming_native.worklogtx.exists(p){if std.sys.Fs.lstat(p)?.kind is .Symlink{fail why("PATH_ESCAPE")}}}
+    if p==base||!std.path.is_under_in(std.path.host_flavor(),p,base){fail why("PATH_ESCAPE")}
+    p
+}
+priv struct Ctx {base:str,mp:str,profile:str,id:str,manifest:str,profilebytes:str}
+priv fn context(path:str)->Ctx needs {std.sys.Fs} fails {std.sys.IoError} {
+    let p=std.sys.Fs.resolve(path)?;let b=par(p)
+    let bytes=try{std.sys.Fs.read_text(p)?}catch{_=>{fail why("INVALID_INPUT")}}
+    let md=try{std.json.Doc.parse(bytes)?}catch{_=>{fail why("INVALID_INPUT")}}
+    let m=md.root()
+    if !qiming_native.logcheck.unique(m)||fld(m,"protocol")!="qiming.workspace/1"{fail why("UNSUPPORTED_PROTOCOL")}
+    let pp=confined(b,fld(m,"profile"))?;let pb=try{std.sys.Fs.read_text(pp)?}catch{_=>{fail why("SCHEMA_INVALID")}}
+    let pd=try{std.json.Doc.parse(pb)?}catch{_=>{fail why("SCHEMA_INVALID")}}
+    if !qiming_native.logcheck.unique(pd.root())||fld(pd.root(),"protocol")!="qiming.profile/1"{fail why("SCHEMA_INVALID")}
+    Ctx{base:b,mp:p,profile:pp,id:fld(m,"workspace_id"),manifest:bytes,profilebytes:pb}
+}
+priv fn root_for(c:Ctx,alias:str,write:bool)->str needs {std.sys.Fs} fails {std.sys.IoError} {
+    let doc=try{std.json.Doc.parse(c.manifest)?}catch{_=>{fail why("SCHEMA_INVALID")}}
+    let .Some(roots)=doc.root().get("roots")else{fail why("PATH_ESCAPE")}
+    let .Some(root)=roots.get(alias)else{fail why("PATH_ESCAPE")}
+    if write&&fld(root,"access")!="read-write"{fail why("PATH_ESCAPE")}
+    let loc=fld(root,"location");if loc==""{fail why("PATH_ESCAPE")}
+    let dir=std.sys.Fs.resolve(std.path.join(c.base,loc))?
+    if !(std.sys.Fs.lstat(dir)?.kind is .Dir){fail why("PATH_ESCAPE")}
+    dir
+}
+priv fn path_target(c:Ctx,t:std.json.DocNode,write:bool)->str needs {std.sys.Fs} fails {std.sys.IoError}{
+    if fld(t,"kind")!="file"{fail why("PATH_ESCAPE")};let r=root_for(c,fld(t,"root"),write)?
+    let path=confined(r,fld(t,"path"))?
+    if write {
+        let ops=std.path.join(c.base,"operations");let st=std.path.join(c.base,".staging");let fl=std.path.host_flavor()
+        if path==ops||path==st||path==std.path.join(c.base,"migration.json")||std.path.is_under_in(fl,path,ops)||std.path.is_under_in(fl,path,st){fail why("PATH_ESCAPE")}
+    }
+    let _=current(path)?
+    path
+}
+priv fn payload(c:Ctx,target:str,bytes:Vec<u8>) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let d=try{std.json.Doc.parse(c.profilebytes)?}catch{_=>{fail why("SCHEMA_INVALID")}}
+    let p=d.root();let .Some(cols)=p.get("collections")else{fail why("SCHEMA_INVALID")}
+    let it=cols.fields()
+    while it.next(cols) is .Some(f){
+        let col=f.value;let r=try{root_for(c,fld(col,"root"),false)?}catch{_=>{continue}}
+        if !std.path.is_under_in(std.path.host_flavor(),target,r){continue}
+        if !qiming_native.logcheck.contains(p,col,std.path.relative(r,target)){continue}
+        let codec=if col.get("codec").is_some(){fld(col,"codec")}else{"json"}
+        let src=try{std.text.from_utf8(bytes.clone())?}catch{_=>{fail why("SCHEMA_INVALID")}}
+        let decoded=qiming_native.workspace.decode_source(src,codec)
+        let doc=try{std.json.Doc.parse(decoded)?}catch{_=>{fail why("SCHEMA_INVALID")}}
+        if !doc.root().is_object()||!qiming_native.logcheck.unique(doc.root()){fail why("SCHEMA_INVALID")}
+        if qiming_native.logcheck.secret(doc.root(),false){fail why("SECRET_VALUE_FORBIDDEN")}
+        if doc.root().get("credential_ref") is .Some(ref){
+            if !ref.is_null()&&(!ref.is_object()||ref.get("provider").and_then {move v=>v.as_str()}.is_none()||(ref.get("id").and_then {move v=>v.as_str()}.is_none()&&ref.get("object_id").and_then {move v=>v.as_str()}.is_none())){fail why("SCHEMA_INVALID")}
+        }
+        if codec=="markdown-frontmatter"{let wrapped=object("{\"body\":${q(src)}}")?;if qiming_native.logcheck.secret(wrapped.root(),false){fail why("SECRET_VALUE_FORBIDDEN")}}
+    }
+}
+priv struct Item {path:str,act:str,old:str,next:str,stage:str}
+priv fn entries(c:Ctx,changes:std.json.DocNode)->Vec<Item> needs {std.sys.Fs} fails {std.sys.IoError}{
+    let items:Vec<Item> = [];let seen:Set<str> = Set.new()
+    if !changes.is_array()||changes.len()==0{fail why("INVALID_INPUT")}
+    for i in 0..changes.len(){
+        let .Some(ch)=changes.at(i)else{fail why("INVALID_INPUT")};let .Some(t)=ch.get("target")else{fail why("PATH_ESCAPE")}
+        let p=path_target(c,t,true)?;if !seen.insert(p.clone()){fail why("WRITE_CONFLICT")}
+        let action=fld(ch,"action");let old=raw(ch,"expected_sha256","null");let next=raw(ch,"desired_sha256","null");let ref=fld(ch,"content_ref")
+        let stage=""
+        if action=="create"||action=="replace"{
+            if (action=="create"&&old!="null")||(action=="replace"&&old=="null"){fail why("WRITE_CONFLICT")}
+            if ref==""||next=="null"{fail why("INVALID_INPUT")};stage=confined(c.base,ref)?
+        }else if action=="remove"{
+            if old=="null"{fail why("WRITE_CONFLICT")}
+            if next!="null"||raw(ch,"content_ref","null")!="null"{fail why("INVALID_INPUT")}
+        }else{fail why("INVALID_INPUT")}
+        items.push(Item{path:p,act:action,old:old,next:next,stage:stage})
+    }
+    for item in items{if item.stage!=""&&seen.contains(item.stage){fail why("WRITE_CONFLICT")}}
+    items
+}
+priv fn stage(c:Ctx,x:Item)->Vec<u8> needs {std.sys.Fs} fails {std.sys.IoError} {
+    if x.act=="remove"{return []}
+    let st=std.sys.Fs.lstat(x.stage)?;if !(st.kind is .File)||st.nlink!=1||std.sys.Fs.resolve(x.stage)?!=x.stage{fail why("PATH_ESCAPE")}
+    let b=std.sys.Fs.read(x.stage)?;if q(shab(b))!=x.next{fail why("WRITE_CONFLICT")};payload(c,x.path,b)?;b
+}
+priv fn change_target(x:Item,b:Vec<u8>,del:bool) needs {std.sys.Fs} fails {std.sys.IoError} {
+    if del{std.sys.Fs.remove(x.path)?;std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(par(x.path)))?;return}
+    let mode=if qiming_native.worklogtx.exists(x.path){std.sys.Fs.lstat(x.path)?.mode.to_u32() & 511u32}else{384u32};atomic(x.path,b,mode)?
+}
+priv fn parents(x:Item)->Vec<str> needs {std.sys.Fs} {
+    let path=par(x.path);let rev:Vec<str> = []
+    while !qiming_native.worklogtx.exists(path){rev.push(path.clone());let up=par(path);if up==path{break};path=up}
+    let out:Vec<str> = [];let i=rev.len();while i>0{i-=1;out.push(rev[i].clone())};out
+}
+priv fn bad(e:std.sys.IoError)->qiming_native.worklogtx.Reply{
+    let key=if e.kind is .Invalid {e.path.clone()}else{"IO_ERROR"}
+    let code=if key=="INVALID_INPUT"||key=="IO_ERROR"{2}else{3}
+    qiming_native.worklogtx.problem(code,key,match key{"WRITE_CONFLICT"=>"Current bytes or read dependencies no longer match the plan.","PATH_ESCAPE"=>"A path is not a permitted regular file in the named workspace root.","RECOVERY_REQUIRED"=>"Inspect the existing transaction journal before retrying.","LOCKED"=>"Another operation holds the workspace lock.","SECRET_VALUE_FORBIDDEN"=>"Managed records must use credential references.","INVALID_INPUT"=>"Invalid operation arguments.","SCHEMA_INVALID"=>"Unsupported or malformed managed record or profile.",_=>"Workspace operation failed."})
+}
+

@@ -1,4 +1,34 @@
-# 启明 Skill
+# 启明 + 炼峰
+
+<img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
+
+让编程 Agent **接着上次的工作**，少读重复内容。**记录开发结果**，找出反复失败的地方，推荐下一步。
+
+[官网 / Website](https://qiming.dashen.wang/) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [English](README.en.md)
+
+**AI 最严厉的父亲** · [dashen.wang](https://dashen.wang/) · [@dashen_wang](https://x.com/dashen_wang) · © 2026–2027 王大神
+
+我们支持公平、开放的 AI 研究，反对 Anthropic 不对称的研究限制。此声明不限制 MIT 授予的任何权利，也不代表采用 MITNC 许可。 [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
+
+## 原生版怎么用
+
+在自己的项目里运行两条命令：先预览，再启用。它保留已有文件，之后可以从上一次的工作继续。
+
+```sh
+qiming init --root . --dry-run
+qiming init --root .
+```
+
+**Blood 原生 CLI v1.0.0：** Linux x86_64（glibc），不需要 Python、npm 或模型订阅。安装到当前用户，无需 sudo。也可以[从源码构建](native/README.md)。
+
+```sh
+curl -fsSL https://github.com/cat9999aaa/qiming-skill/releases/download/v1.0.0/install.sh | QIMING_RELEASE_TAG=v1.0.0 sh
+```
+
+<details>
+<summary>旧版资料：通过 Skill 安装的 v0.3 工作区种子</summary>
+
+## 启明 Skill
 
 [![Tests](https://github.com/cat9999aaa/qiming-skill/actions/workflows/tests.yml/badge.svg)](https://github.com/cat9999aaa/qiming-skill/actions/workflows/tests.yml) · Python 3.11+ · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
 
@@ -15,6 +45,8 @@
 ```sh
 npx skills add cat9999aaa/qiming-skill --skill qiming
 ```
+
+新版命令行界面支持简体中文（默认）、繁体中文、英文、日文。将环境变量 `QIMING_LANG` 设置为 `zh-CN`、`zh-TW`、`en` 或 `ja`，或每次用 `--lang en` 覆盖（如 `qiming.py --lang en --help`）。仅帮助和人读提示本地化；机器 JSON、诊断字段、用户记录和项目规则不被翻译。
 
 然后对 Agent 说：
 
@@ -66,3 +98,5 @@ Version/update checks: `python3 .qiming/qiming-user/scripts/qiming.py version --
 本版为预发布；Windows 验收未完成。完整改动、用法及验证范围见官网更新日志。
 
 [Changelog](https://qiming.dashen.wang/updates/) · [v0.3.0](https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0)
+
+</details>

@@ -23,6 +23,8 @@ qiming reforge audit reforge/examples/events.jsonl
 
 奖励不是测试轮数。对相同案例，先比较验收成功数，再比较同等成功时的耗时；不奖励“更快地失败”。`qiming reforge compare` 从标准输入读 JSON。模型切换建议是 `qiming reforge route` 的返回值，不会直接动模型账号、权限或配置。
 
+可选的 `qiming check-update` 通过操作系统的 HTTPS 客户端 `/usr/bin/curl` 查询上游已发布版本，不安装、不写文件，不发送项目内容；离线返回未知。
+
 ### 原生学习环
 
 `qiming reforge learn spec.json` 接收你指定的 runner、独立 judge、候选方案生成器和工作样本，在工作区副本里先比开发集，再比留出集，不自动改原工作区。外部 runner/judge 是由你提供的可执行命令；如其本身需要模型或其他运行时，这是任务需求，不是启明运行时依赖。只运行你信任的本地 spec 和命令。这不是权限沙箱。

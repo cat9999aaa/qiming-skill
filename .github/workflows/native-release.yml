@@ -73,6 +73,8 @@ jobs:
         run: |
           set -euo pipefail
           native/scripts/build.sh
+          (cd native && "$BLOOD_BIN" --db "$QIMING_BUILD_DIR/store" test -k release)
+          python3 native/tests/locks_parity.py "$QIMING_BUILD_DIR/qiming" "$PWD/skills/qiming/scripts/qiming.py"
           native/tests/smoke.sh "$QIMING_BUILD_DIR/qiming"
           python3 native/tests/onboard_interop.py "$QIMING_BUILD_DIR/qiming"
           python3 -m pytest -q tests

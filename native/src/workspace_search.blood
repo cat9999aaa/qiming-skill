@@ -111,8 +111,7 @@ priv fn search_native(mp_in:str,req:std.json.DocNode)->Reply needs {std.sys.Fs,s
             if codec=="markdown-frontmatter" && !text.starts_with("---"){
                 skipped.push(rel.clone());skipfiles.push("{\"path\":${quote(rel)},\"root\":${quote(alias)},\"collection\":${quote(key)},\"reason\":\"missing-frontmatter\"}");continue
             }
-            if codec!="json"{errors.push(rel.clone());continue}
-            let sd=try{std.json.Doc.parse(text)?}catch{_=>{errors.push(rel.clone());continue}}
+            let body=decode_source(text,codec);let sd=try{std.json.Doc.parse(body)?}catch{_=>{errors.push(rel.clone());continue}}
             if !sd.root().is_object() || !unique_tree(sd.root()){errors.push(rel.clone());continue}
             let .Some(mapping)=maps.get(field(c,"mapping") ?? "") else{errors.push(rel.clone());continue}
             let rowtext=mapped_json(sd.root(),mapping)

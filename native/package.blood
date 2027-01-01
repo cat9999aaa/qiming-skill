@@ -3,5 +3,5 @@ Package {
     version: "0.1.0"
     entry: "qiming_native.main"
     src: "src"
-    deps: [Dep { name: "qiming_core" }]
+    deps: [Dep { name: "qiming_core" }, Dep { name: "yaml", source: .Blood }]
 }

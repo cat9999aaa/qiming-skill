@@ -1,0 +1,51 @@
+namespace qiming_native.transactions
+// Check local process liveness with POSIX signal 0 only; never signal a
+// process to stop, and never break a remote, unverifiable or living lock.
+priv struct LockSnapshot {state:str,run:str,hash:str,json:str}
+priv fn lock_read(base:str)->LockSnapshot needs {std.sys.Fs,std.sys.Process,std.sys.Env} {
+    let ops=std.path.join(base,"operations");let lp=std.path.join(ops,".lock")
+    let unknown=LockSnapshot{state:"unknown",run:"",hash:"",json:"{\"state\":\"unknown\",\"reason\":\"not-regular-file\"}"}
+    if qiming_native.worklogtx.exists(ops){let ok=try{std.sys.Fs.lstat(ops)?.kind is .Dir}catch{_=>false};if !ok{return unknown}}
+    if !qiming_native.worklogtx.exists(lp){return LockSnapshot{state:"unlocked",run:"",hash:"",json:"{\"state\":\"unlocked\"}"}}
+    let st=try{std.sys.Fs.lstat(lp)?}catch{_=>{return unknown}}
+    if !(st.kind is .File)||st.nlink!=1{return unknown}
+    let b=try{std.sys.Fs.read(lp)?}catch{_=>{return unknown}};let h=shab(b)
+    let data=try{std.text.from_utf8(b.clone())?}catch{_=>"{}"}
+    let d=try{std.json.Doc.parse(data)?}catch{_=>{try{std.json.Doc.parse("{}")?}catch{_=>{return unknown}}}}
+    let n=d.root();let run=fld(n,"run_id");let host=try{std.sys.Env.hostname()?}catch{_=>""};let state="unknown"
+    if n.is_object()&&qiming_native.logcheck.unique(n)&&host!=""&&fld(n,"host")==host{
+        if n.get("pid") is .Some(p){if p.as_u64() is .Some(pid){if pid>0&&pid<=2147483647{
+            state=try{std.sys.Process.kill(pid,0)?;"alive"}catch{e=>{if e.code==std.os.ESRCH{"stale"}else if e.code==std.os.EPERM||e.code==std.os.EACCES{"alive"}else{"unknown"}}}
+        }}}
+    }
+    let lock=if n.is_object(){n.encode()}else{"{}"}
+    LockSnapshot{state:state.clone(),run:run,hash:h.clone(),json:"{\"state\":${q(state)},\"lock\":$lock,\"sha256\":${q(h)},\"path\":${q(lp)}}"}
+}
+pub fn lock_conflict(base:str)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Env,std.sys.Process}{
+    let s=lock_read(base);let k=if s.state=="stale"{"STALE_LOCK"}else{"LOCKED"}
+    let d="[{\"code\":${q(k)},\"message\":\"Operation lock is held; age alone never proves that its owner is dead.\",\"hint\":\"Call lock_status. Only a proven dead local owner can be cleared with lock_break using run_id and expected_sha256. Then inspect the transaction journal.\",\"details\":${s.json},\"retryable\":false}]"
+    qiming_native.worklogtx.Reply{code:3,status:"conflict",result:s.json.clone(),diag:d,changed:"[]"}
+}
+priv fn release_stale(base:str,args:std.json.DocNode)->qiming_native.worklogtx.Reply needs {std.sys.Fs,std.sys.Env,std.sys.Process} fails {std.sys.IoError}{
+    let ops=std.path.join(base,"operations");let lp=std.path.join(ops,".lock");let guard=std.path.join(ops,".lock-break")
+    if !qiming_native.worklogtx.exists(ops)||!(std.sys.Fs.lstat(ops)?.kind is .Dir){return lock_conflict(base)}
+    if qiming_native.worklogtx.exists(guard){let st=std.sys.Fs.lstat(guard)?;if !(st.kind is .File)||st.nlink!=1{return lock_conflict(base)}}
+    let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(guard),.ReadWriteCreateNoFollow,384)?
+    try{std.sys.Fs.lock(fd,.ExclusiveNonBlocking)?}catch{_=>{std.sys.Fs.close_quiet(fd);return lock_conflict(base)}}
+    let r=try{
+        let s=lock_read(base)
+        if s.state!="stale"||s.run==""||fld(args,"run_id")!=s.run||fld(args,"expected_sha256")!=s.hash||lock_read(base).json!=s.json {lock_conflict(base)}
+        else{
+            std.sys.Fs.remove(lp)?;std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(ops))?
+            qiming_native.worklogtx.ok("{\"removed_lock\":${s.json},\"next\":\"reconcile inspect, then resume or rollback\"}","[{\"path\":${q(lp)},\"action\":\"removed-stale-lock\"}]")
+        }
+    }catch{e=>bad(e)}
+    std.sys.Fs.close_quiet(fd);r
+}
+pub fn locks_protocol(id:str,op:str,manifest:str,args:std.json.DocNode)->u8 needs {std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Stdio} fails {std.sys.IoError}{
+    let r=try{let base=std.sys.Fs.resolve(par(manifest))?
+        if op=="lock_status"{qiming_native.worklogtx.ok(lock_read(base).json,"[]")}
+        else if op=="lock_break"{release_stale(base,args)?}else{bad(why("INVALID_INPUT"))}
+    }catch{e=>bad(e)}
+    std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${q(id)},\"status\":${q(r.status)},\"result\":${r.result},\"diagnostics\":${r.diag},\"changed\":${r.changed},\"run_id\":null}\n")?;r.code
+}

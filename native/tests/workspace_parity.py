@@ -99,6 +99,19 @@ with tempfile.TemporaryDirectory() as t:
     compare(['--stdin'],t,req('search',{**base,'query':'different','cursor':cursor},m))
     assert before==fp(a)
 
+    # Preserve plaintext Markdown as skipped; malformed/ambiguous YAML must not become authority.
+    profile_path=m.parent/json.loads(m.read_text())['profile']; prof=json.loads(profile_path.read_text())
+    for codec,ext in [('yaml','yaml'),('markdown-frontmatter','md')]:
+        folder=a/codec;folder.mkdir()
+        prof['collections'][codec]={'root':'project','directory':codec,'pattern':f'**/*.{ext}','codec':codec,'mapping':'record'}
+        for idx,source in enumerate(['id: y1\nname: "海上"\nextra: [a, "b"]\nsummary: |\n  hello\n  world','id: y2\nname: A\nname: B','id: y3\nname: YES','id: y4\nname: 2026-01-01','id: y5\nname: &tag hi','id: y6\nname: !custom no','id: y7\nname: "2026-01-01"\nscope: workspace','id: y8\nname: ok\nother: {k: 1, q: 3}','id: y9\nname: "1"\nids: [false, null, 0,"07"]']):
+            (folder/f'x{idx}.{ext}').write_text(('---\n'+source+'\n---\nmore 内容' if codec=='markdown-frontmatter' else source),encoding='utf8')
+        if ext=='md': (folder/'plain.md').write_text('ordinary Markdown; no keys generated')
+    profile_path.write_text(json.dumps(prof));before=fp(a)
+    for cols in (['yaml'],['markdown-frontmatter'],['yaml','markdown-frontmatter']):
+        for query in ('','主页','海上','world','2026','内容'):
+            compare(['--stdin'],t,req('search',{'collections':cols,'query':query},m))
+    assert before==fp(a)
     # Existing authored UTF-8 source lines must map to their original locations.
     for n in ('startup.md','conventions.md'): (m.parent/n).write_text("## 不算標題\n- 重複 文本\n" + chr(96)*3 + "sh\n重複 文本\n" + chr(96)*3 + "\n")
     compare(['--stdin'],t,req('audit_constraints',{'as_of':'2027-01-02'},m))

@@ -17,6 +17,7 @@ from .validate import _control_path
 START = "<!-- qiming:entry:start -->"
 END = "<!-- qiming:entry:end -->"
 STATE = "project-entrypoints.json"
+ENTRYPOINTS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 
 
 def _context_coverage(configured: bool) -> dict[str, str]:
@@ -48,8 +49,8 @@ def _region(text: str) -> tuple[int, int] | None:
     return text.index(START), text.index(END) + len(END)
 
 
-def _inputs(manifest_path: Path) -> tuple[dict, Path, bytes, dict[str, str]]:
-    manifest, _ = load_record(manifest_path, "json")
+def _inputs(manifest_path: Path) -> tuple[dict, Path, bytes, dict[str, str], bytes]:
+    manifest, manifest_raw = load_record(manifest_path, "json")
     if manifest.get("state") != "ready":
         raise ValueError("User instance is not ready")
     control = manifest_path.parent
@@ -89,7 +90,7 @@ def _inputs(manifest_path: Path) -> tuple[dict, Path, bytes, dict[str, str]]:
     if policy not in {'all','agents','none'}:
         raise ValueError('entry_policy must be all, agents or none')
     blocks = blocks if policy=='all' else {'AGENTS.md':block} if policy=='agents' else {}
-    return manifest, source, raw, blocks
+    return manifest, source, raw, blocks, manifest_raw
 
 
 def _legacy_blocks(control: str) -> dict[str, str]:
@@ -114,10 +115,19 @@ def _state(control: Path, workspace_id: str) -> dict:
     return state
 
 
+def _has_entry_markers(path: Path) -> bool:
+    # Disabled, unowned files are never followed through a symlink, changed or
+    # parsed as instructions. Detect only residual Qiming markers in regular files.
+    if path.is_symlink() or not path.is_file():
+        return False
+    raw = _regular(path)
+    return raw is not None and (START.encode() in raw or END.encode() in raw)
+
+
 def ensure_startup(manifest_path: Path) -> dict[str, object]:
     manifest_path = manifest_path.resolve()
     try:
-        manifest, source, raw, blocks = _inputs(manifest_path)
+        manifest, source, raw, blocks, manifest_raw = _inputs(manifest_path)
         control, root = manifest_path.parent, project_root(manifest_path, manifest)
         old_state = _state(control, manifest["workspace_id"])
         payloads: list[tuple[Path, bytes, bytes | None]] = []
@@ -139,6 +149,31 @@ def ensure_startup(manifest_path: Path) -> dict[str, object]:
                 desired = existing + ("\n\n" if existing else "") + block + "\n"
             if original != desired.encode():
                 payloads.append((path, desired.encode(), original))
+        # Retire only known root entrypoints whose previous generated region
+        # is still owned by this workspace. Keep surrounding bytes and never
+        # remove a user-owned instruction file. A lost ownership record (from
+        # a previous version) or edit inside markers needs reconciliation.
+        old_blocks = old_state.get("blocks", {})
+        for name in ENTRYPOINTS:
+            if name in blocks:
+                continue
+            path = root / name
+            if name not in old_blocks:
+                if _has_entry_markers(path):
+                    raise ValueError(f"Disabled entry still contains an untracked Qiming region: {path}; preserve and reconcile it")
+                continue
+            original = _regular(path)
+            if original is None:
+                continue
+            existing = original.decode("utf-8")
+            region = _region(existing)
+            if region is None:
+                continue
+            before = existing[region[0]:region[1]].replace("\r\n", "\n")
+            if _sha(before.encode()) != old_blocks[name]:
+                raise ValueError(f"Disabled generated instructions were locally edited: {path}; preserve and reconcile them")
+            desired = existing[:region[0]] + existing[region[1]:]
+            payloads.append((path, desired.encode(), original))
         state = {"protocol": "qiming.project-entrypoints/1", "workspace_id": manifest["workspace_id"], "source": str(source.relative_to(control)), "source_sha256": _sha(raw), "blocks": {name: _sha(block.encode()) for name, block in blocks.items()}}
         previous = _regular(control / STATE)
         if previous != _json(state):
@@ -168,6 +203,12 @@ def ensure_startup(manifest_path: Path) -> dict[str, object]:
     planned = plan_changes(manifest_path, changes, "refresh-project-startup", _sha(profile.read_bytes()))
     if planned["status"] != "ok":
         return planned
+    # The selection of enabled/retired blocks came from this manifest.
+    # Do not apply the plan if the user changed the policy after reading it.
+    planned["result"]["guards"] = [{
+        "target": {"kind": "file", "root": alias, "path": str(manifest_path.relative_to(registered_root))},
+        "expected_sha256": _sha(manifest_raw),
+    }]
     applied = apply_plan(manifest_path, planned["result"])
     if applied["status"] == "ok":
         applied["result"]["entrypoints"] = sorted(blocks)
@@ -181,9 +222,13 @@ def ensure_startup(manifest_path: Path) -> dict[str, object]:
 
 def startup_status(manifest_path: Path, host: str, instruction_name: str) -> dict:
     try:
-        manifest, source, raw, blocks = _inputs(manifest_path)
+        manifest, source, raw, blocks, _ = _inputs(manifest_path)
         root = project_root(manifest_path, manifest)
         if instruction_name not in blocks:
+            disabled = root / instruction_name
+            if instruction_name in ENTRYPOINTS and _has_entry_markers(disabled):
+                return {"status": "incomplete", "reason": "disabled-entry-still-present", "locator": str(disabled),
+                        "hint": "Run refresh_context for an owned generated region; reconcile an edited or untracked region without removing user rules."}
             return {'status':'manual-entry','reason':'entry-file-disabled','hint':'Read the project START.md and instance SKILL.md explicitly; automatic startup is not configured for this host.'}
         override = root / "AGENTS.override.md"
         if host == "codex" and override.exists() and override.stat().st_size:

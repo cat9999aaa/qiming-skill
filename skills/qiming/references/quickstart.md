@@ -61,9 +61,9 @@ Skills CLI 可能生成 `.agents/`、`.claude/`、`agent/`、`skills-lock.json` 
 
 例如：`python3 .agents/skills/qiming/scripts/qiming.py init --root . --goal "整理研究记录" --entry none --dry-run`。确认实际影响后去掉 --dry-run。
 
-入口选择保存于本项目 `workspace.json.extensions.entry_policy`。重复 init 与升级沿用原选择，命令参数不会重置已有项目。确需改变时，先审查并通过受控写入修改本地配置，再运行 refresh_context；已存在但停管的文件不删除，须人工审查旧入口是否仍被宿主读取。当前只提供 all/agents/none，不推断任意自定义路径的宿主自动发现能力。
+入口选择保存于本项目 `workspace.json.extensions.entry_policy`。重复 init 与升级沿用原选择，命令参数不会重置已有项目。确需改变时，通过受控写入修改本地配置，再运行 refresh_context；停管时 refresh_context 仅撤销旧指纹匹配的启明生成区块，原文件及区块外文字保留，已有事务日志支持回退。若生成区被手改或旧指纹已缺失，则保留原件并报冲突，不能假称宿主入口已停用。当前只提供 all/agents/none，不推断任意自定义路径的宿主自动发现能力。
 
-`none` 下仍可使用目录中的工具，但宿主返回 manual-entry，不自动建立 Skill 绑定；每次显式读取 `.qiming/START.md`、conventions.md 和 qiming-user/SKILL.md。`agents` 下 Claude/Gemini 也可能需要人工配置；不要把文件存在当作已自动加载。
+`none` 下仍可使用目录中的工具，但宿主返回 manual-entry，不自动建立 Skill 绑定；首次接续或范围变化时按需手动读取 `.qiming/START.md`、conventions.md 和 qiming-user/SKILL.md，同一已知范围不重复读取。`agents` 下 Claude/Gemini 也可能需要人工配置；不要把文件存在当作已自动加载。
 
 日志路径相对 work.root 登记根（默认项目根），必须包含 `.qiming/work/` 等集合目录前缀。English: [quickstart.en](quickstart.en.md)。
 

@@ -1,0 +1,152 @@
+namespace qiming_native.reforge
+
+// Context is an ordered, scope-local set of open roots supplied by the host.
+// Text can suggest a link. It can never grant authority or confirm delivery.
+@derive(std.Json)
+priv struct Root {
+    pub id:str
+    pub subject:str
+    pub sender:str = ""
+    pub recipient:str = ""
+}
+
+@derive(std.Json)
+priv struct Fragment {
+    pub id:str
+    pub text:str
+    pub subject:str = ""
+    pub sender:str = ""
+    pub recipient:str = ""
+    pub context:Vec<Root> = []
+    pub source:str = "archive"
+    pub target:str = ""
+    pub authorized:bool = false
+    pub reversible:bool = false
+    pub conflict:bool = false
+    pub blocked:bool = false
+    pub evidence:str = ""
+    pub accepted:bool = false
+    pub received:bool = false
+    pub sent:bool = false
+    pub duplicate:bool = false
+}
+
+@derive(std.Json)
+priv struct Batch {
+    pub events:Vec<Fragment>
+    pub weights:Vec<i64> = [1,1,1]
+}
+
+@derive(std.Json)
+priv struct Decision { pub id:str, pub link:str, pub kind:str, pub action:str }
+
+priv fn bare_title(s:str) -> str {
+    let t=std.text.ascii_lower_str(s.trim())
+    for i in 0..8 {
+        if t.starts_with("re:") { t=t[3..].trim().clone() }
+        else if t.starts_with("回复：") { t=t["回复：".len()..].trim().clone() }
+        else { break }
+    }
+    t
+}
+
+// A bounded linear policy. Weight zero removes a feature. Ties abstain.
+// Only a named subject or a quoted root can participate, even with bad weights.
+priv fn match_root(e:Fragment,w:Vec<i64>) -> str {
+    if e.target!="" { return e.target.clone() }
+    let title=bare_title(e.subject)
+    let reply=title!=std.text.ascii_lower_str(e.subject.trim())
+    // Skip the context scan when a short program cannot clear its cutoff.
+    if w.len()<=3 {
+        let score=w[1]
+        if w.len()==3 && reply { score=score+w[2] }
+        if title=="" || score<=w[0] { return "" }
+    }
+    let result=""
+    let best=w[0]
+    for c in e.context {
+        let same=title!="" && title==bare_title(c.subject)
+        let quote=w.len()>5 && c.subject.len()>=8 && e.text.contains(c.subject)
+        if !same && !quote { continue }
+        let reverse=e.sender!="" && e.recipient!="" && e.sender==c.recipient && e.recipient==c.sender
+        let features:Vec<bool>=[same,reply,reverse,e.subject==c.subject,quote]
+        let score:i64=0
+        for j in 1..w.len() { if features[j-1] { score=score+w[j] } }
+        if score>best { best=score; result=c.id.clone() }
+        else if score==best { result="" }
+    }
+    result
+}
+
+priv fn starts(s:str, choices:str) -> bool {
+    for word in choices.split("|") { if s.starts_with(word) { return true } }
+    false
+}
+
+priv fn classify(e:Fragment, link:str) -> str {
+    if e.source!="owner" && e.source!="judge" { return "observation" }
+    if e.duplicate { return "duplicate" }
+    if e.conflict && e.source=="owner" { return "conflict" }
+    if e.blocked { return "blocker" }
+    if e.accepted || e.received || e.sent { return "receipt" }
+    if e.source!="owner" { return "observation" }
+    let s=std.text.ascii_lower_str(e.text.trim())
+    if starts(s,"可能|也许|假如|如果|好像|我猜|我怀疑|据说|maybe |perhaps |if ") { return "uncertain" }
+    if s.ends_with("?") || s.ends_with("？") || starts(s,"请问|为什么|怎么|是否|谁|我想问|what |why |how ") { return "question" }
+    if starts(s,"不要|请不要|请别|不用|别再|取消|停止|暂停|stop |cancel |do not |please don't |please do not ") { return "stop" }
+    if starts(s,"改为|改成|更正|换成|不对，|应该是|instead |change |replace ") {
+        return if link=="" { "uncertain" } else { "revision" }
+    }
+    if starts(s,"请考虑|请猜|请假设|请想象|如果|也许|please consider ") { return "uncertain" }
+    if starts(s,"请|帮我|我要|直接|继续|再把|另外|please |add |make |build |fix |run ") {
+        return if link=="" { "new" } else { "continue" }
+    }
+    if starts(s,"太气|真是|好烦|谢谢|不满意|没收到|满意|thanks|great|awful") || s.ends_with("！") {
+        return "feedback"
+    }
+    "uncertain"
+}
+
+priv fn next_action(e:Fragment,k:str) -> str {
+    if k=="duplicate" || k=="observation" || k=="feedback" { return "record" }
+    if k=="receipt" {
+        if e.source=="judge" && e.accepted && e.received && e.evidence.trim()!="" { return "complete" }
+        return "verify"
+    }
+    if k=="blocker" { return if e.evidence.trim()=="" { "verify" } else { "wait" } }
+    if k=="conflict" { return "ask" }
+    if k=="question" { return "answer" }
+    if k=="stop" { return "hold" }
+    if k=="uncertain" || !e.authorized || !e.reversible { return "review" }
+    // A fuzzy match is useful for retrieval, never sufficient to mutate a root.
+    if k!="new" && e.target=="" { return "review" }
+    if k=="new" {
+        if e.subject.trim()=="" { return "review" }
+        for c in e.context {
+            if bare_title(e.subject)==bare_title(c.subject) { return "review" }
+        }
+    }
+    "queue"
+}
+
+pub fn refine(raw:str) -> Option<str> {
+    let parsed:Option<Batch>=try std.json.decode<Batch>(raw)
+    let .Some(batch)=parsed else {return .None}
+    let w=batch.weights
+    if w.len()<2 || w.len()>6 || w[0]<0 {return .None}
+    for weight in w { if weight < -16 || weight>16 {return .None} }
+    let seen:Set<str>=Set.new()
+    let out:Vec<Decision>=[]
+    for e in batch.events {
+        if !opaque(e.id) || !seen.insert(e.id.clone()) {return .None}
+        let roots:Set<str>=Set.new()
+        for c in e.context {
+            if !opaque(c.id) || c.id==e.id || !roots.insert(c.id.clone()) {return .None}
+        }
+        if e.target!="" && !roots.contains(e.target) {return .None}
+        let link=match_root(e,w)
+        let k=classify(e,link)
+        out.push(Decision {id:e.id.clone(),link:move link,kind:k.clone(),action:next_action(e,k)})
+    }
+    .Some(std.json.encode(out))
+}

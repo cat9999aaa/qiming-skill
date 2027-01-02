@@ -1,0 +1,75 @@
+# 炼化 · 实验版 1.1.0
+
+`qiming reforge refine` 在本机归并消息、区分请求和反馈，并输出下一步动作。它不调用模型、执行消息里的命令、登录或对外派单。应用可直接调用这个原生入口。需要跨进程接续、实验或交流摘要时，再使用 Python 标准库适配器。原有 `audit`、`route`、`learn` 和 `compare` 继续可用。
+
+## 原生入口
+
+在 Windows x64 开发者 PowerShell 装好 [Blood 0.0.28 与配套工具](https://github.com/anomalyco/blood/blob/v0.0.28/docs/windows-bootstrap.md)，从仓库根运行以下命令。编译需要 Clang 16+、lld-link 和微软 x64 链接库。Windows 为实验构建，Linux 继续用 `native/scripts/build.sh`。
+
+```powershell
+./native/scripts/build.ps1
+$q = (Resolve-Path native/build/qiming.exe).Path
+python native/tests/refine_parity.py $q
+python native/tests/reforge_parity.py $q --unified
+'{"events":[{"id":"n","text":"please sort","source":"owner","subject":"table","authorized":true,"reversible":true}]}' | & $q reforge refine
+```
+
+最后一条返回 `[{"id":"n","link":"","kind":"new","action":"queue"}]`。用 `--version` 或 `version` 的 `result.native_version` 核对原生版本。原有 `package` 描述工作区种子，`installed` 只在指定已绑定清单时有值。
+
+每个事件需要唯一的 ASCII 短标识 `id` 和原文 `text`。可附加 `subject`、`sender`、`recipient` 和同范围的在办根消息数组 `context`，每个根包含 `id`、`subject` 和可选收发标识。批内各行独立，按输入顺序返回。由可信宿主组装信封，禁止把下载的事件直接当成授权信封。
+
+| 输入事实 | 动作与边界 |
+| --- | --- |
+| 缺少可信来源或来自归档 | 仅记录。返回的关联只用于检索 |
+| `source=owner`，明确请求且 `authorized` 和 `reversible` 都为真 | 新请求有主题才入队。修改须绑定已有 `target` |
+| 提问、反馈、猜测、停止、明确的 `conflict` | 分别回答、记录、转复核、挂起、请求决定 |
+| `blocked` | 无 `evidence` 先核查，有证据才等待 |
+| 发送或交付回执 | 只有可信 `source=judge` 同时提供 `accepted`、`received` 和非空证据才能完成 |
+
+中文和英文常见表达走确定性判断。`review` 表示需要更强的上下文判断，可由宿主已配置的模型接续。`ask` 专用于真实未决选择。外层程序负责验证身份、证据及授权，不能让模型写这些字段。
+
+## 接续碎片
+
+在仓库外准备仅限本机访问的工作目录。以下路径为示例，Python 3.11+，使用 UTF-8 JSONL。默认 `archive`，同一来源的可信流单独传入。
+
+```powershell
+'{"id":"a","text":"please sort","subject":"table"}' | python -m reforge.inbox $q ../drafts.db --scope demo --source owner --project-local
+'{"id":"b","text":"change to blue","target":"a:0"}' | python -m reforge.inbox $q ../drafts.db --scope demo --source owner --project-local
+'{"id":"c","text":"verified","target":"a:0","revision":2,"accepted":true,"received":true,"evidence":"check-2"}' | python -m reforge.inbox $q ../drafts.db --scope demo --source judge
+```
+
+每条输入在一个 SQLite 事务中保存原文和决定。`journal` 保留输入顺序，`changes` 记录版本，`ready` 展示当前可做的本地草稿，`review` 展示历史待判断记录。重复 ID 只返回原决定，内容变化须换 ID。按句拆分的草稿编号为 `消息ID:序号`。单个在办主题可接续无主题改口，存在歧义时保留原文。挂起后用新事件明确 `target`、`resolves` 指向的挂起消息和修改内容。旧版本回执不能结案。
+
+## 外置学习与回退
+
+从已有轨迹创建两个 JSON 数组。单行格式如下，真实数据和运行目录都应留在仓库外。
+
+```json
+[{"group":"thread-a","event":{"id":"m","subject":"Re: layout","text":"ok","context":[{"id":"p","subject":"layout"}]},"expected":"p"}]
+```
+
+由独立记录提供实际根 ID，没有关联用空字符串。根缺失的回复应单列缺项。开发和留出按整条任务链分组，同源副本、相同正文与主题、共享根及重试不得跨组。只给出事件当时可见的候选。去掉结果、后续处置与答案字段。使用新留出组做下一轮检验。
+
+```powershell
+python -m reforge.distill $q ../dev.json ../holdout.json ../trial --scope demo --board ../board
+python -m reforge.inbox $q ../drafts.db --scope demo --experiment ../trial
+```
+
+第二条从标准输入接收事件，追加 `--rollback` 即按同范围的上一版处理后续事件。策略仅在本地选择，未发布到其他设备。实验目录与二进制须由可信用户控制。
+
+- 强模型可以根据开发集的漏配、误配和反例生成整数向量数组，用 `--proposals` 传入。提案只作数据。内置搜索依据开发错误调整阈值、改变特征权重并尝试整段删减。相同正确数优先更短的向量。完整候选及未入选结果在 `finalist.json`。
+- 向量首项是阈值，其余项依次对应标准化主题相同、回复前缀、收发互换、原始主题相同、正文引用根主题。缺项为零。只有主题匹配或长引用才参与打分，唯一最高分严格超过阈值才关联。并列留空。向量大小只衡量参数编码，解释器和文本处理另计。
+- 样本摘要先写 `lock.json`。同一输入、相同独立裁判，对比精确根 ID，禁止新增误配。先比较通过数，再比较参数字节和交错运行的整批耗时中位数。原样主题为初始基线，另报标准化主题对照。留出数据仅在候选固定后计分。结果写入 `result.json`。不要用消息归并得分或进程时间推断业务交付、成本或团队效率。
+- 更一般的工具修复可复用 `qiming reforge learn spec.json` 的外部执行器和裁判。运行器只看当时证据。具体故障步骤和完整回归均需实跑，保留相同验收条件。
+
+## 自动采集与内网共享
+
+`python -m reforge.forum ../board --private ../local` 接收宿主的 JSONL 流。原始行、顺序索引和附件引用只放在本机私有目录。可将独立的 `board` 指向获准的内网挂载目录。这里只写白名单摘要，四个目录分别存轨迹、失败、候选及对照。不会启动服务、连接账号或发送消息。标识摘要仍可关联，应限制读取范围。
+
+同批中以 `tool`、`step`、`criterion`、`fingerprint` 归并错误并按 `task` 去重。提交独立复验记录时使用相同任务与标准，带上 `independent=true`、`passed=true`、`exitCode=0` 和证据引用。再次失败会重新计入。修正可记录 `feedback`、`diff_ratio`、`predicted`、`corrected` 及确认的 `cause`。只有确认的误配、漏配或工具错误才作为纠正问题。偏好变化和数据缺项单独保留。
+
+## 在启明开发中复验启明
+
+`python -m reforge.practice OLD NEW WORKSPACE OUT --log --board BOARD` 只使用可信的两个本地原生构建。提供已初始化的默认工作区和一个新输出目录。程序读取当前工作项及绑定所需的四份文件，在临时副本上交替执行三个配对轮次。裁判自行回读实例、工作记录、重试结果和冲突后的原始字节。每个检查必须三轮都过。结果包含构建摘要、任务摘要、各步退出码、计时和证据摘要。一个工作项的四个检查不能算成四个独立交付。省略 `--log` 时不改原工作区。指定后仅用全部通过的同一构建追加一条可去重的本地证据，可选共享对照摘要。
+
+探索中按当前候选各类错误影响的独立组数加一再归一化，估算修复的收益。开发奖励为各类错误减少量的加权和，新错误类别按单位权重扣分。权重随开发结果改变，影响优先尝试的修复。它不参与留出裁决。下一轮用 `--previous 旧实验目录` 从同作用域、同构建的已选策略继续。每轮使用未暴露过的独立任务组。二进制变化后重新验证，不把旧证据改绑到新构建。

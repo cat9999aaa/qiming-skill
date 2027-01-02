@@ -17,7 +17,7 @@ priv fn maybe(s:str)->str {if s=="" {"null"} else {q(s)}}
 priv fn external_id(prefix:str)->str needs {std.sys.Random} fails {Fault} {let v=try {std.Uuid.v4()?.text()} catch {_=>{fail bad("Cannot initialize random instance ID")}};"$prefix$v"}
 priv fn bytes(s:str)->std.bytes.Bytes {let b=std.bytes.Bytes.new();b.push_str(s);b}
 priv fn sha(s:str)->str {let b=bytes(s);std.enc.hex_32(std.crypto.sha256(b.view_of()))}
-priv fn directory(p:str)->str {std.path.parent(p) ?? ""}
+priv fn directory(p:str)->str {std.path.parent_in(std.path.host_flavor(),p) ?? ""}
 priv fn under(p:str,root:str)->bool {p==root || std.path.is_under_in(std.path.host_flavor(),p,root)}
 priv fn relok(p:str)->bool { p!="" && !std.path.is_abs(p) && !p.contains("\\") && !p.split("/").contains("..") && !p.contains("\0") }
 priv fn read(p:str)->str needs {std.sys.Fs} fails {Fault} {try {std.sys.Fs.read_text(p)?} catch {_=>{fail issue("BROKEN_ENTRY","Cannot read UTF-8 file: $p")}}}

@@ -5,7 +5,7 @@ priv fn err(k:str,m:str)->qiming_native.worklogtx.Reply{qiming_native.worklogtx.
 priv fn check_path(base:str,rel:str)->str needs {std.sys.Fs} {
     if !qiming_native.logcheck.rel_ok(rel){return ""}
     let p=base.clone()
-    for x in std.text.split(rel,"/"){if x!="" && x!="."{p=std.path.join(p,x);if (try {std.sys.Fs.lstat(p)?.kind is .Symlink}catch {_=>false}){return ""}}}
+    for x in std.text.split(rel,"/"){if x!="" && x!="."{p=std.path.join_in(std.path.host_flavor(),p,x);if (try {std.sys.Fs.lstat(p)?.kind is .Symlink}catch {_=>false}){return ""}}}
     p
 }
 priv fn text(p:str)->str needs {std.sys.Fs}{try {std.sys.Fs.read_text(p)?}catch {_=>""}}
@@ -30,7 +30,7 @@ priv fn append(manifest:str,ref:std.json.DocNode,event:std.json.DocNode,intent_a
     if event.len()!=4 || !qiming_native.logcheck.unique(event){return err("INVALID_INPUT","event has unsupported fields")}
     if qiming_native.logcheck.secret(event,false){return err("SECRET_VALUE_FORBIDDEN","Credential-like value must be replaced with a provider reference")}
     let mpath=try{std.sys.Fs.resolve(manifest)?}catch{_=>{return err("INVALID_INPUT","Cannot resolve workspace manifest")}}
-    let base=try{std.path.parent(mpath)?}catch{_=>{return err("INVALID_INPUT","Invalid workspace manifest")}}
+    let base=try{std.path.parent_in(std.path.host_flavor(),mpath)?}catch{_=>{return err("INVALID_INPUT","Invalid workspace manifest")}}
     let mb=text(mpath);let md=try{std.json.Doc.parse(mb)?}catch{_=>{return err("INVALID_INPUT","Invalid manifest JSON")}}
     let m=md.root();if !qiming_native.logcheck.unique(m)||fld(m,"protocol")!="qiming.workspace/1"{return err("UNSUPPORTED_PROTOCOL","Unsupported workspace protocol")}
     let pp=check_path(base,fld(m,"profile"));if pp==""{return err("PATH_ESCAPE","Profile path escapes control directory")}
@@ -46,7 +46,7 @@ priv fn append(manifest:str,ref:std.json.DocNode,event:std.json.DocNode,intent_a
     let .Some(r)=roots.get(root) else{return err("INVALID_INPUT","Unknown root")}
     if fld(ref,"kind")!="file"||fld(r,"access")!="read-write" {return err("INVALID_INPUT","root is unavailable or read-only")}
     let location=fld(r,"location");if location==""{return err("INVALID_INPUT","Root lacks location")}
-    let rb=try{std.sys.Fs.resolve(std.path.join(base,location))?}catch{_=>{return err("INVALID_INPUT","Invalid root")}}
+    let rb=try{std.sys.Fs.resolve(std.path.join_in(std.path.host_flavor(),base,location))?}catch{_=>{return err("INVALID_INPUT","Invalid root")}}
     let target=check_path(rb,rel)
     if target==""{return err("INVALID_INPUT","symlink in file path")}
     let stat=try{std.sys.Fs.lstat(target)?}catch{_=>{return err("NOT_FOUND","work record does not exist")}}

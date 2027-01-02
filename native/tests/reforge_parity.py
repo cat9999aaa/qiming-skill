@@ -13,8 +13,8 @@ from reforge.route import next_model
 from reforge.tests import test_rsi
 binary=Path(sys.argv[1]).resolve()
 entry=[str(binary)]+(["reforge"] if "--unified" in sys.argv else [])
-def cli(*args,data=None,env=None):
-    return subprocess.run([*entry,*map(str,args)],input=data,text=True,capture_output=True,timeout=25,env=env,cwd=repo)
+def cli(*args,data=None,env=None,cwd=repo):
+    return subprocess.run([*entry,*map(str,args)],input=data,text=True,capture_output=True,timeout=25,env=env,cwd=cwd)
 class CLI(unittest.TestCase):
     def parsed(self, *args, data=None):
         r=cli(*args,data=data)
@@ -46,20 +46,24 @@ class CLI(unittest.TestCase):
         self.assertIn("ignored",ignored.stderr)
         from reforge.orca_workflow import build_command
         with tempfile.TemporaryDirectory() as temp:
-            recorder=Path(temp)/"demo-orca"
-            recorder.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
-            recorder.chmod(0o700)
+            # The first argv word names a local Python script. This also
+            # exercises the native host process API on Windows without sh.
+            recorder=sys.executable
+            for name in ("bot", "agent"):
+                (Path(temp)/name).write_text(
+                    "import sys, pathlib\nprint(pathlib.Path(sys.argv[0]).name)\n"
+                    "print(*sys.argv[1:], sep='\\n')\n")
             for args in [
                 ["profile","--bot","Demo","--mode","self"],
                 ["send","--session","session","--text","--lang","--environment","local"],
                 ["wait","--request","req","--environment","local","--timeout","45"]]:
-                actual=cli("orca","--binary",recorder,*args)
+                actual=cli("orca","--binary",recorder,*args,cwd=temp)
                 self.assertEqual(actual.returncode,0,actual.stderr)
                 self.assertEqual(actual.stdout.splitlines(),(build_command(["--binary",str(recorder),*args])[1:] if "--lang" not in args else ["agent","send","session","--lang","--environment","local","--json"]))
-            recorder.write_text("#!/bin/sh\nexit 37\n")
-            self.assertEqual(cli("orca","--binary",recorder,"wait","--request","r").returncode,37)
+            (Path(temp)/"agent").write_text("raise SystemExit(37)")
+            self.assertEqual(cli("orca","--binary",recorder,"wait","--request","r",cwd=temp).returncode,37)
             for args in [["profile","--mode","self"],["wait","--request","r","--timeout","999"],["send","--text","x"]]:
-                self.assertNotEqual(cli("orca","--binary",recorder,*args).returncode,0)
+                self.assertNotEqual(cli("orca","--binary",recorder,*args,cwd=temp).returncode,0)
     def test_measured_comparator_replay(self):
         rows=json.loads((repo/"reforge/native/observed_sample.json").read_text())
         for row in rows:
@@ -71,11 +75,17 @@ class CLI(unittest.TestCase):
         import time
         with tempfile.TemporaryDirectory() as temp:
             p=Path(temp); (p/"seed").mkdir(); (p/"goal").write_text("x"*300000); (p/"initial").write_text("baseline")
-            spec=dict(seed="seed",goal="goal",initial="initial",runner=["/bin/true"],judge=["/usr/bin/printf",'{"passed":0,"total":6,"cases":"dev"}'],proposer=["/bin/sleep","8"],rounds=1,timeout=.2)
+            marker=str(p/"started")
+            spec=dict(seed="seed",goal="goal",initial="initial",
+                      runner=[sys.executable,"-c","pass"],
+                      judge=[sys.executable,"-c",'print(\'{"passed":0,"total":6,"cases":"dev"}\')'],
+                      proposer=[sys.executable,"-c","import pathlib,sys,time; pathlib.Path(sys.argv[1]).touch(); time.sleep(8)",marker],
+                      rounds=1,timeout=1)
             fn=p/"spec.json"; fn.write_text(json.dumps(spec))
             start=time.monotonic(); r=cli("learn",fn)
             self.assertNotEqual(r.returncode,0)
-            self.assertLess(time.monotonic()-start,3,"native loop must enforce the proposer timeout even when its stdin is not consumed")
+            self.assertTrue(Path(marker).exists(), "timeout must exercise the proposer")
+            self.assertLess(time.monotonic()-start,4,"native loop must enforce the proposer timeout even when its stdin is not consumed")
 
     def test_locales(self):
         for lang,fragment in [("zh-CN","重复"),("zh-TW","重複"),("en","Reforge"),("ja","重複")]:
@@ -94,9 +104,9 @@ class CLI(unittest.TestCase):
                 p=Path(temp)
                 (p/"seed").mkdir(); (p/"seed"/"clean").write_text("seed")
                 (p/"goal").write_text("six outcomes"); (p/"initial").write_text("old")
-                runner=["/bin/sh","-c",'test "$(cat clean)" = seed && cat "$1" > result',"runner","{strategy}"]
-                judge=["/bin/sh","-c",'n=0; [ "$(cat "$1/result")" = new ] && n=6; printf \'{"passed":%s,"total":6,"cases":"%s"}\' "$n" "$2"',"judge","{workspace}","{split}"]
-                proposer=["/bin/sh","-c",'grep -q development_scores && printf new']
+                runner=[sys.executable,"-c","from pathlib import Path; import sys; assert Path('clean').read_text() == 'seed'; Path('result').write_bytes(Path(sys.argv[1]).read_bytes())","{strategy}"]
+                judge=[sys.executable,"-c","from pathlib import Path; import sys,json; print(json.dumps(dict(passed=6 if (Path(sys.argv[1])/'result').read_text()=='new' else 0, total=6,cases=sys.argv[2])))","{workspace}","{split}"]
+                proposer=[sys.executable,"-c","import sys,json; assert 'development_scores' in json.load(sys.stdin); print('new',end='')"]
                 spec=dict(seed="seed",goal="goal",initial="initial",rounds=2,timeout=3,runners={"a":runner,"b":runner},judge=judge,proposer=proposer)
                 result=native(spec,p)
                 self.assertTrue(result["promotable"])

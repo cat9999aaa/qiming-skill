@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
+NATIVE = Path(os.environ.get("REFORGE_TEST_BINARY", HERE / "native" / ("reforge.exe" if os.name == "nt" else "reforge")))
 LANGUAGES = ["zh-CN", "zh-TW", "en", "ja"]
 EXPECTED = {
     "audit.py": ("离线统计", "離線統計", "Analyze classified", "オフライン"),
@@ -40,9 +41,9 @@ class LocalizedHelpTests(unittest.TestCase):
         self.assertTrue(all(x == outputs[0] for x in outputs))
         self.assertEqual(outputs[0]["decision"],"review-only")
 
-    @unittest.skipUnless((HERE/"native"/"reforge").is_file(), "native binary not built")
+    @unittest.skipUnless(NATIVE.is_file(), "native binary not built")
     def test_native_help(self):
-        binary = str(HERE/"native"/"reforge")
+        binary = str(NATIVE)
         expected = ["比较已验证", "比較已驗證", "Compare verified", "検証済み"]
         for lang, phrase in zip(LANGUAGES, expected):
             out = subprocess.check_output([binary,"--lang",lang,"--help"], encoding="utf-8")

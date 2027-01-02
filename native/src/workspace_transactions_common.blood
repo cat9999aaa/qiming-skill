@@ -5,7 +5,7 @@ priv fn q(s:str)->str {std.json.encode(s)}
 priv fn fld(n:std.json.DocNode,k:str)->str {qiming_native.logcheck.field(n,k)}
 priv fn raw(n:std.json.DocNode,k:str,alt:str)->str {if n.get(k) is .Some(v){v.encode()}else{alt.clone()}}
 priv fn why(k:str)->std.sys.IoError {std.sys.io(.Invalid,k)}
-priv fn par(p:str)->str {try{std.path.parent(p)?}catch{_=>"."}}
+priv fn par(p:str)->str {try{std.path.parent_in(std.path.host_flavor(),p)?}catch{_=>"."}}
 priv fn shab(b:Vec<u8>)->str {std.enc.hex_32(std.crypto.sha256(b))}
 priv fn canonical(n:std.json.DocNode)->str {
     let xs:Vec<str> = []

@@ -12,6 +12,9 @@ def compare(args, cwd, stdin=None):
     global passed
     expect = run([sys.executable, ORACLE, *args],cwd,stdin)
     got = run([NATIVE, *args],cwd,stdin)
+    if "native_version" in (got[1].get("result") or {}):
+        version = got[1]["result"].pop("native_version")
+        assert version == (pathlib.Path(__file__).parents[1] / "VERSION").read_text().strip()
     if stdin and '"scan"' in stdin:
         for obj in [expect[1], got[1]]:
             for obs in (obj.get('result') or {}).get('observations',[]):

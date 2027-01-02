@@ -1,0 +1,130 @@
+namespace qiming_native.reforge
+
+// These records come from trusted host state, never from a message parser.
+// A correction binds a name. It grants no permission to execute anything.
+@derive(std.Json)
+priv struct Binding {
+    pub alias:str
+    pub scope:str
+    pub root:str
+    pub source:str = ""
+    pub correction:str = ""
+    pub active:bool = false
+}
+
+@derive(std.Json)
+priv struct Access {
+    pub actor:str
+    pub scope:str
+    pub resource:str
+    pub action:str
+    pub identity:str
+    pub offset:u64
+    pub length:u64
+}
+
+@derive(std.Json)
+priv struct Check {
+    pub event:str
+    pub request:Access
+    pub grant:Access
+    pub issuer:str = ""
+    pub reference:str = ""
+    pub status:str = ""
+    pub identity_verified:bool = false
+    pub restriction:str = ""
+    pub limit:u64
+    pub used:u64
+    pub result:str = ""
+    pub proof:str = ""
+    pub decision:str = ""
+    pub decision_ref:str = ""
+}
+
+// Evaluate only a read of a verified object. Returning reuse never performs
+// I/O and cannot override a platform denial. The host enforces its actual ACL.
+priv fn access_step(c:Check, scope:str) -> str {
+    let r=c.request
+    let g=c.grant
+    if c.restriction=="platform" || c.status=="revoked" || c.status=="expired" || (c.limit!=0 && c.used>=c.limit) {return "hold"}
+    if (c.issuer!="owner" && c.issuer!="admin") || !opaque(c.reference) {return "verify"}
+    if c.status!="active" || (c.restriction!="none" && c.restriction!="local") {return "verify"}
+    if !opaque(scope) || r.scope!=scope || g.scope!=scope || !opaque(r.actor) || r.actor!=g.actor ||
+       !opaque(r.resource) || r.resource!=g.resource || r.action!="read" || g.action!="read" ||
+       !c.identity_verified || !opaque(r.identity) || r.identity!=g.identity ||
+       g.length>std.u64.MAX-g.offset || r.length==0 || r.offset<g.offset || r.length>g.length || r.offset-g.offset>g.length-r.length {return "verify"}
+    if c.result=="success" && opaque(c.proof) {return "record"}
+    if c.result!="pending" || c.proof!="" {return "verify"}
+    if c.decision=="" {return "reuse"}
+    if c.decision=="owner" && opaque(c.decision_ref) {"ask"} else {"verify"}
+}
+
+priv fn access_hint(e:Fragment, scope:str, checks:Vec<Check>) -> Decision {
+    let step="verify"
+    let seen=false
+    for c in checks {
+        if c.event!=e.id {continue}
+        if seen {step="verify";break}
+        seen=true
+        step=access_step(c,scope)
+    }
+    if e.blocked {step="hold"}
+    Decision {id:e.id.clone(),kind:"access",action:move step,link:"",intents:[]}
+}
+
+priv fn short_form(s:str) -> str {
+    let t=std.text.ascii_lower_str(s.trim())
+    for end in [".","!","。","！"] {
+        if t.ends_with(end) {return t[0..t.len()-end.len()].trim().clone()}
+    }
+    t
+}
+
+priv fn live(e:Fragment) -> bool {
+    e.source=="owner" && !e.duplicate && !e.conflict && !e.blocked && !e.accepted && !e.received && !e.sent
+}
+
+priv fn operation(e:Fragment, scope:str, bindings:Vec<Binding>, move fallback:Decision) -> Decision {
+    if bindings.len()==0 || !live(e) || fallback.action=="hold" || fallback.action=="answer" {return fallback}
+    // A permission for one named operation must not leak into a different
+    // instruction, an explanation request or a description of its purpose.
+    if fallback.action=="queue" && e.target!="" {
+        for b in bindings {
+            if b.root==e.target {fallback.action="review";break}
+        }
+    }
+    let key=short_form(e.text)
+    if key=="" || key.len()>64 || mentions(key,"?|？|\n|。|！|!|，|,|;|；|\"|“|”") || reported(key) {return fallback}
+    let matches=0u64
+    let valid=false
+    for b in bindings {
+        if key!=std.text.ascii_lower_str(b.alias.trim()) {continue}
+        matches+=1
+        valid=b.active && b.source=="owner" && opaque(b.correction) && opaque(scope) &&
+            b.scope==scope && b.root!="" && b.root==e.target
+    }
+    if matches==0 {return fallback}
+    if matches!=1 || !valid {
+        return Decision {id:e.id.clone(),link:"",kind:"uncertain",action:"review",intents:[]}
+    }
+    let step=next_action(e,"operation")
+    Decision {id:e.id.clone(),link:e.target.clone(),kind:"operation",action:move step,
+        intents:[Intent {start:0,end:e.text.len(),kind:"operation",action:"review"}]}
+}
+
+// Preserve the directive before removing discourse markers (including "first").
+// Exempt discussion and negative imperatives before testing stop verbs.
+priv fn control(s:str) -> str {
+    let t=short_form(s)
+    let q=t.ends_with("?") || t.ends_with("？") || t.ends_with("吗") ||
+        starts(t,"请问|为什么|是否|怎么|什么|what |why |when |how ")
+    let other=if q {"question"} else {"uncertain"}
+    if mentions(t,"别停|别暂停|别取消|不要停|不要暂停|不要取消|不用停|不用暂停|不用取消|不能停|不暂停|不停止|不取消|不用再停|没说|并非|已暂停|已取消|已停止|按钮|暂停键|取消键|取消政策|暂停功能|取消功能|暂停时间|don't stop|do not stop|don't cancel|do not cancel|don't pause|do not pause|never stop|not to stop|no need to| button|cancellation policy") {return other}
+    let verb=mentions(t,"暂停|停一|停止|停下|停掉|停住|停手|停了|关停|终止|叫停|暂缓|中止|取消|撤掉|撤销|撤回|撤了|作废|别再|先别|先停|先不|暂时不|暂时别|暂不|不用做|别继续|别寄|别发|别动|别做|先放下|放一放|先搁置|缓一缓|please stop|please cancel|please pause|stop?|cancel?|pause?|stop |pause |cancel |suspend |abort |halt | on hold| aside for now")
+    if verb && (mentions(t,"如果|要是|假如|提醒|提到|听说|声称|讨论|考虑|关于|要不要|是否|据说|说要|说过|的意思|的原因|的时长|取消后|停止后|暂停后|之后|之前|后，|时，|后,|时,|suggested|mentioned|talk about|might | said |“|”|「|」|‘|’|\"|`") ||
+        starts(t,"请问|为什么|如何|当|一旦|after |before |if |when ")) {return other}
+    if q && !(verb && starts(t,"请帮|麻烦|能先|能帮|能不能|可不可以|可以|能否|请先|could you |can you |would you |please ")) {return "question"}
+    if verb || starts(t,"到此为止|等一下|等一等|打住|不要|请不要|请别|不用|别急|别把|别改|别写|hold off|hold on|do not |don't |please don't |please do not |stop,|pause,|cancel,") ||
+       "停|停，|停,|stop|pause|cancel|abort|halt".split("|").contains(t.clone()) {return "stop"}
+    ""
+}

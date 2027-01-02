@@ -34,6 +34,9 @@ priv struct Fragment {
 @derive(std.Json)
 priv struct Batch {
     pub events:Vec<Fragment>
+    pub scope:str = ""
+    pub bindings:Vec<Binding> = []
+    pub checks:Vec<Check> = []
     pub weights:Vec<i64> = [1,1,1]
 }
 
@@ -127,7 +130,6 @@ priv fn phrase(text:str,link:str) -> str {
     let s=std.text.ascii_lower_str(text.trim())
     if tentative(s) { return "uncertain" }
     if s.ends_with("?") || s.ends_with("？") || starts(s,"请问|为什么|怎么|是否|谁|我想问|what |why |how |when |where |which ") { return "question" }
-    if starts(s,"不要|请不要|请别|不用|别再|别把|先别|别发|别写|别改|别动|取消|停止|暂停|停下|stop |stop.|pause |pause.|cancel |do not |don't |please don't |please do not ") { return "stop" }
     if starts(s,"改为|改成|更正|换成|不对，|应该是|instead |change |replace ") {
         return if link=="" { "uncertain" } else { "revision" }
     }
@@ -153,7 +155,11 @@ priv fn reported(s:str) -> bool {
 // Contextual cues yield advisory intents, never executable grants.
 priv fn cue(raw:str,link:str) -> str {
     let s=std.text.ascii_lower_str(raw.trim())
-    if reported(s) {return "uncertain"}
+    if reported(s) {
+        if starts(s,"如果|要是|假如|if ") && (s.ends_with("?") || s.ends_with("？")) {return "question"}
+        return "uncertain"
+    }
+    let original=s.clone()
     for prefix in "然后|接着|另外|还有|顺便|最后|并且|再|也|先|and |then |also |finally |next ".split("|") {
         if s.starts_with(prefix) && s.len()>prefix.len() {s=s[prefix.len()..].trim().clone()}
     }
@@ -161,12 +167,14 @@ priv fn cue(raw:str,link:str) -> str {
     if starts(s,"could you |can you |would you ") && mentions(s," please | write | add | include | put | make | create | draft | prepare | list | send | attach | check | give me | build | update ") {
         return if link=="" {"new"} else {"continue"}
     }
-    if s.ends_with("?") || s.ends_with("？") || s.ends_with("吗") || s.ends_with("呢") || s.ends_with("吗。") || s.ends_with("呢。") {return "question"}
-    if starts(s,"暂时别|暂缓|暂不|先别|停一|停下|暂停|停掉|别再|别急|别做|别继续|等一等|等一下|缓一缓|停止|打住|hold off|hold on|please stop|please pause|stop,|pause,|stop!|pause!") || s=="stop" || s=="pause" {
-        return "stop"
+    if s=="please?" || s=="please？" {return "uncertain"}
+    let command=control(original)
+    if command!="" {return command}
+    if s!=original {
+        let reduced=control(s)
+        if reduced!="" {return reduced}
     }
     let prose=mentions(s,"“|”|「|」|‘|’|\"|`")
-    if !prose && mentions(s,"先别|先停|先不|暂时别|暂时不|暂停|暂缓|先放一放|停一下|停一停|别再|放一放|先搁置|先放下|缓一缓|不用做| aside for now| on hold") {return "stop"}
     if link!="" && !prose && (starts(s,"改用|改作|改回|改到|改写|替换|换为|换回|更换|调整为|纠正|重新|switch |revise |correct |update |please change |please replace ") || mentions(s,"改成|改为|改用|换成|换为|替换成|调整到|改一下|换一下")) {return "revision"}
     let k=phrase(s,link)
     if k!="uncertain" { return k }
@@ -181,7 +189,7 @@ priv fn cue(raw:str,link:str) -> str {
 priv fn inspect_message(e:Fragment,link:str) -> Decision {
     let legacy=classify(e,link)
     let parts:Vec<Intent>=[]
-    if e.source!="owner" || e.duplicate || e.conflict || e.blocked || e.accepted || e.received || e.sent {
+    if e.source!="owner" || e.duplicate {
         return Decision {id:e.id.clone(),link:link.clone(),kind:legacy.clone(),action:next_action(e,legacy),intents:move parts}
     }
     let start=0u64
@@ -216,8 +224,8 @@ priv fn inspect_message(e:Fragment,link:str) -> Decision {
         spans+=1
         if spans>64 { break }
         let skip=guarded
-        guarded=comma && (guarded || reported(std.text.ascii_lower_str(part)))
-        if skip {continue}
+        guarded=comma && (guarded || reported(std.text.ascii_lower_str(part)) || mentions(part,"提醒我|告诉我|有人问"))
+        if skip && !part.ends_with("？") && !part.ends_with("?") {continue}
         let k=cue(part,link)
         if k=="uncertain" {continue}
         if k=="stop" {stopped=true}
@@ -225,7 +233,10 @@ priv fn inspect_message(e:Fragment,link:str) -> Decision {
         let action=if k=="question" {"answer"} else if k=="stop" {"hold"} else if k=="feedback" {"record"} else {"review"}
         parts.push(Intent {start:a,end:end,kind:move k,action:move action})
     }
-    if spans>64 || quote!=0 {return Decision {id:e.id.clone(),link:link.clone(),kind:"uncertain",action:"review",intents:[]}}
+    if !stopped && !live(e) {
+        return Decision {id:e.id.clone(),link:link.clone(),kind:legacy.clone(),action:next_action(e,legacy),intents:[]}
+    }
+    if !stopped && (spans>64 || quote!=0) {return Decision {id:e.id.clone(),link:link.clone(),kind:"uncertain",action:"review",intents:[]}}
     if kind=="" {kind="uncertain"}
     let action=if stopped {"hold"} else if kind=="mixed" {"review"} else if kind=="question" {"answer"}
         else if !quoted && spans==1 && kind==legacy {next_action(e,kind)} else {"review"}
@@ -253,7 +264,12 @@ pub fn refine(raw:str) -> Option<str> {
         }
         if e.target!="" && !roots.contains(e.target) {return .None}
         let link=match_root(e,w)
-        out.push(inspect_message(e,link))
+        if e.source=="host" {
+            out.push(access_hint(e,batch.scope,batch.checks))
+        } else {
+            let fallback=inspect_message(e,link)
+            out.push(operation(e,batch.scope,batch.bindings,move fallback))
+        }
     }
     .Some(std.json.encode(out))
 }

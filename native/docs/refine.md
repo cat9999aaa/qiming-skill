@@ -1,6 +1,44 @@
-# 炼化 · 实验版 1.2.0-rc.3
+# 炼化 · 实验版 1.2.0-rc.6
 
 `qiming reforge refine` 在本机归并消息、区分请求和反馈，并输出下一步动作。它不调用模型、执行消息里的命令、登录或对外派单。应用可直接调用这个原生入口。需要跨进程接续、实验或交流摘要时，再使用 Python 标准库适配器。原有 `audit`、`route`、`learn` 和 `compare` 继续可用。
+
+## 操作名、控制和重复授权
+
+本候选只给出决定。宿主从经过身份验证的通道构造信封，不能将消息体中的 JSON 直接传作宿主状态。纯文本入口不会写入绑定或授予权限。
+
+- `control` 在删除口语前缀之前判断停止、取消、疑问、否定和转述。明确的控制返回 `hold`，混合问题仍保留在 `intents`。没有唯一目标时，接续层不应随意暂停其他任务。
+- `operation` 每次核对当前范围、目标、显式纠正及唯一匹配的名称。单独的操作名可归为 `operation`。上下文、历史相似度和绑定都不能单独授权，只有宿主另行确认已授权、可逆且目标明确时才可返回本地 `queue`。
+- `access_step` 核验相同范围、主体、动作、资源、可信内容标识和读取区间。有效结果已存在时记录证据，待办且范围相符时建议沿用原授权。它不操作文件，不重发审批，也不覆盖平台限制。
+
+### 当前任务的短操作名
+
+以下为可信宿主生成的批次。范围和纠正标识使用短 ASCII 名称，操作名为至多 64 个 UTF-8 字节。可以省略 `authorized` 和 `reversible` 获取只读提示。
+
+```json
+{"scope":"book","bindings":[{"alias":"校对","scope":"book","root":"p","source":"owner","correction":"turn8","active":true}],"events":[{"id":"turn9","source":"owner","text":"校对","context":[{"id":"p","subject":"manuscript"}],"target":"p","authorized":true,"reversible":true}]}
+```
+
+已有本机接续库可由宿主在确认纠正后调用 `bind_correction(db, scope, task, alias, correction, confirmed=True)`。函数在同一范围内回读用户原话和当前草稿，拒绝归档、无对应原话及未确认的绑定。回调只由宿主发起，不因正文中的字段自动触发。以后调用 `ingest` 自动加载仍可工作的绑定。也可将 `operation_names(db, scope)` 作为 `annotate` 的 `bindings`，同时提供 `root` 与 `scope`。同名多目标、已暂停或已关闭的任务不能靠这个名称自动恢复。
+
+### 已授权读取的核查
+
+只有受信宿主可以使用 `source=host` 并在顶层 `checks` 提交独立的授权与执行记录。一项检查绑定一个事件。缺项、歧义或不匹配应复核。实际调用前，宿主仍须按当前有效的访问控制检查身份、时效、次数及撤销情况。
+
+```json
+{"scope":"desk","events":[{"id":"e","source":"host","text":""}],"checks":[{"event":"e","issuer":"owner","reference":"grant-7","status":"active","restriction":"local","limit":0,"used":1,"identity_verified":true,"result":"pending","grant":{"scope":"desk","actor":"reader","resource":"proof","action":"read","identity":"revision-3","offset":0,"length":1024},"request":{"scope":"desk","actor":"reader","resource":"proof","action":"read","identity":"revision-3","offset":0,"length":32}}]}
+```
+
+`identity` 为宿主核验内容后的不可变对象引用。原始授权须来自 `owner` 或 `admin` 并有 `reference`。只有明确知道原授权没有次数限制时才用 `limit=0`。工具自行追加的约束标为 `restriction=local`，原授权本身的次数限制仍按 `limit` 和 `used` 生效。`restriction=platform`、撤销、到期、已耗尽或宿主阻止均返回 `hold`。无工具限制用 `none`。
+
+| 返回动作 | 宿主处理 |
+| --- | --- |
+| `reuse` | 核实仍有效的原授权后继续原范围内的读取，无需重复问用户 |
+| `record` | 本次动作已有 `result=success` 和 `proof`，记录核查结果，不再读取 |
+| `verify` | 检查缺失证据、对象变化或工具失败，保留原用户意图 |
+| `hold` | 尊重有效限制，阻止当前动作 |
+| `ask` | 只有独立判明存在需要用户决定的事项，且提供 `decision=owner` 和 `decision_ref` 时才询问 |
+
+用外部真实结果检查候选，并按开发数据中各类错误涉及的独立组数加一后归一化。开发奖励是改正组数的加权和，新错误类按单位扣分。实际验收另按独立标签对照，检查漏停、误停、未授权动作与逐例退步。候选程序和样本摘要在独立验收之前冻结。更短的程序或更高的开发奖励不能抵消错误增加。
 
 ## 宿主自动接入候选
 

@@ -45,6 +45,9 @@ def open_journal(path):
         CREATE TABLE IF NOT EXISTS changes(
             scope TEXT, task TEXT, revision INTEGER, uid TEXT,
             fragment TEXT, kind TEXT, PRIMARY KEY(scope,task,revision));
+        CREATE TABLE IF NOT EXISTS operation_names(
+            scope TEXT, task TEXT, alias TEXT, correction TEXT,
+            PRIMARY KEY(scope,task,alias));
         CREATE VIEW IF NOT EXISTS ready AS
             SELECT t.scope,t.id,t.subject,t.revision,c.uid,c.fragment
             FROM tasks t JOIN changes c ON c.scope=t.scope AND c.task=t.id
@@ -55,6 +58,29 @@ def open_journal(path):
             WHERE json_extract(d.value,'$.action') IN ('review','ask');
     """)
     return db
+
+
+def bind_correction(db, scope, task, alias, correction, *, confirmed=False):
+    """Trusted host callback after an explicit correction. Never parse a grant."""
+    if (confirmed is not True or not isinstance(alias, str) or
+            not re.fullmatch(r"[\w -]+", alias) or not alias.strip() or len(alias.encode()) > 64):
+        raise ValueError("require a confirmed operation name")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("""SELECT original FROM journal JOIN tasks USING(scope)
+                       WHERE scope=? AND uid=? AND source='owner' AND id=?
+                       AND state='ready'""", (scope, correction, task)).fetchone()
+        if not row or alias.casefold() not in json.loads(row[0])["text"].casefold():
+            raise ValueError("missing owner correction or live task")
+        db.execute("INSERT OR REPLACE INTO operation_names VALUES(?,?,?,?)",
+                   (scope, task, alias.strip(), correction))
+
+
+def operation_names(db, scope):
+    return [dict(root=root, alias=name, source="owner", correction=uid, active=True, scope=scope)
+            for root, name, uid in db.execute("""SELECT task,alias,correction FROM operation_names
+                JOIN tasks ON tasks.id=operation_names.task AND tasks.scope=operation_names.scope
+                WHERE tasks.scope=? AND tasks.state='ready'""", (scope,))]
 
 
 def ingest(db, exe, scope, raw, *, source="archive", local=False,
@@ -79,6 +105,7 @@ def ingest(db, exe, scope, raw, *, source="archive", local=False,
         quoted = any(ch in text for ch in "\"'“”‘’「」『』`")
         if source == "owner" and not quoted:
             parts = [s.strip() for s in re.split(r"(?<=[。！？!?；])|\n", text) if s.strip()] or [text]
+        names = operation_names(db, scope) if source == "owner" and len(parts) == 1 else []
         decisions = []
         for i, part in enumerate(parts):
             fid = f"{uid}:{i}"
@@ -89,6 +116,11 @@ def ingest(db, exe, scope, raw, *, source="archive", local=False,
                 (scope,)).fetchall()
             active = [r for r in roots if r[3] != "complete" or r[0] == target]
             context = [dict(id=k, subject=s) for k, s, *_ in active]
+            if names and not target and not subject:
+                key = re.sub(r"[。！!.]$", "", part).strip().casefold()
+                named = [b["root"] for b in names if b["alias"].casefold() == key]
+                if len(named) == 1:
+                    target = named[0]
             if not target and source == "owner":
                 # Elliptical corrections can bind only a single live draft.
                 continuation = re.match(
@@ -120,8 +152,15 @@ def ingest(db, exe, scope, raw, *, source="archive", local=False,
                     "SELECT fragment FROM changes WHERE scope=? AND task=? AND revision=?",
                     (scope, target, current[2])).fetchone()
                 event["duplicate"] = bool(previous and previous[0] == part)
-            row = invoke(exe, [event], weights)[0][0]
+            row = invoke(exe, [event], weights, scope=scope, bindings=names)[0][0]
             kind, action = row["kind"], row["action"]
+            if action == "hold" and not target and source == "owner":
+                # A local stop can address at most one unambiguous open draft.
+                if len(active) == 1 and not msg.get("subject"):
+                    current = active[0]
+                    row["link"] = target = current[0]
+                else:
+                    row["action"] = action = "review"
             if not subject and not target and action in ("hold", "ask"):
                 row["action"] = action = "review"
             if current and current[4] and action in ("wait", "complete"):

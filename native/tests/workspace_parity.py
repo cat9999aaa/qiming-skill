@@ -33,8 +33,15 @@ def compare(args, cwd, stdin=None):
             assert data["package_source_differs"] is None
         data.update(native_version=VERSION, workspace_status=state, package_source_differs=None,
                     package=dict(version=VERSION, commit=None, commit_kind="builtin-native",
-                                 release=None, release_channel="stable"))
+                                 release=None, release_channel="preview" if "-" in VERSION.split("+")[0] else "stable"))
     if stdin and '"scan"' in stdin:
+        # Native file locators use protocol separators. The Python adapter
+        # returns OS separators. Keep the remainder of the path exact.
+        if sys.platform == 'win32':
+            for obs in (expect[1].get('result') or {}).get('observations', []):
+                loc = obs['locator']
+                if loc.get('kind') == 'file':
+                    loc['path'] = pathlib.PureWindowsPath(loc['path']).as_posix()
         for obj in [expect[1], got[1]]:
             for obs in (obj.get('result') or {}).get('observations',[]):
                 stamp=obs.pop('observed_at'); assert datetime.datetime.fromisoformat(stamp.replace('Z','+00:00')).tzinfo

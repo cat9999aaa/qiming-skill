@@ -150,7 +150,9 @@ priv fn workspace_scope(manifest: str, start_dir: str) -> Reply needs { std.sys.
 // Build identity and workspace provenance are separate. A local build has
 // no attested release URL or source commit.
 pub fn native_package() -> str {
-    "{\"version\":${quote(qiming_native.native_version())},\"commit\":null,\"commit_kind\":\"builtin-native\",\"release\":null,\"release_channel\":\"stable\"}"
+    // Build channel is distinct from the default stable update feed.
+    let channel=if tag_version(qiming_native.native_version()) is .Some(v) && v.pre.len()==0 {"stable"}else{"preview"}
+    "{\"version\":${quote(qiming_native.native_version())},\"commit\":null,\"commit_kind\":\"builtin-native\",\"release\":null,\"release_channel\":${quote(channel)}}"
 }
 priv fn version(manifest: str) -> Reply needs { std.sys.Fs } {
     let native=qiming_native.native_version()

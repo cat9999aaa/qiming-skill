@@ -14,6 +14,23 @@
 
 我们支持公平、开放的 AI 研究，反对 Anthropic 不对称的研究限制。此声明不限制 MIT 授予的任何权利，也不代表采用 MITNC 许可。 [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
+## 安装与渠道
+
+[正式版 v1.0.1](https://github.com/cat9999aaa/qiming-skill/releases/latest) 提供 Linux x86_64 稳定下载。下文单机学习和通用事件接口需要 **1.2.0-rc.10 候选版**。可安装附件、逐文件 SHA-256 和四语变更说明以 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 中标为 Pre-release 的同名条目为准。旧版 Skill 的版本号不能用来判断程序升级。
+
+选对应系统的完整离线包。先用 `Get-FileHash -Algorithm SHA256` 或 `sha256sum` 核对发布页摘要，再解压到独立目录。Windows x64 直接运行 `.\qiming.exe reforge loop demo`。Linux x86_64 需要 glibc 2.36 或以上，在解压目录执行以下命令。
+
+```sh
+sh install.sh --local-assets .
+"$HOME/.local/bin/qiming" reforge loop demo
+```
+
+**本轮变化**　新增 [逐行事件协议与可运行示例](native/docs/loop.md)、按任务回放和反馈。修正版本来源、安装降级、输入异常及 Windows 绑定。搜索会校验源文件并复用索引元数据，仍读取正文。更新无须迁移工作区。策略按兼容接口独立加载，老任务沿用原绑定。
+
+**已测范围**　Windows x64 原生构建使用过实际 Codex 会话。五种工作区绑定在临时项目测试，OpenCode 和 ORCA 仅核对回调契约。Linux 构建与无 Python 安装证据见对应预发行说明。Windows 和 macOS 的 Python 回归不代表 macOS 已有原生制品。缺独立验收的事件不会训练归并策略。重复失败提示仅描述观测关联。没有证据证明索引在小样本上提速。
+
+**更新和回退**　`qiming check-update --text` 默认只查稳定版，加 `--channel preview` 可查预发行。`qiming updates off` 可关闭提示。自动安装默认关闭。Windows 保留旧目录，回退时切回旧程序。Linux 在同一安装前缀保有备份时运行 `sh install.sh --rollback`。用 `qiming reforge loop rollback` 单独回退有上一版本的策略。
+
 ## 单机炼化（候选版）
 
 在候选版解压目录运行第一条命令即可试用。Windows 用 .\qiming.exe，Linux 用 ./qiming。原生闭环无需 Python、服务器或模型订阅。

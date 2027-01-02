@@ -23,7 +23,7 @@ def native(binary, folder):
     local = json.loads(read("version"))["result"]
     assert local["native_version"] == local["package"]["version"] == version
     assert local["installed"] is None and local["workspace_status"] == "not_selected"
-    assert local["package"]["release_channel"] == "stable"
+    assert local["package"]["release_channel"] == ("preview" if "-" in version.split("+")[0] else "stable")
     read("init", "--root", str(folder), "--entry", "none")
     manifest = folder / ".qiming/workspace.json"
     seed = manifest.parent / "qiming-user"

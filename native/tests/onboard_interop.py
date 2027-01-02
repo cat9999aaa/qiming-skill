@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as td:
     r=req('materialize',mo,mp);ck('wrong marker refuses materialization',r['status']=='conflict' and not (control/'qiming-user').exists())
     mo['initialization_id']='initX';mo['resource_plan']=[{'source':'references/adapt.md','path':'custom.md','sha256':'0'*64}]
     r=req('materialize',mo,mp);ck('mismatched source refuses resource writes',r['status']=='conflict' and not (control/'qiming-user').exists())
-    mo['resource_plan'][0]['sha256']=hashlib.sha256((repo/'skills/qiming/references/adapt.md').read_bytes()).hexdigest()
+    mo['resource_plan'][0]['sha256']=hashlib.sha256((repo/'skills/qiming/references/adapt.md').read_text(encoding='utf8').encode()).hexdigest()
     r=req('materialize',mo,mp);ck('custom resource and explicit instance ID',r['status']=='ok' and (control/'qiming-user/custom.md').is_file() and get(mp)['instance']['id']=='ins-target')
     prior=filetree(c);r=req('materialize',mo,mp);ck('materialize retry side-effect free',r['status']=='ok' and prior==filetree(c) and r['changed']==[])
     d=top/'legacy-resume';d.mkdir();control=d/'.qiming';control.mkdir();mp=control/'workspace.json'

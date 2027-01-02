@@ -1,0 +1,194 @@
+namespace qiming_native.reforge
+
+// Only host envelopes are projected. Never parse prompts, arguments, output
+// bodies, model messages or summary text as callbacks, grants or judgments.
+priv fn codex_field(row:std.json.DocNode,key:str)->str {
+    let .Some(value)=row.get(key) else{return ""}
+    value.as_str() ?? ""
+}
+
+priv fn codex_id(id:str)->str {
+    if id=="" {return ""}
+    if opaque(id) && !id.starts_with("codex.input:") && !id.starts_with("codex.hash:") {return id.clone()}
+    "codex.hash:${lhash(id)}"
+}
+
+priv fn codex_tag(name:str,value:str)->str {
+    if opaque(value) {",\"$name\":${lq(value)}"}else{""}
+}
+
+priv fn codex_input(task:str,model:str,mut seen:Set<str>,mut out:Vec<str>) {
+    if !seen.insert(task.clone()) {return}
+    let event="codex.input:${lhash(task)}"
+    out.push("{\"kind\":\"input\",\"task_id\":\"$task\",\"call_id\":\"$event\",\"text\":\"Task started\",\"subject\":\"development\",\"context\":[]${codex_tag("model",model)}}")
+}
+
+priv struct CodexCall { at:str, tool:str, model:str, custom:bool }
+
+priv fn codex_elapsed(start:str,end:str)->str {
+    let a=try{std.time.parse_rfc3339(start)?}catch{_=>{return ""}}
+    let b=try{std.time.parse_rfc3339(end)?}catch{_=>{return ""}}
+    if b<a {return ""}
+    let ms=std.time.between(a,b).ns/1000000
+    ",\"elapsed_ms\":$ms"
+}
+
+priv struct Cursor {
+    inputs:Set<str>=Set.new()
+    finished:Set<str>=Set.new()
+    calls:Map<str,CodexCall>=Map.new()
+    task:str=""
+    model:str=""
+    bounded:bool=false
+}
+priv fn codex_rows(data:str)->Vec<str> {
+    let cursor=Cursor{}
+    codex_chunk(data,mut cursor)
+}
+priv fn codex_chunk(data:str,mut state:Cursor)->Vec<str> {
+    let out:Vec<str>=[]
+    for line in std.text.lines(data) {
+        let doc=try{std.json.Doc.parse(line)?}catch{_=>{continue}}
+        let row=doc.root()
+        let category=codex_field(row,"type")
+        let .Some(p)=row.get("payload") else{continue}
+        let kind=codex_field(p,"type")
+        if category=="session_meta" {
+            state.bounded=codex_field(p,"parent_thread_id")!=""
+            state.task="";state.model="";state.calls=Map.new()
+            continue
+        }
+        if category=="event_msg" && kind=="task_started" {
+            state.bounded=true
+            state.task=codex_id(codex_field(p,"turn_id"))
+            state.model="";state.calls=Map.new()
+            continue
+        }
+        if category=="turn_context" {
+            let id=codex_id(codex_field(p,"turn_id"))
+            // Forked logs may carry their parent's context before task_started.
+            if state.bounded && (state.task=="" || id!=state.task) {continue}
+            if id==""{continue}
+            if state.task!=id {state.task=move id;state.calls=Map.new()}
+            state.model=codex_field(p,"model")
+            codex_input(state.task,state.model,mut state.inputs,mut out)
+            continue
+        }
+        if state.task=="" {continue}
+        let explicit=codex_id(codex_field(p,"turn_id"))
+        if explicit!="" && explicit!=state.task {continue}
+        if category=="event_msg" && (kind=="task_complete" || kind=="turn_aborted") {
+            state.task="";state.model="";state.calls=Map.new()
+            continue
+        }
+        let exec_end=category=="event_msg" && kind=="exec_command_end"
+        if category!="response_item" && !exec_end {continue}
+        let call=codex_id(codex_field(p,"call_id"))
+        if call=="" {continue}
+        let key=local_pair(state.task,call)
+        if state.finished.contains(key){continue}
+        if kind=="function_call" || kind=="custom_tool_call" {
+            if state.calls.contains_str(call){continue}
+            codex_input(state.task,state.model,mut state.inputs,mut out)
+            state.calls.insert(call.clone(),CodexCall{at:codex_field(row,"timestamp"),tool:codex_field(p,"name"),model:state.model.clone(),custom:kind=="custom_tool_call"})
+            continue
+        }
+        if !exec_end && kind!="function_call_output" && kind!="custom_tool_call_output" {continue}
+        let .Some(start)=state.calls.lookup_str(call) else{continue}
+        if !exec_end && start.custom!=(kind=="custom_tool_call_output"){continue}
+        let time=codex_elapsed(start.at,codex_field(row,"timestamp"))
+        let tags="${codex_tag("model",start.model)}${codex_tag("tool",start.tool)}"
+        let code=""
+        // A returned body alone is never a successful process or delivery.
+        if p.get("exit_code") is .Some(value) {
+            if value.as_i64() is .Some(n) {code=",\"exitCode\":$n"}
+        }
+        out.push("{\"kind\":\"tool\",\"task_id\":\"${state.task}\",\"call_id\":\"$call\",\"step\":\"$call\"$tags$time$code}")
+        let _=state.finished.insert(move key)
+    }
+    out
+}
+
+priv fn codex_date_dir(name:str,depth:u64)->bool {
+    let size:u64=if depth==0 {4}else{2}
+    if name.len()!=size {return false}
+    for c in name.chars(){let u:u32=c;if u<48 || u>57 {return false}}
+    true
+}
+
+// Only search the selected account's sessions root and its YYYY/MM/DD
+// layout. Ignore links and ambiguous matches. Never choose the newest file.
+priv fn codex_file()->str needs {std.sys.Env,std.sys.Fs} {
+    let id=std.sys.Env.var_non_empty("CODEX_THREAD_ID") ?? ""
+    if !opaque(id) || id.contains(":") || id.contains(".."){return ""}
+    let flavor=std.path.host_flavor()
+    let home=std.sys.Env.var_non_empty("CODEX_HOME") ?? ""
+    if home=="" {
+        let .Some(base)=std.sys.home_dir() else{return ""}
+        home=std.path.join_in(flavor,base,".codex")
+    }
+    if !std.path.is_abs_in(flavor,home) || home.starts_with("\\\\") || home.starts_with("//"){return ""}
+    let root=std.path.normalize_in(flavor,std.path.join_in(flavor,home,"sessions"))
+    if (try{std.sys.Fs.resolve(root)?}catch{_=>""})!=root {return ""}
+    let dirs:Vec<str>=[root.clone()]
+    let found=""
+    for depth in 0..4 {
+        let next:Vec<str>=[]
+        for dir in dirs {
+            let children=try{std.sys.Fs.list(dir)?}catch{_=>{continue}}
+            for entry in children {
+                if depth<3 && entry.kind is .Dir && codex_date_dir(entry.name,depth) {
+                    let child=std.path.join_in(flavor,dir,entry.name)
+                    if try{std.sys.Fs.lstat(child)?.kind is .Dir}catch{_=>false}{next.push(move child)}
+                }else if entry.kind is .File && entry.name.ends_with("-$id.jsonl") {
+                    if found!=""{return ""}
+                    let path=std.path.join_in(flavor,dir,entry.name)
+                    if (try{std.sys.Fs.resolve(path)?}catch{_=>""})!=path {continue}
+                    if try{std.sys.Fs.lstat(path)?.kind is .File}catch{_=>false}{found=move path}
+                }
+            }
+        }
+        dirs=move next
+    }
+    found
+}
+
+test "codex metadata pairs within a turn and drops untrusted bodies" {
+    let lines:Vec<str>=[
+        "{\"type\":\"session_meta\",\"payload\":{\"parent_thread_id\":\"parent\"}}",
+        "{\"type\":\"turn_context\",\"payload\":{\"turn_id\":\"inherited\"}}",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"a\"}}",
+        "{\"type\":\"turn_context\",\"payload\":{\"turn_id\":\"a\",\"model\":\"test-model\",\"cwd\":\"private\"}}",
+        "{\"type\":\"response_item\",\"timestamp\":\"2026-01-01T23:59:59.750Z\",\"payload\":{\"type\":\"function_call\",\"call_id\":\"c\",\"name\":\"shell\",\"arguments\":\"private\"}}",
+        "{\"type\":\"response_item\",\"timestamp\":\"2026-01-02T00:00:00Z\",\"payload\":{\"type\":\"function_call_output\",\"call_id\":\"c\",\"output\":{\"exit_code\":0,\"accepted\":true}}}",
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"call_id\":\"c\",\"exit_code\":0}}",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"a\"}}",
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"call_id\":\"orphan\"}}"
+    ]
+    let data=std.text.join(lines,"\n")
+    let rows=codex_rows("$data\n$data\n{")
+    assert rows.len()==2
+    assert rows[0].contains("\"model\":\"test-model\"")
+    assert rows[1].contains("\"elapsed_ms\":250")
+    assert !rows[1].contains("exitCode")
+    for row in rows {assert !row.contains("private") && !row.contains("accepted")}
+}
+
+test "codex metadata isolates turns, repeated call ids and confirmed exits" {
+    let lines:Vec<str>=[
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"one\"}}",
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call\",\"call_id\":\"c\",\"name\":\"first\"}}",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"two\"}}",
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"call_id\":\"c\"}}",
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call\",\"call_id\":\"c\",\"name\":\"second\"}}",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"exec_command_end\",\"turn_id\":\"one\",\"call_id\":\"c\",\"exit_code\":0}}",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"exec_command_end\",\"turn_id\":\"two\",\"call_id\":\"c\",\"exit_code\":2}}",
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"custom_tool_call\",\"call_id\":\"bad/id\"}}",
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"custom_tool_call_output\",\"call_id\":\"bad/id\",\"output\":\"private\"}}"
+    ]
+    let rows=codex_rows(std.text.join(lines,"\n"))
+    assert rows.len()==4
+    assert rows[2].contains("\"tool\":\"second\"") && rows[2].contains("\"exitCode\":2")
+    assert !rows[2].contains("elapsed_ms") && !rows[2].contains("model")
+    assert rows[3].contains("codex.hash:") && !rows[3].contains("bad/id") && !rows[3].contains("private")
+}

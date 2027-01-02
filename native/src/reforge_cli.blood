@@ -5,11 +5,12 @@ priv fn help_text(l: str) -> str {
         else if l == "en" { "Reforge: audit repeated workflow requests, recommend a model, and compare measured outcomes. No authorization changes." }
         else if l == "ja" { "煉峰：重複した申請の集計・モデル候補の提案・実測結果の比較。権限を変更しません。" }
         else { "炼峰：统计重复流程、建议模型、比较实测结果；不更改权限。" }
-    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
+    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge loop [start|demo|run|verify|codex|watch|last|status|resume|rollback|protect|legacy] [--home DIR] [--scope NAME]\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
 }
 
 priv fn action_help(lang:str,name:str) -> str {
     let texts:Vec<str>=if name=="audit" { ["离线统计已分类的流程事件。","離線統計已分類的流程事件。","Analyze classified workflow events offline.","分類済みの作業イベントをオフラインで集計します。"] }
+        else if name=="loop" { ["本机收集、独立验收和按任务切换策略。","本機收集、獨立驗收與按任務切換策略。","Collect locally, verify independently and pin policies per task.","ローカルで収集し、独立に検証してタスク単位で切り替えます。"] }
         else if name=="route" { ["仅对相同且连续无进展的推理错误建议切换模型。","僅對相同且連續無進展的推理錯誤建議切換模型。","Suggest a registered model only for repeated no-progress reasoning errors.","同一の推論エラーが進捗なく繰り返されたときだけモデル候補を返します。"] }
         else if name=="learn" || name=="rsi" { ["外置学习循环：用开发集探索，冻结策略，再用留出集验收。","外置學習迴圈：用開發集探索、凍結策略，再用保留集驗收。","External learning loop: propose on development data; freeze then compare against held-out cases.","外部学習ループ：開発データで候補を作り、凍結後に未使用のケースで検証します。"] }
         else if name=="refine" { ["归并碎片，输出下一步动作。","歸併片段，輸出下一步動作。","Link fragments and choose the next action.","断片をまとめ、次の行動を選びます。"] }
@@ -26,7 +27,7 @@ priv fn action_help(lang:str,name:str) -> str {
 priv fn input(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
     if path == "-" { std.sys.Stdio.read_all_bytes(67108864)?.to_str()? } else { std.sys.Fs.read_text(path)? }
 }
-pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.Fs,std.sys.Process } fails { std.sys.IoError,std.Malformed,std.json.Bad } {
+pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Clock } fails { std.sys.IoError,std.Malformed,std.json.Bad } {
     let argv:Vec<str> = []
     let lang = std.sys.Env.var_non_empty("QIMING_LANG") ?? "zh-CN"
     let i:u64=0
@@ -42,6 +43,7 @@ pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.
         if argv.len()>=2 {std.sys.Stdio.write_out(action_help(lang,argv[0]))?}
         std.sys.Stdio.write_out(help_text(lang))?;return 0
     }
+    if argv[0]=="loop" {return loop_cli(argv)?}
     if argv[0]=="observe" && argv.len()==1 {
         let raw=input("-")?
         if normalize_event(raw) is .Some(event) {

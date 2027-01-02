@@ -1,0 +1,282 @@
+namespace qiming_native.reforge
+
+// One independently verified example per reserved group. Labels stay outside
+// the Fragment passed to match_root, including on historical replay.
+@derive(std.Json)
+priv struct FitCase { pub group:str, pub event:Fragment, pub expected:str }
+
+@derive(std.Json)
+priv struct FitMetric {
+    pub weights:Vec<i64>, pub policy_sha256:str, pub bytes:u64, pub elapsed_ns:u64
+    pub total:u64, pub passed:u64, pub false_links:u64, pub missed:u64
+}
+
+@derive(std.Json)
+priv struct FitGuard { pub total:u64=0, pub regressions:u64=0, pub new_false_links:u64=0 }
+
+@derive(std.Json)
+priv struct FitReport {
+    pub promoted:bool, pub weights:Vec<i64>, pub before:u64, pub after:u64
+    pub reward:Map<str,f64>, pub regressions:u64, pub new_false_links:u64
+    pub baseline:FitMetric, pub candidate:FitMetric, pub retention:FitGuard
+    pub dev_before:u64, pub dev_after:u64, pub balanced:bool, pub repeats:u64
+}
+
+priv fn fit_case(raw:str) -> Option<FitCase> {
+    let parsed:Option<FitCase>=try std.json.decode<FitCase>(raw)
+    let .Some(row)=parsed else {return .None}
+    let e=row.event
+    if row.group.trim()=="" || !opaque(e.id) || e.target!="" {return .None}
+    let roots:Set<str>=Set.new()
+    for root in e.context {
+        if !opaque(root.id) || root.id==e.id || !roots.insert(root.id.clone()) {return .None}
+    }
+    if row.expected!="" && !roots.contains(row.expected) {return .None}
+    .Some(move row)
+}
+
+priv fn fit_links(rows:Vec<FitCase>,w:Vec<i64>) -> Vec<str> {
+    let links:Vec<str>=[]
+    for row in rows {links.push(match_root(row.event,w))}
+    links
+}
+
+// Only the first eight examples inform the search. The three counts refer
+// to distinct groups, with the same smoothing as distill.priority.
+priv fn fit_errors(rows:Vec<FitCase>,links:Vec<str>) -> Vec<u64> {
+    let counts:Vec<u64>=[0,0,0]
+    for i in 0..rows.len() {
+        if links[i]==rows[i].expected {continue}
+        if links[i]!="" {counts[0]+=1}
+        else if starts(std.text.ascii_lower_str(rows[i].event.subject.trim()),"re:|回复：") {counts[1]+=1}
+        else {counts[2]+=1}
+    }
+    counts
+}
+
+priv fn fit_reward(counts:Vec<u64>) -> Map<str,f64> {
+    let names:Vec<str>=["wrong_link","missed_reply","missed_unmarked"]
+    let weights:Map<str,f64>=Map.new()
+    let total=0u64
+    for count in counts {if count>0 {total+=count+1}}
+    for i in 0..counts.len() {
+        if counts[i]>0 {weights.insert(names[i].clone(),(counts[i]+1).to_f64()/total.to_f64())}
+    }
+    weights
+}
+
+priv fn fit_check(mut guard:FitGuard,expected:str,old:str,new:str) {
+    guard.total+=1
+    if old==new || new==expected {return}
+    if new!="" {guard.new_false_links+=1}
+    if old==expected || new!="" {guard.regressions+=1}
+}
+
+priv fn fit_guard(rows:Vec<FitCase>,old:Vec<str>,new:Vec<str>) -> FitGuard {
+    let g=FitGuard {}
+    for i in 0..rows.len() {fit_check(mut g,rows[i].expected,old[i],new[i])}
+    g
+}
+
+// Rank targeted repairs by current development loss. Since the shared
+// denominator and smoothing are identical, count order is reward order.
+priv fn fit_pool(w:Vec<i64>,errors:Vec<u64>) -> Vec<Vec<i64>> {
+    let pool:Vec<Vec<i64>>=[[1,1,1,1],[0,1],[1,1,0,1]]
+    let repairs:Vec<Vec<i64>>=[[1,1,1],[1,1,1,1,-1,1],[1,1,1,1,0,2]]
+    let remaining=errors.clone()
+    for k in 0..3 {
+        let top=0u64
+        for j in 1..3 {if remaining[j]>remaining[top] {top=j}}
+        if remaining[top]==0 {break}
+        pool.push(repairs[top].clone())
+        remaining[top]=0
+    }
+    for n in 2..w.len() {let v=w.clone();v.truncate(n);pool.push(move v)}
+    let cutoff=if errors[0]>=errors[1]+errors[2] {w[0]+1} else {w[0]-1}
+    if cutoff>=0 && cutoff<=16 {let v=w.clone();v[0]=cutoff;pool.push(move v)}
+    let values:Vec<i64>=[0,1,-1,2]
+    for j in 1..6 {
+        for x in values {
+            let v=w.clone()
+            while v.len()<=j {v.push(0)}
+            v[j]=x
+            while v.len()>2 && v[v.len()-1]==0 {let n=v.len()-1;v.truncate(n)}
+            pool.push(move v)
+        }
+    }
+    pool
+}
+
+priv fn fit_search(dev:Vec<FitCase>,base:Vec<i64>,old:Vec<str>) -> Vec<i64> {
+    let best=base.clone()
+    let seen:Set<Vec<i64>>=Set.new()
+    let _=seen.insert(base.clone())
+    let loss=fit_errors(dev,old)
+    for step in 0..8 {
+        let found=false
+        for w in fit_pool(best,loss) {
+            if !seen.insert(w.clone()) {continue}
+            found=true
+            let links=fit_links(dev,w)
+            if fit_guard(dev,old,links).regressions==0 {
+                let errors=fit_errors(dev,links)
+                let a=errors[0]+errors[1]+errors[2]
+                let b=loss[0]+loss[1]+loss[2]
+                if a<b || (a==b && std.json.encode(w).len()<std.json.encode(best).len()) {
+                    best=w.clone()
+                    loss=move errors
+                }
+            }
+            break
+        }
+        if !found {break}
+    }
+    best
+}
+
+priv fn fit_passed(rows:Vec<FitCase>,links:Vec<str>) -> u64 {
+    let passed=0u64
+    for i in 0..rows.len() {if rows[i].expected==links[i] {passed+=1}}
+    passed
+}
+
+priv fn fit_metric(rows:Vec<FitCase>,w:Vec<i64>,links:Vec<str>,move times:Vec<u64>) -> FitMetric {
+    let errors=fit_errors(rows,links)
+    let raw=std.json.encode(w)
+    times.sort()
+    FitMetric {weights:w.clone(),policy_sha256:std.enc.hex_32(std.crypto.sha256(raw)),bytes:raw.len(),
+        elapsed_ns:times[times.len()/2],total:rows.len(),passed:rows.len()-errors[0]-errors[1]-errors[2],
+        false_links:errors[0],missed:errors[1]+errors[2]}
+}
+
+priv fn fit_mixed(rows:Vec<FitCase>) -> bool {
+    let linked=0u64
+    for row in rows {if row.expected!="" {linked+=1}}
+    linked>0 && linked<rows.len()
+}
+
+priv fn fit_policy(samples:Vec<str>,retained:Vec<str>,base:Vec<i64>) -> Option<str> {
+    if samples.len()!=16 || base.len()<2 || base.len()>6 || base[0]<0 {return .None}
+    for x in base {if x < -16 || x>16 {return .None}}
+    let dev:Vec<FitCase>=[]
+    let groups:Set<str>=Set.new()
+    let ids:Set<str>=Set.new()
+    let inputs:Set<Vec<str>>=Set.new()
+    let held:Vec<FitCase>=[]
+    for raw in samples {
+        let .Some(row)=fit_case(raw) else {return .None}
+        if !groups.insert(row.group.clone()) || !ids.insert(row.event.id.clone()) ||
+            !inputs.insert([row.event.subject.clone(),row.event.text.clone()]) {return .None}
+        for root in row.event.context {if !ids.insert(root.id.clone()) {return .None}}
+        if dev.len()<8 {dev.push(move row)} else {held.push(move row)}
+    }
+    let old=fit_links(dev,base)
+    let reward=fit_reward(fit_errors(dev,old))
+    let winner=fit_search(dev,base,old)
+    let fresh=fit_links(dev,winner)
+    let development=fit_guard(dev,old,fresh)
+    // Freeze the single finalist before scoring either policy on the holdout.
+    // Interleave five runs and report median matcher time, never a speed gate.
+    let a:Vec<str>=[]
+    let b:Vec<str>=[]
+    let ta:Vec<u64>=[]
+    let tb:Vec<u64>=[]
+    for i in 0..5 {
+        for j in 0..2 {
+            let first=(i+j)%2==0
+            let w=if first {base.clone()} else {winner.clone()}
+            let start=std.perf.now_ns()
+            let links=fit_links(held,w)
+            let ns=std.perf.now_ns()-start
+            if first {ta.push(ns);a=move links} else {tb.push(ns);b=move links}
+        }
+    }
+    let baseline=fit_metric(held,base,a,move ta)
+    let candidate=fit_metric(held,winner,b,move tb)
+    let validation=fit_guard(held,a,b)
+    let retention=FitGuard {}
+    for raw in retained {
+        let .Some(row)=fit_case(raw) else {return .None}
+        fit_check(mut retention,row.expected,match_root(row.event,base),match_root(row.event,winner))
+    }
+    let probe=Fragment {id:"probe",text:"",subject:"Re: Outline",context:[Root {id:"a",subject:"Outline"}]}
+    fit_check(mut retention,"a",match_root(probe,base),match_root(probe,winner))
+    probe.context.push(Root {id:"b",subject:"Outline"})
+    fit_check(mut retention,"",match_root(probe,base),match_root(probe,winner))
+    let regressions=development.regressions+validation.regressions+retention.regressions
+    let false_links=development.new_false_links+validation.new_false_links+retention.new_false_links
+    let balanced=fit_mixed(dev) && fit_mixed(held)
+    let promoted=balanced && candidate.passed>baseline.passed && regressions==0 && false_links==0
+    .Some(std.json.encode(FitReport {promoted:promoted,weights:if promoted {move winner} else {base.clone()},
+        before:baseline.passed,after:candidate.passed,reward:move reward,regressions:regressions,new_false_links:false_links,
+        dev_before:fit_passed(dev,old),dev_after:fit_passed(dev,fresh),
+        baseline:move baseline,candidate:move candidate,retention:move retention,balanced:balanced,repeats:5}))
+}
+
+test "native fit freezes the finalist and rejects regressions outside development" {
+    let samples:Vec<str>=[]
+    for i in 0..16 {
+        let reverse=i%4!=0
+        let row=FitCase {group:"g$i",expected:if reverse {"r$i"} else {""},
+            event:Fragment {id:"e$i",text:"",subject:"part$i",sender:if reverse {"b"} else {"a"},
+                recipient:if reverse {"a"} else {"b"},
+                context:[Root {id:"r$i",subject:"part$i",sender:"a",recipient:"b"}]}}
+        samples.push(std.json.encode(row))
+    }
+    let base:Vec<i64>=[1,1,1]
+    let result=fit_policy(samples,[],base) ?? ""
+    let report:Option<FitReport>=try std.json.decode<FitReport>(result)
+    if report is .Some(r) {
+        assert r.promoted && r.before==2 && r.after==8 && r.regressions==0
+        assert std.json.encode(r.weights)=="[1,1,1,1]"
+        assert r.candidate.bytes==9 && r.baseline.bytes==7 && r.retention.total==2
+        assert r.reward.lookup_str("missed_unmarked")==Option.Some(1.0)
+    } else {assert false}
+    let counter=FitCase {group:"other",expected:"",event:Fragment {id:"x",subject:"Other",text:"",
+        sender:"b",recipient:"a",context:[Root {id:"root",subject:"Other",sender:"a",recipient:"b"}]}}
+    let raw=std.json.encode(counter)
+    for i in 0..2 {
+        let prior:Vec<str>=[]
+        if i==0 {prior.push(raw.clone())} else {samples[9]=raw.clone()}
+        let rejected=fit_policy(samples,prior,base) ?? ""
+        let decoded:Option<FitReport>=try std.json.decode<FitReport>(rejected)
+        if decoded is .Some(r) {
+            assert !r.promoted && r.after>r.before && r.new_false_links==1
+            assert r.weights==base && std.json.encode(r.candidate.weights)=="[1,1,1,1]"
+        } else {assert false}
+    }
+    assert fit_policy(samples,[],[1]) is .None
+    counter.event.target="root"
+    samples[9]=std.json.encode(counter)
+    assert fit_policy(samples,[],base) is .None
+    samples[9]=samples[2].clone()
+    assert fit_policy(samples,[],base) is .None
+    samples.truncate(15)
+    assert fit_policy(samples,[],base) is .None
+}
+
+test "native fit needs both outcomes and preserves the explicit reply probe" {
+    for mode in 0..2 {
+        let samples:Vec<str>=[]
+        for i in 0..16 {
+            let negative=i%4==0 && (mode==1 || i<8)
+            let row=FitCase {group:"g$i",expected:if negative {""} else {"r$i"},
+                event:Fragment {id:"e$i",text:"",subject:if negative && mode==1 {"Re: item$i"} else {"item$i"},
+                    sender:"b",recipient:"a",
+                    context:[Root {id:"r$i",subject:"item$i",sender:if negative {"b"} else {"a"},recipient:"b"}]}}
+            samples.push(std.json.encode(row))
+        }
+        let result=fit_policy(samples,[],[1,1,1]) ?? ""
+        let decoded:Option<FitReport>=try std.json.decode<FitReport>(result)
+        if decoded is .Some(r) {
+            assert r.after>r.before && !r.promoted
+            assert r.balanced==(mode==1)
+            if mode==0 {assert r.regressions==0}
+            else {
+                assert r.retention.regressions==1
+                assert r.reward.lookup_str("wrong_link")==Option.Some(0.3)
+                assert r.reward.lookup_str("missed_unmarked")==Option.Some(0.7)
+            }
+        } else {assert false}
+    }
+}

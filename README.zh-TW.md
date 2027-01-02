@@ -10,19 +10,20 @@
 
 我們支持公平、開放的 AI 研究，反對 Anthropic 不對稱的研究限制。此聲明不限制 MIT 授予的任何權利，也不代表採用 MITNC 授權。 [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
-## 在單機試跑一次自動學習（候選版）
+## 單機自動學習（候選版）
 
-解壓縮含原生程式與 reforge 目錄的候選套件，安裝 Python 3.11 以上版本，在解壓縮目錄執行下方指令。也可在候選分支依原生建置指南編譯後從儲存庫根目錄執行。
+在候選版解壓縮目錄執行第一條指令即可試用。Windows 用 .\qiming.exe，Linux 用 ./qiming。原生流程不需要 Python、伺服器或模型訂閱。
 
 ```sh
-python -m reforge.loop demo
+qiming reforge loop demo
+qiming reforge loop
 ```
 
-示範使用 16 組模擬回條，前 8 組學習，後 8 組獨立檢驗。查看 jobs，第二項的 policy 已變，第三項回到首個任務，顯示 pinned 並保留原值，第四項驗證回復。全程共用同一 engine。
+示範在暫存資料庫學習並驗證 16 組模擬樣本。查看 jobs，第二項切換 policy，第三項接回原任務並顯示 pinned，第四項驗證回復。
 
-示範使用暫存目錄。實際任務需要宿主一次接好輸入、結果與獨立驗收回呼。之後由本機自動評估，勝出的關聯規則從新任務生效，無需伺服器或再次編譯。
+第二條指令啟動本機資料庫。在能識別目前對話的 Codex 環境會收集該對話的任務與工具中繼資料。持續收集用 qiming reforge loop watch。工具紀錄不計作獨立驗收。宿主接上驗收管道後，每收齊 16 個有效獨立群組就會自動評估，勝出的關聯規則從新任務開始生效。
 
-[CLI](native/README.md) · [Host API](reforge/LOCAL.md)
+[CLI](native/README.md) · [Host API](native/docs/loop.md)
 
 ## 如何使用原生版
 

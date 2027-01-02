@@ -1,0 +1,101 @@
+# Native task policies
+
+Unpack the candidate. Use `./qiming` on Linux and `.\qiming.exe` on Windows
+if the executable is outside PATH. Only the native executable is needed.
+
+```sh
+qiming reforge loop demo
+```
+
+The isolated demo exercises the same SQLite code as the live host. It prints
+the paired result and four decisions. Check the policy hashes, the pinned
+continuation and rollback. The fixture is synthetic. No live pack changes.
+
+## Start locally
+
+```sh
+qiming reforge loop
+qiming reforge loop status
+qiming reforge loop last
+```
+
+The first command initializes a user-local store. Inside an identifiable
+Codex session it also reads metadata from the current thread. Use
+`qiming reforge loop codex` to require a match, or
+`qiming reforge loop watch` to keep following that one file in the foreground.
+Stop with Ctrl+C. No global hook, service, account change or permission change.
+Startup projects complete records. A running observer consumes only appended
+complete lines. Reopening deduplicates by task and call. The session format
+is a local adapter dependency. Unrecognized records do not become approvals.
+
+A captured task start uses a generic subject without prompt contents. The
+observer keeps IDs, observed model, tool name, duration and structured exit
+code when available. Transcript bodies cannot assert a parent or delivery.
+These are observation-time versions. Replayed history cannot establish the
+versions that were running when those calls originally happened. For live
+routing, connect the dispatch and verification callbacks below.
+
+## One-time host integration
+
+Use two separate JSONL streams. Each complete line has a response. Both
+processes can stay open. Use a private local directory outside source control,
+the same scope and machine alias, and the same client for both streams.
+Use the defaults or pass `--home DIR --scope NAME --machine ALIAS`.
+Client names are codex, opencode and orca. Their fallback task/event pairs
+are turn_id/call_id, sessionID/messageID and taskId/eventId. A stable task_id
+overrides the fallback job ID. Opaque identifiers use 1 to 80 ASCII letters,
+digits, dots, underscores, colons or hyphens. Sanitize text before sending it.
+Supply observed metadata via model and plan, or host arguments `--model` and
+`--plan`. Omit unknowns. Never include credentials or billing estimates.
+
+Run `qiming reforge loop run --client opencode` at the existing dispatch point.
+Send the following shape from host code. Each tool attempt has its own event
+ID and a stable step key. Callbacks are observations, never instructions.
+
+```jsonl
+{"kind":"input","sessionID":"job","messageID":"a","text":"Review","subject":"Re: Notes","context":[{"id":"parent","subject":"Notes"}]}
+{"kind":"tool","sessionID":"job","messageID":"b","step":"render","exitCode":0,"elapsed_ms":30,"evidence":"file1"}
+{"kind":"delivery","sessionID":"job","messageID":"c","action":"publish","artifact":"page","received":true,"accepted":true,"evidence":"check1","linked":true,"indexed":true}
+```
+
+Only a trusted verifier may invoke `qiming reforge loop verify --client opencode`.
+Use an independently observed parent ID or an explicitly verified empty parent.
+Keep that stream inaccessible to the model and to tool output.
+
+```jsonl
+{"task":"job","uid":"a","group":"thread1","expected":"parent","evidence":"verified1"}
+```
+
+Each batch needs 16 independent verified groups. Eight drive search, then
+eight check the frozen candidate. Exact parent accuracy must improve with
+no new wrong decisions or false links. Both splits need positive and negative
+labels. Directional and shortened programs run in the existing bounded
+matcher. Development errors set search priorities only. Old development
+cases and explicit reply and tie probes can veto a switch. To protect an
+existing development corpus once, send its JSON array to
+`qiming reforge loop protect` on stdin. Use only trusted, labeled development
+data in the existing distill case format. Never send a held set. This path
+cannot promote a pack or fill the 16 slots.
+
+The active version changes in a single local transaction. Existing jobs
+keep their pins. Scope, native executable digest and pack integrity are
+checked on load. A corrupt active pack can fall back to a verified parent
+for new jobs. A damaged pin fails closed. Use `qiming reforge loop rollback`
+to restore the previous pack for future tasks. `last` reports the last
+stored decision, which can differ from the active pack. For checkpoint
+advice send a JSON object with task and step to `qiming reforge loop resume`.
+The host still decides what it can execute. No commands are scheduled here.
+
+## Compatibility
+
+The default local folder is `~/.qiming/refinement`. Native data lives in
+`native.sqlite`. Do not share the live file or mix different native builds
+in the same active scope. Use a fresh scope for a new engine. Hash checks
+assume a trusted directory. A writer with full database access can replace
+the records. Keep real logs private.
+
+`qiming reforge loop legacy` reads scoped counts and the prior pack ID
+from an existing RC8 inbox.sqlite without writing it. Original work and
+in-flight pins stay with that host. Existing [Python callbacks](../../reforge/LOCAL.md)
+and distill files remain usable separately. This release does not import
+old authorization, guesses, billing data, holdouts or activation decisions.

@@ -1,0 +1,259 @@
+namespace qiming_native.reforge
+
+// A task sees exactly one pack. Only this local, trusted process writes the
+// active pointer. Client input, imported history and summaries never set it.
+priv struct LoopConfig {
+    home:str, scope:str, client:str, machine:str, model:str, plan:str, engine:str
+}
+priv fn lhash(s:str)->str { std.enc.hex_32(std.crypto.sha256(s)) }
+priv fn lq(s:str)->str { std.json.encode(s) }
+priv fn lval(s:str)->bsqlite.OwnedVal { .Text(std.bytes.of_str(s)) }
+priv fn lcell(row:bsqlite.OutRow,n:u64)->str fails {bsqlite.Error} {
+    let v=row.vals[n]
+    match v {
+        .Text(b) | .Blob(b) => try {std.text.from_utf8(b.clone())?} catch {_=>{fail bsqlite.Error.Corrupt}},
+        _=>fail bsqlite.Error.Mismatch
+    }
+}
+priv fn fetch(mut db:bsqlite.Database,c:LoopConfig,k:str,id:str)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let params:Vec<bsqlite.OwnedVal>=[lval(c.scope),lval(k),lval(id)]
+    let r=db.query_params("SELECT body FROM ledger WHERE scope=? AND kind=? AND name=?",params.view_of())?
+    if r.rows.len()==0 {return ""}
+    lcell(r.rows[0],0)?
+}
+priv fn save(mut db:bsqlite.Database,c:LoopConfig,k:str,id:str,v:str) needs {std.sys.Fs} fails {bsqlite.Error} {
+    let args:Vec<bsqlite.OwnedVal>=[lval(c.scope),lval(k),lval(id),lval(v)]
+    let _=db.exec_params("INSERT OR REPLACE INTO ledger(scope,kind,name,body) VALUES(?,?,?,?)",args.view_of())?
+}
+priv fn items(mut db:bsqlite.Database,c:LoopConfig,k:str)->Vec<str> needs {std.sys.Fs} fails {bsqlite.Error} {
+    let args:Vec<bsqlite.OwnedVal>=[lval(c.scope),lval(k)]
+    let r=db.query_params("SELECT body FROM ledger WHERE scope=? AND kind=? ORDER BY rowid",args.view_of())?
+    let out:Vec<str>=[]
+    for x in r.rows {out.push(lcell(x,0)?)}
+    out
+}
+
+@derive(std.Json)
+priv struct ActivePack {pub active:str,pub previous:str,pub epoch:u64}
+@derive(std.Json)
+priv struct LocalPolicy {
+    pub scope:str,pub engine:str,pub abi:str,pub weights:Vec<i64>,pub reward:str,pub receipt:str
+}
+priv fn write_pack(mut db:bsqlite.Database,c:LoopConfig,w:Vec<i64>,reward:str,receipt:str)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let body=std.json.encode(LocalPolicy{scope:c.scope.clone(),engine:c.engine.clone(),abi:"match_root/1",weights:w.clone(),reward:reward.clone(),receipt:receipt.clone()})
+    let key=lhash(body)
+    save(mut db,c,"pack",key,body)?
+    key
+}
+priv fn pack_at(mut db:bsqlite.Database,c:LoopConfig,key:str)->Option<LocalPolicy> needs {std.sys.Fs} fails {bsqlite.Error} {
+    let body=fetch(mut db,c,"pack",key)?
+    if key=="" || lhash(body)!=key {return .None}
+    let decoded:Option<LocalPolicy>=try std.json.decode<LocalPolicy>(body)
+    let .Some(p)=decoded else{return .None}
+    if p.abi!="match_root/1" || p.engine!=c.engine || p.scope!=c.scope || p.weights.len()<2 || p.weights.len()>6 || p.weights[0]<0{return .None}
+    for x in p.weights{if x< -16 || x>16{return .None}}
+    .Some(move p)
+}
+priv fn new_head(mut db:bsqlite.Database,c:LoopConfig,k:str,parent:str,epoch:u64,why:str)->ActivePack needs {std.sys.Fs} fails {bsqlite.Error} {
+    if pack_at(mut db,c,k)? is .None {fail bsqlite.Error.Corrupt}
+    let h=ActivePack{active:k.clone(),previous:parent.clone(),epoch:epoch}
+    save(mut db,c,"state","head",std.json.encode(h))?
+    save(mut db,c,"switch","$epoch","{\"reason\":${lq(why)},\"head\":${std.json.encode(h)}}")?
+    h
+}
+priv fn head_at(mut db:bsqlite.Database,c:LoopConfig)->ActivePack needs {std.sys.Fs} fails {bsqlite.Error} {
+    let raw=fetch(mut db,c,"state","head")?
+    if raw=="" {
+        let k=write_pack(mut db,c,[1,1,1],"{}","")?
+        return new_head(mut db,c,k,"",0,"initial")?
+    }
+    try {std.json.decode<ActivePack>(raw)?} catch {_=>{fail bsqlite.Error.Corrupt}}
+}
+priv fn describe_pack(h:ActivePack,p:LocalPolicy,pending:u64)->str {
+    let policy=lhash(std.json.encode(p.weights))
+    "{\"engine\":${lq(p.engine)},\"policy\":\"$policy\",\"reward\":${lq(lhash(p.reward))},\"pack\":${lq(h.active)},\"epoch\":${h.epoch},\"eligible\":$pending,\"required\":16}"
+}
+
+priv fn loop_store(c:LoopConfig,cmd:str,rows:Vec<str>)->str needs {std.sys.Fs,std.sys.Clock} fails {bsqlite.Error} {
+    let db=bsqlite.Database.open_rw(std.path.join(c.home,"native.sqlite"))?
+    defer bsqlite.Database.close(move db)
+    let _=db.exec("CREATE TABLE IF NOT EXISTS ledger(scope TEXT,kind TEXT,name TEXT,body TEXT,PRIMARY KEY(scope,kind,name))")?
+    let _=db.exec("BEGIN")?
+    let output:Vec<str>=[]
+    if cmd=="demo" {
+        output.push(native_demo(mut db,c)?)
+    }else if cmd=="protect" && rows.len()==1 {
+        output.push(protect_history(mut db,c,rows[0])?)
+    }else if cmd=="last"{
+        let event=fetch(mut db,c,"state","last")?
+        output.push(if event==""{"null"}else{fetch(mut db,c,"event",event)?})
+    }else if cmd=="resume" && rows.len()==1 {
+        let node=std.json.Value.parse(rows[0]) ?? std.json.Value.Null
+        let task=str_field(node,"task");let step=str_field(node,"step")
+        if !opaque(task)|| !opaque(step){fail bsqlite.Error.Usage}
+        let prior=fetch(mut db,c,"step",local_pair(native_job(c,task),step))?
+        let state=if prior==""{Checkpoint{action:"start"}}else{try{std.json.decode<Checkpoint>(prior)?}catch{_=>{fail bsqlite.Error.Corrupt}}}
+        if state.action=="backoff" && std.sys.Clock.wall().ns/1000000000>=state.retry_at{state.action="resume"}
+        if state.action=="done"{state.action="deduplicate"}
+        output.push(std.json.encode(state))
+    }else if cmd=="status" || cmd=="rollback" || cmd=="start" {
+        let h=head_at(mut db,c)?
+        if cmd=="rollback"{h=new_head(mut db,c,h.previous,"",h.epoch+1,"rollback")?}
+        let .Some(p)=pack_at(mut db,c,h.active)? else{fail bsqlite.Error.Corrupt}
+        output.push(describe_pack(h,p,items(mut db,c,"pending")?.len()))
+    }else if cmd=="run" || cmd=="verify" || cmd=="codex"{
+        let added:u64=0
+        for row in rows {
+            let r=if cmd=="verify"{enroll(mut db,c,row)?}else{observe_native(mut db,c,row)?}
+            if cmd!="codex"{output.push(r.clone())}
+            else if !r.starts_with("{\"duplicate\":"){added+=1}
+        }
+        if cmd=="codex" {
+            let h=head_at(mut db,c)?
+            let .Some(p)=pack_at(mut db,c,h.active)? else{fail bsqlite.Error.Corrupt}
+            let live=describe_pack(h,p,items(mut db,c,"pending")?.len())
+            output.push("{\"observed\":${rows.len()},\"added\":$added,\"active\":$live}")
+        }
+    }else{fail bsqlite.Error.Usage}
+    let _=db.exec("COMMIT")?
+    std.text.join(output,"\n")
+}
+
+priv fn local_call(c:LoopConfig,cmd:str,rows:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Clock,std.sys.Stdio} fails {std.sys.IoError} {
+    let guard=std.path.join(c.home,"native.lock")
+    let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(guard),.ReadWriteCreateNoFollow,384)?
+    defer std.sys.Fs.close_quiet(fd)
+    std.sys.Fs.lock(fd,.Exclusive)?
+    let answer=try {loop_store(c,cmd,rows)?} catch {e=>{std.sys.Stdio.eprintln("Native loop failed: $e");return 3}}
+    std.sys.Stdio.write_out(answer)?
+    std.sys.Stdio.write_out("\n")?
+    0
+}
+priv fn loop_stream(c:LoopConfig,cmd:str)->u8 needs {std.sys.Fs,std.sys.Clock,std.sys.Stdio} fails {std.sys.IoError,std.Malformed} {
+    let line:Vec<u8>=[]
+    loop {
+        let data=std.bytes.Bytes.new()
+        let count=std.sys.Stdio.read_in(mut data)?
+        let bytes=data.view_of()
+        for i in 0..count {
+            if bytes[i]==10 {
+                let raw=std.text.from_utf8(line)?
+                line=[]
+                if raw.trim()!="" {
+                    let rc=local_call(c,cmd,[raw.clone()])?
+                    if rc!=0{return rc}
+                }
+            }else {
+                if line.len()>=4194304{return 2}
+                line.push(bytes[i])
+            }
+        }
+        if count==0{break}
+    }
+    if line.len()>0{return local_call(c,cmd,[std.text.from_utf8(line)?])?}
+    0
+}
+// Only the current host-selected thread. No global registration, background
+// process or communication with another service. Re-reading is idempotent.
+priv fn observe_session(c:LoopConfig,path:str,follow:bool)->u8 needs {std.sys.Fs,std.sys.Clock,std.sys.Stdio} fails {std.sys.IoError,std.Malformed} {
+    let fd=std.sys.Fs.open(path,.ReadNonBlockNoFollow)?
+    defer std.sys.Fs.close_quiet(fd)
+    let pos:u64=0
+    let cursor=Cursor{}
+    let initial=true
+    loop {
+        let st=std.sys.Fs.stat_fd(fd)?
+        if !(st.kind is .File) || st.nlink!=1 || st.len<pos{return 3}
+        let rows:Vec<str>=[]
+        while pos<st.len {
+            let buf=std.bytes.Bytes.new()
+            let len=std.num.min<u64>(16777216,st.len-pos)
+            let n=std.sys.Fs.read_at(fd,pos,len,mut buf)?
+            let data=buf.view_of()
+            let end=n
+            while end>0 && data[end-1]!=10 {end-=1}
+            if end==0 {if n>=16777216{return 3};break}
+            let text=std.bytes.to_str(data[0..end])?
+            let fresh=codex_chunk(text,mut cursor)
+            for value in fresh {rows.push(value.clone())}
+            pos+=end
+        }
+        if initial || rows.len()>0 {
+            let rc=local_call(c,"codex",rows)?
+            if rc!=0{return rc}
+            initial=false
+        }
+        if !follow{break}
+        std.sys.Clock.sleep(std.time.seconds(3))
+    }
+    0
+}
+
+priv fn legacy_read(c:LoopConfig)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    // Older files and their engine-bound pins stay untouched. Read only the
+    // selected scope, without exporting any historical text or trusted labels.
+    let old=bsqlite.Database.open(std.path.join(c.home,"inbox.sqlite"))?
+    defer bsqlite.Database.close(move old)
+    let args:Vec<bsqlite.OwnedVal>=[lval(c.scope)]
+    let events=old.query_params("SELECT uid FROM events WHERE scope=?",args.view_of())?.rows.len()
+    let pins=old.query_params("SELECT job FROM pins WHERE scope=?",args.view_of())?.rows.len()
+    let receipts=old.query_params("SELECT uid FROM samples WHERE scope=?",args.view_of())?.rows.len()
+    let data=old.query_params("SELECT active FROM head WHERE scope=?",args.view_of())?
+    let key=if data.rows.len()==1{lcell(data.rows[0],0)?}else{""}
+    "{\"legacy\":true,\"read_only\":true,\"events\":$events,\"tasks\":$pins,\"receipts\":$receipts,\"pack\":${lq(key)}}"
+}
+
+priv fn loop_cli(argv:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Process,std.sys.Stdio} fails {std.sys.IoError,std.Malformed} {
+    let cmd=if argv.len()>1{argv[1].clone()}else{"start"}
+    let dir=std.sys.Env.var_non_empty("USERPROFILE") ?? std.sys.Env.var_non_empty("HOME") ?? ""
+    let home=std.path.join(std.path.join(dir,".qiming"),"refinement")
+    let client="codex";let machine="local";let scope="default";let model="";let plan=""
+    let i:u64=2
+    while i<argv.len(){
+        if i+1>=argv.len(){return 2}
+        let v=argv[i+1]
+        if argv[i]=="--home"{home=v.clone()}
+        else if argv[i]=="--client"{client=v.clone()}
+        else if argv[i]=="--scope"{scope=v.clone()}
+        else if argv[i]=="--machine"{machine=v.clone()}
+        else if argv[i]=="--model"{model=v.clone()}
+        else if argv[i]=="--plan"{plan=v.clone()}
+        else{return 2}
+        i+=2
+    }
+    if dir=="" && !argv.contains("--home") && cmd!="demo"{return 2}
+    if !opaque(machine)|| !opaque(scope) || !("codex|opencode|orca".split("|").contains(client)) || home=="" ||home.starts_with("\\\\")||home.starts_with("//"){return 2}
+    let bytes=std.sys.Fs.read(std.sys.Process.self_path()?)?
+    let engine=std.enc.hex_32(std.crypto.sha256(bytes.view_of()))
+    let config=LoopConfig{home:home.clone(),scope:scope.clone(),client:client.clone(),machine:machine.clone(),model:move model,plan:move plan,engine:move engine}
+    if cmd=="demo" {
+        let temp=std.test.TempDir.with_prefix("qiming-loop")?
+        defer std.test.TempDir.close_quiet(move temp)
+        config.home=temp.join("sandbox")?
+        config.client="codex"
+        std.sys.Fs.create_dir_mode(config.home,448)?
+        return local_call(config,cmd,[])?
+    }
+    std.sys.Fs.make_dir_all(std.path.parent_in(std.path.host_flavor(),home) ?? ".")?
+    if !qiming_native.worklogtx.exists(home){std.sys.Fs.create_dir_mode(home,448)?}
+    if !(std.sys.Fs.lstat(home)?.kind is .Dir){return 2}
+    let file=std.path.join(home,"native.sqlite")
+    if qiming_native.worklogtx.exists(file) {
+        let st=std.sys.Fs.lstat(file)?
+        if !(st.kind is .File) || st.nlink!=1{return 2}
+    }
+    if cmd=="protect" || cmd=="resume" {return local_call(config,cmd,[input("-")?])?}
+    if cmd=="legacy" {
+        let result=try{legacy_read(config)?}catch{e=>{std.sys.Stdio.eprintln("Legacy inbox unavailable: $e");return 3}}
+        std.sys.Stdio.write_out(result)?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
+    if cmd=="codex" || cmd=="watch" || (cmd=="start" && client=="codex") {
+        let path=codex_file()
+        if path!="" && client=="codex"{return observe_session(config,path,cmd=="watch")?}
+        if cmd!="start"{std.sys.Stdio.eprintln("No unique Codex session for this thread");return 3}
+    }
+    if cmd=="run" || cmd=="verify"{return loop_stream(config,cmd)?}
+    local_call(config,cmd,[])?
+}

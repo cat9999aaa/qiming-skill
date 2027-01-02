@@ -1,0 +1,118 @@
+namespace qiming_native.reforge
+
+@derive(std.Json)
+priv struct HostVerdict {pub task:str,pub uid:str,pub expected:str,pub group:str,pub evidence:str}
+
+// Explicit offline development evidence can veto a replacement. It never
+// counts towards the sixteen fresh receipts and can never activate a pack.
+priv fn protect_history(mut db:bsqlite.Database,c:LoopConfig,line:str)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let rows=try{std.json.decode<Vec<FitCase>>(line)?}catch{_=>{fail bsqlite.Error.Usage}}
+    let h=head_at(mut db,c)?
+    let .Some(p)=pack_at(mut db,c,h.active)? else{fail bsqlite.Error.Corrupt}
+    let passed:u64=0
+    let false_links:u64=0
+    let marked:Set<str>=Set.new()
+    let unique:Set<str>=Set.new()
+    for row in rows {
+        let raw=std.json.encode(row)
+        if fit_case(raw) is .None || !unique.insert(row.event.id.clone()){fail bsqlite.Error.Usage}
+        let e=row.event
+        let link=match_root(e,p.weights)
+        if link==row.expected{passed+=1}else if link!=""{false_links+=1}
+        let id="prior:${e.id}"
+        let previous=fetch(mut db,c,"regression",id)?
+        if previous!="" {
+            if previous!=raw{fail bsqlite.Error.Constraint}
+            continue
+        }
+        let keys:Vec<str>=["group:${row.group}","id:${e.id}","content:${local_pair(e.subject,e.text)}"]
+        for r in e.context{keys.push("id:${r.id}")}
+        for k in keys {
+            if !marked.insert(k.clone()){continue}
+            let old=fetch(mut db,c,"seen",k)?
+            if old=="" {save(mut db,c,"seen",k,"prior")?}
+            else if old!="prior" {fail bsqlite.Error.Constraint}
+        }
+        save(mut db,c,"regression",id,raw)?
+    }
+    "{\"development\":${rows.len()},\"passed\":$passed,\"false_links\":$false_links,\"policy\":${lq(lhash(std.json.encode(p.weights)))} }"
+}
+
+priv fn enroll(mut db:bsqlite.Database,c:LoopConfig,raw:str)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let v=try{std.json.decode<HostVerdict>(raw)?}catch{_=>{fail bsqlite.Error.Usage}}
+    if !opaque(v.task)|| !opaque(v.uid)|| !opaque(v.group)|| !opaque(v.evidence){fail bsqlite.Error.Usage}
+    let job=native_job(c,v.task)
+    let key=local_pair(job,v.uid)
+    let entry=fetch(mut db,c,"fragment",key)?
+    if entry==""{fail bsqlite.Error.NotFound}
+    let row="{\"group\":${lq(v.group)},\"event\":$entry,\"expected\":${lq(v.expected)}}"
+    let .Some(s)=fit_case(row) else{fail bsqlite.Error.Usage}
+    let receipt=std.json.encode(v)
+    let old=fetch(mut db,c,"receipt",key)?
+    if old!=""{
+        if old!=receipt{fail bsqlite.Error.Constraint}
+        return "{\"duplicate\":true}"
+    }
+    let ids:Vec<str>=["group:${v.group}","job:$job","id:$key","evidence:${v.evidence}","content:${local_pair(s.event.subject,s.event.text)}"]
+    for root in s.event.context {ids.push("id:${root.id}")}
+    for id in ids {
+        if fetch(mut db,c,"seen",id)?!="" {fail bsqlite.Error.Constraint}
+    }
+    for id in ids {save(mut db,c,"seen",id,key)?}
+    save(mut db,c,"receipt",key,receipt)?
+    save(mut db,c,"pending",key,row)?
+    let cases=items(mut db,c,"pending")?
+    let n=cases.len()
+    if n<16{return "{\"eligible\":$n,\"required\":16}"}
+    if n!=16 {fail bsqlite.Error.Corrupt}
+    let head=head_at(mut db,c)?
+    let .Some(base)=pack_at(mut db,c,head.active)? else{fail bsqlite.Error.Corrupt}
+    let rid=lhash(std.json.encode(cases))
+    let dev=cases.slice(0,8)
+    let held=cases.slice(8,16)
+    let sealed="{\"goal\":\"exact-root-v1\",\"base\":${lq(head.active)},\"dev\":${lq(lhash(std.json.encode(dev)))},\"holdout\":${lq(lhash(std.json.encode(held)))}}"
+    save(mut db,c,"freeze",rid,sealed)?
+    let history=items(mut db,c,"regression")?
+    let .Some(report)=fit_policy(cases,history,base.weights) else{fail bsqlite.Error.Corrupt}
+    let result=try{std.json.decode<FitReport>(report)?}catch{_=>{fail bsqlite.Error.Corrupt}}
+    for i in 0..16 {
+        let k="$rid.$i"
+        save(mut db,c,if i<8 {"regression"}else{"held"},k,cases[i])?
+    }
+    let params:Vec<bsqlite.OwnedVal>=[lval(c.scope)]
+    let _=db.exec_params("DELETE FROM ledger WHERE scope=? AND kind='pending'",params.view_of())?
+    save(mut db,c,"round",rid,report)?
+    if result.promoted {
+        let key2=write_pack(mut db,c,result.weights,std.json.encode(result.reward),local_pair(sealed,report))?
+        let _=new_head(mut db,c,key2,head.active,head.epoch+1,"won")?
+    }
+    report
+}
+
+priv fn run_sample(mut db:bsqlite.Database,c:LoopConfig,task:str,uid:str)->str needs {std.sys.Fs,std.sys.Clock} fails {bsqlite.Error} {
+    let data="{\"task_id\":\"$task\",\"call_id\":\"$uid\",\"messageID\":\"$uid\",\"kind\":\"input\",\"text\":\"Review\",\"subject\":\"Garden\",\"sender\":\"b\",\"recipient\":\"a\",\"context\":[{\"id\":\"r\",\"subject\":\"Garden\",\"sender\":\"a\",\"recipient\":\"b\"}]}"
+    observe_native(mut db,c,data)?
+}
+
+priv fn native_demo(mut db:bsqlite.Database,c:LoopConfig)->str needs {std.sys.Fs,std.sys.Clock} fails {bsqlite.Error} {
+    let second=c.clone()
+    second.client="opencode"
+    let first=run_sample(mut db,c,"first","m")?
+    let report=""
+    for i in 0..16 {
+        let reverse=i%4!=0
+        let from=if reverse{"b"}else{"a"}
+        let to=if reverse{"a"}else{"b"}
+        let target=if reverse{"r$i"}else{""}
+        let data="{\"task_id\":\"job$i\",\"call_id\":\"m\",\"kind\":\"input\",\"subject\":\"Sheet$i\",\"text\":\"Note$i\",\"sender\":\"$from\",\"recipient\":\"$to\",\"context\":[{\"id\":\"r$i\",\"subject\":\"Sheet$i\",\"sender\":\"a\",\"recipient\":\"b\"}]}"
+        let _=observe_native(mut db,c,data)?
+        let v=HostVerdict{task:"job$i",uid:"m",expected:move target,group:"group$i",evidence:"receipt$i"}
+        report=enroll(mut db,c,std.json.encode(v))?
+    }
+    let next=run_sample(mut db,second,"second","m")?
+    let pinned=run_sample(mut db,c,"first","n")?
+    let h=head_at(mut db,c)?
+    let _=new_head(mut db,c,h.previous,"",h.epoch+1,"rollback")?
+    let restored=run_sample(mut db,second,"third","m")?
+    "{\"synthetic\":true,\"report\":$report,\"jobs\":[$first,$next,$pinned,$restored]}"
+}

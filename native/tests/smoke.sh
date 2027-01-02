@@ -22,6 +22,9 @@ printf '%s\n' '[{"id":"a","kind":"preference","scope":"test","key":"format","val
 grep -q '"redundant_keys":\[{' "$tmp/result"
 test "$(printf '%s\n' '[{"model":"A","baseline":{"cases":"k","passed":0,"total":1,"elapsed_ns":1},"candidate":{"cases":"k","passed":1,"total":1,"elapsed_ns":9}}]' | run reforge compare)" = candidate
 test "$(printf '%s\n' '[{"model":"A","baseline":{"cases":"k","passed":1,"total":1,"elapsed_ns":9},"candidate":{"cases":"k","passed":0,"total":1,"elapsed_ns":1}}]' | run reforge compare)" = baseline
+run reforge loop demo > "$tmp/learning"
+grep -q '"promoted":true' "$tmp/learning"
+grep -q '"load":"pinned"' "$tmp/learning"
 run --lang ja reforge --help | grep -q '煉峰'
 printf '%s\n' '{"protocol":"qiming.tool/1","request_id":"install","op":"version","args":{}}' | run --stdin > "$tmp/version"
 grep -q '"request_id":"install","status":"ok"' "$tmp/version"

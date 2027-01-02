@@ -1,0 +1,146 @@
+namespace qiming_native.reforge
+
+// Accept the host callback names already used by the optional adapter. Only
+// these fields survive projection. There is no source, grant or judge switch.
+@derive(std.Json)
+priv struct Callback {
+    pub kind:str
+    pub task_id:str=""
+    pub turn_id:str=""
+    pub call_id:str=""
+    pub sessionID:str=""
+    pub messageID:str=""
+    pub taskId:str=""
+    pub eventId:str=""
+    pub text:str=""
+    pub subject:str=""
+    pub sender:str=""
+    pub recipient:str=""
+    pub context:Vec<Root>=[]
+    pub model:str=""
+    pub plan:str=""
+    pub step:str=""
+    pub action:str=""
+    pub tool:str=""
+    pub status:Option<i64>=.None
+    pub exitCode:Option<i64>=.None
+    pub elapsed_ms:Option<i64>=.None
+    pub rework:Option<i64>=.None
+    pub evidence:str=""
+    pub checkpoint:str=""
+    pub artifact:str=""
+    pub feedback:str=""
+    pub authenticated:bool=false
+    pub app_json:Option<bool>=.None
+    pub transient:bool=false
+    pub missing:str=""
+    pub received:bool=false
+    pub accepted:bool=false
+    pub linked:bool=false
+    pub indexed:bool=false
+}
+priv fn native_job(c:LoopConfig,task:str)->str {
+    let parts:Vec<str>=[c.machine.clone(),c.client.clone(),task.clone()]
+    lhash(std.json.encode(parts))
+}
+priv fn local_pair(a:str,b:str)->str {
+    let parts:Vec<str>=[a.clone(),b.clone()]
+    lhash(std.json.encode(parts))
+}
+priv fn safe_entry(msg:Callback,id:str)->Fragment fails {bsqlite.Error} {
+    let roots:Set<str>=Set.new()
+    for r in msg.context {
+        if !opaque(r.id)||r.id==id|| !roots.insert(r.id.clone()){fail bsqlite.Error.Usage}
+    }
+    Fragment{id:id.clone(),text:msg.text.clone(),subject:msg.subject.clone(),sender:msg.sender.clone(),
+             recipient:msg.recipient.clone(),context:msg.context.clone()}
+}
+@derive(std.Json)
+priv struct Checkpoint {
+    pub action:str
+    pub attempts:u64=0
+    pub retry_at:i64=0
+    pub checkpoint:str=""
+}
+priv fn operation_step(mut db:bsqlite.Database,c:LoopConfig,job:str,msg:Callback,now:i64)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let code=msg.exitCode ?? 0
+    let status=msg.status ?? 0
+    if msg.kind=="delivery" {
+        let proof=msg.received&&msg.accepted&&msg.artifact!=""&&msg.evidence!=""&&code==0&&status<400
+        let visible=msg.action!="publish" || (msg.linked&&msg.indexed)
+        return if proof&&visible {"{\"action\":\"delivered\"}"}else{"{\"action\":\"verify\"}"}
+    }
+    if msg.kind=="feedback" {return "{\"action\":\"record\"}"}
+    if msg.kind!="tool" || !opaque(msg.step){fail bsqlite.Error.Usage}
+    let k=local_pair(job,msg.step)
+    let prior=fetch(mut db,c,"step",k)?
+    let old=if prior=="" {Checkpoint{action:"start"}}else{try{std.json.decode<Checkpoint>(prior)?}catch{_=>{fail bsqlite.Error.Corrupt}}}
+    if old.action=="done"{return "{\"action\":\"deduplicate\"}"}
+    let next=Checkpoint{action:"verify",checkpoint:old.checkpoint.clone()}
+    if msg.checkpoint!=""{next.checkpoint=msg.checkpoint.clone()}
+    if status==403{
+        next.action=if msg.authenticated && msg.app_json==Option.Some(false){"inspect_response_source"}else{"review_access"}
+    }else if msg.missing!="" {next.action="missing_input"}
+    else if msg.transient && (status==0||status==408||status==429||status>=500) {
+        next.action="backoff"
+        next.attempts=old.attempts+1
+        let delay:i64=1
+        for i in 0..std.num.min<u64>(next.attempts,9){delay=delay*2}
+        next.retry_at=now+std.num.min<i64>(300,delay)
+    }else if msg.exitCode==Option.Some(0) && status<400 && msg.evidence!=""{next.action="done"}
+    let body=std.json.encode(next)
+    save(mut db,c,"step",k,body)?
+    body
+}
+
+priv fn observe_native(mut db:bsqlite.Database,c:LoopConfig,raw:str)->str needs {std.sys.Fs,std.sys.Clock} fails {bsqlite.Error} {
+    let start=std.sys.Clock.now()
+    let msg=try{std.json.decode<Callback>(raw)?}catch{_=>{fail bsqlite.Error.Usage}}
+    let task=if msg.task_id!=""{msg.task_id.clone()}else if c.client=="codex"{msg.turn_id.clone()}else if c.client=="opencode"{msg.sessionID.clone()}else{msg.taskId.clone()}
+    let uid=if c.client=="codex"{msg.call_id.clone()}else if c.client=="opencode"{msg.messageID.clone()}else{msg.eventId.clone()}
+    if !opaque(task)|| !opaque(uid)||(msg.elapsed_ms ?? 0)<0||(msg.rework ?? 0)<0{fail bsqlite.Error.Usage}
+    if msg.kind!="input" {
+        msg.text="";msg.subject="";msg.context=[];msg.sender="";msg.recipient=""
+    }
+    let model=if c.model!=""{c.model.clone()}else{msg.model.clone()}
+    let plan=if c.plan!=""{c.plan.clone()}else{msg.plan.clone()}
+    for field in [model.clone(),plan.clone(),msg.tool.clone(),msg.action.clone(),msg.evidence.clone(),msg.checkpoint.clone(),msg.artifact.clone(),msg.missing.clone()] {
+        if field!="" && !opaque(field){fail bsqlite.Error.Usage}
+    }
+    if msg.feedback!="" && !("adopt|reject|edit|abandon".split("|").contains(msg.feedback)){fail bsqlite.Error.Usage}
+    let job=native_job(c,task)
+    let key=local_pair(job,uid)
+    let model_tag=if model==""{"null"}else{lq(model)}
+    let plan_tag=if plan==""{"null"}else{lq(plan)}
+    let snapshot="{\"runner\":${lq(c.client)},\"machine\":${lq(c.machine)},\"model\":$model_tag,\"plan\":$plan_tag,\"data\":${std.json.encode(msg)}}"
+    let seen=fetch(mut db,c,"input",key)?
+    if seen!="" {
+        if seen!=snapshot{fail bsqlite.Error.Constraint}
+        return "{\"duplicate\":true,\"original\":${fetch(mut db,c,"event",key)?}}"
+    }
+    let h=head_at(mut db,c)?
+    let pin=fetch(mut db,c,"pin",job)?
+    let status=if pin==""{"loaded"}else{"pinned"}
+    let sha=if pin==""{h.active.clone()}else{pin.clone()}
+    if pin=="" && pack_at(mut db,c,sha)? is .None {
+        let restored=new_head(mut db,c,h.previous,"",h.epoch+1,"fallback")?
+        sha=restored.active.clone()
+        status="fallback"
+    }
+    let .Some(pack)=pack_at(mut db,c,sha)? else{fail bsqlite.Error.Corrupt}
+    if pin==""{save(mut db,c,"pin",job,sha)?}
+    let now=std.sys.Clock.wall().ns/1000000000
+    let answer=if msg.kind=="input"{
+        let entry=safe_entry(msg,key)?
+        save(mut db,c,"fragment",key,std.json.encode(entry))?
+        let link=match_root(entry,pack.weights)
+        std.json.encode(inspect_message(entry,link))
+    }else{operation_step(mut db,c,job,msg,now)?}
+    let policy=lhash(std.json.encode(pack.weights))
+    let elapsed=std.sys.Clock.now()-start
+    let result="{\"task\":${lq(task)},\"uid\":${lq(uid)},\"at\":$now,\"engine\":${lq(c.engine)},\"pack\":\"$sha\",\"policy\":\"$policy\",\"reward\":${lq(lhash(pack.reward))},\"load\":\"$status\",\"answer\":$answer,\"host_ns\":$elapsed}"
+    save(mut db,c,"input",key,snapshot)?
+    save(mut db,c,"event",key,result)?
+    save(mut db,c,"state","last",key)?
+    result
+}

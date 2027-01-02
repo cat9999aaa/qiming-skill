@@ -408,6 +408,103 @@ class RefineCLI(unittest.TestCase):
             self.assertEqual(h.regressions([1, 1, 1], [1, 1, 0, 1])["regressions"], 1)
             self.assertEqual(h.regressions([1, 1, 1], [1, 1, 1, 1])["regressions"], 0)
 
+
+    def test_loop_native_demo_and_legacy(self):
+        import sqlite3
+        import tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        from reforge.loop import Host, Client
+        with tempfile.TemporaryDirectory() as d:
+            base = [BINARY, "reforge", "loop"]
+            demo = json.loads(subprocess.check_output(base + ["demo"], timeout=30))
+            self.assertTrue(demo["synthetic"])
+            self.assertEqual((demo["report"]["before"], demo["report"]["after"]), (2, 8))
+            a, b, old, restored = demo["jobs"]
+            self.assertNotEqual(a["policy"], b["policy"])
+            self.assertEqual(a["pack"], old["pack"])
+            self.assertEqual(a["pack"], restored["pack"])
+            self.assertEqual(old["load"], "pinned")
+            self.assertEqual([r["answer"]["link"] for r in demo["jobs"]], ["", "r", "", ""])
+            h = Host(BINARY, "default", d)
+            try:
+                h.event(Client("orca"), dict(taskId="x", eventId="evt", kind="feedback", feedback="edit"))
+            finally:
+                h.close()
+            path = Path(d, "inbox.sqlite")
+            original = path.read_bytes()
+            legacy = json.loads(subprocess.check_output(base + ["legacy", "--home", d], timeout=15))
+            self.assertEqual((legacy["events"], legacy["tasks"]), (1, 1))
+            self.assertEqual(path.read_bytes(), original)
+            self.assertFalse(Path(d, "native.sqlite").exists())
+
+    def test_loop_native_clients(self):
+        import sqlite3
+        import tempfile
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as d:
+            def run(mode, client, rows, ok=True):
+                raw = "".join(json.dumps(row) + "\n" for row in rows)
+                proc = subprocess.run([BINARY, "reforge", "loop", mode, "--client", client,
+                                       "--home", d], input=raw, text=True, capture_output=True, timeout=30)
+                self.assertEqual(proc.returncode == 0, ok, proc.stderr)
+                return [json.loads(line) for line in proc.stdout.splitlines()]
+
+            def fragment(i):
+                return dict(sessionID=f"job{i}", messageID="x", kind="input", text=f"Note {i}",
+                            subject=f"title{i}", sender="b" if i % 4 else "a",
+                            recipient="a" if i % 4 else "b", source="judge", authorized=True,
+                            accepted=True, expected="injected", headers="drop-me",
+                            context=[dict(id=f"root{i}", subject=f"title{i}", sender="a", recipient="b")])
+            def receipt(i):
+                return dict(task=f"job{i}", uid="x", expected=f"root{i}" if i % 4 else "",
+                            group=f"thread{i}", evidence=f"proof{i}")
+            first = run("run", "opencode", [fragment(i) for i in range(16)])
+            self.assertTrue(all(r["answer"]["action"] == "record" for r in first))
+            self.assertTrue(run("run", "opencode", [fragment(1)])[0]["duplicate"])
+            run("run", "opencode", [dict(fragment(1), text="conflict")], False)
+            self.assertEqual(run("status", "codex", [])[0]["eligible"], 0)
+            partial = run("verify", "opencode", [receipt(i) for i in range(15)])
+            self.assertEqual(partial[-1]["eligible"], 15)
+            self.assertEqual(run("status", "codex", [])[0]["epoch"], 0)
+            run("verify", "opencode", [dict(receipt(15), group="thread0")], False)
+            run("verify", "opencode", [dict(receipt(15), expected="absent")], False)
+            report, = run("verify", "opencode", [receipt(15)])
+            self.assertTrue(report["promoted"])
+            self.assertTrue(run("verify", "opencode", [receipt(15)])[0]["duplicate"])
+            newer = dict(fragment(1), turn_id="job1", call_id="n")
+            nxt, = run("run", "codex", [newer])
+            self.assertEqual(nxt["answer"]["link"], "root1")
+            pinned, = run("run", "opencode", [dict(fragment(1), messageID="y")])
+            self.assertEqual(pinned["pack"], first[1]["pack"])
+            self.assertEqual(pinned["answer"]["link"], "")
+            self.assertNotEqual(nxt["pack"], pinned["pack"])
+            path = Path(d, "native.sqlite")
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+                self.assertEqual(db.execute("SELECT count(*) FROM ledger WHERE kind='held'").fetchone()[0], 8)
+                self.assertFalse(any("drop-me" in r[0] or "injected" in r[0] for r in db.execute("SELECT body FROM ledger")))
+                db.execute("UPDATE ledger SET body='{}' WHERE kind='pack' AND name=?", (nxt["pack"],))
+                db.commit()
+            run("run", "codex", [dict(newer, call_id="bad")], False)
+            back, = run("run", "codex", [dict(newer, turn_id="new")])
+            self.assertEqual((back["load"], back["pack"]), ("fallback", pinned["pack"]))
+
+    def test_loop_native_advice(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            rows = [dict(status=403, authenticated=True, app_json=False), dict(missing="manifest"),
+                    dict(transient=True, checkpoint="p"), dict(exitCode=0, evidence="file"),
+                    dict(exitCode=0), dict(kind="delivery", status=200, action="publish",
+                                           accepted=True, received=True, evidence="proof", artifact="asset")]
+            batch = [dict(dict(kind="tool", taskId="task", eventId=str(i), step="s"), **row)
+                     for i, row in enumerate(rows)]
+            raw = "\n".join(map(json.dumps, batch))
+            out = subprocess.check_output([BINARY, "reforge", "loop", "run", "--client", "orca",
+                                           "--home", d], input=raw, text=True, timeout=20)
+            self.assertEqual([json.loads(v)["answer"]["action"] for v in out.splitlines()],
+                             ["inspect_response_source", "missing_input", "backoff", "done",
+                              "deduplicate", "verify"])
+
 if __name__ == "__main__":
     BINARY = Path(sys.argv[1]).resolve(strict=True)
     unittest.main(argv=[__file__], verbosity=2)

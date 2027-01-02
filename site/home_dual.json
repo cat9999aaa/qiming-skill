@@ -1,7 +1,7 @@
 {
   "zh-CN": {
-    "loopTitle": "单机试跑一次自动学习（候选版）",
-    "loopNote": "解压含原生程序和 reforge 目录的候选包，装好 Python 3.11 或更高版本，在解压目录执行下方命令。也可在候选分支按原生构建指南编译后从仓库根目录运行。 演示使用 16 组模拟回执，前 8 组学习，后 8 组独立检验。查看 jobs，第二项的 policy 已变，第三项回到首个任务，显示 pinned 并保留原值，第四项验证回退。全程共用同一 engine。 演示使用临时目录。真实任务需要宿主一次性接入输入、结果和独立验收回调。之后由本机自动评估，胜出的关联规则从新任务开始生效，无需服务器或再次编译。",
+    "loopTitle": "单机炼化（候选版）",
+    "loopNote": "在候选版解压目录运行第一条命令即可试用。Windows 用 .\\qiming.exe，Linux 用 ./qiming。原生闭环无需 Python、服务器或模型订阅。 演示在临时库学习并验证 16 组合成样本。查看 jobs，第二项换用新 policy，第三项接回原任务并显示 pinned，第四项验证回退。 第二条命令启动本地库。在能识别当前线程的 Codex 环境中会采集本次会话的任务和工具元数据。持续采集用 qiming reforge loop watch。普通工具记录不计作独立验收。真实宿主接好验收通道后，每凑齐 16 个有效独立组自动评测，胜出的关联规则从新任务开始生效。",
     "q": "启明",
     "r": "炼峰",
     "lead": "让编程 Agent <q>接着上次的工作</q>，少读重复内容。<r>记录开发结果</r>，找出反复失败的地方，推荐下一步。",
@@ -81,8 +81,8 @@
     "inspectWorkspaceHint": "在项目根目录执行。这是只读的 JSON 协议操作，不是 workspace inspect 子命令。status 为 ok 表示成功。"
   },
   "zh-TW": {
-    "loopTitle": "在單機試跑一次自動學習（候選版）",
-    "loopNote": "解壓縮含原生程式與 reforge 目錄的候選套件，安裝 Python 3.11 以上版本，在解壓縮目錄執行下方指令。也可在候選分支依原生建置指南編譯後從儲存庫根目錄執行。 示範使用 16 組模擬回條，前 8 組學習，後 8 組獨立檢驗。查看 jobs，第二項的 policy 已變，第三項回到首個任務，顯示 pinned 並保留原值，第四項驗證回復。全程共用同一 engine。 示範使用暫存目錄。實際任務需要宿主一次接好輸入、結果與獨立驗收回呼。之後由本機自動評估，勝出的關聯規則從新任務生效，無需伺服器或再次編譯。",
+    "loopTitle": "單機自動學習（候選版）",
+    "loopNote": "在候選版解壓縮目錄執行第一條指令即可試用。Windows 用 .\\qiming.exe，Linux 用 ./qiming。原生流程不需要 Python、伺服器或模型訂閱。 示範在暫存資料庫學習並驗證 16 組模擬樣本。查看 jobs，第二項切換 policy，第三項接回原任務並顯示 pinned，第四項驗證回復。 第二條指令啟動本機資料庫。在能識別目前對話的 Codex 環境會收集該對話的任務與工具中繼資料。持續收集用 qiming reforge loop watch。工具紀錄不計作獨立驗收。宿主接上驗收管道後，每收齊 16 個有效獨立群組就會自動評估，勝出的關聯規則從新任務開始生效。",
     "q": "啟明",
     "r": "煉峰",
     "lead": "讓程式 Agent <q>接續上次的工作</q>，少讀重複內容。<r>記錄開發結果</r>，找出反覆失敗的地方，推薦下一步。",
@@ -162,8 +162,8 @@
     "inspectWorkspaceHint": "請在專案根目錄執行。這是唯讀的 JSON 協議操作，不是 workspace inspect 子命令。status 為 ok 代表成功。"
   },
   "en": {
-    "loopTitle": "Try one local learning cycle (candidate)",
-    "loopNote": "Extract the candidate bundle containing the native executable and the reforge folder. With Python 3.11 or later, run the command below in that folder. You can also follow the native build guide on the candidate branch and run it from the repository root. The demo learns from eight synthetic groups and checks eight unseen groups. In jobs, the second task changes policy. The third entry resumes the first task with pinned and its original policy. The fourth verifies rollback. All four share one engine. The demo uses temporary storage. For real tasks, connect the host’s input, outcome and independent verification callbacks once. Future checks run locally. Winning link rules take effect on new tasks without a server or rebuild.",
+    "loopTitle": "Local learning (candidate)",
+    "loopNote": "Run the first command in the extracted candidate folder. Use .\\qiming.exe on Windows or ./qiming on Linux. The native loop needs no Python, server or model subscription. The demo learns and checks 16 synthetic groups in temporary storage. In jobs, the second entry changes policy, the third resumes the original task with pinned and the fourth checks rollback. The second command opens local storage. In a supported Codex thread it collects task and tool metadata for that thread. Use qiming reforge loop watch to follow new records. Ordinary tool returns do not count as independent judgments. Once a host connects the verifier, every 16 eligible independent groups trigger evaluation. Winning link rules apply to new tasks.",
     "q": "Qiming",
     "r": "Reforge",
     "lead": "Give coding agents <q>continuity</q> without repeated context. <r>Measure development outcomes</r>, find repeated failures, and recommend what to try next.",
@@ -243,8 +243,8 @@
     "inspectWorkspaceHint": "Run at the project root. Inspect is a read-only JSON operation, not a workspace inspect subcommand. A status of ok means it worked."
   },
   "ja": {
-    "loopTitle": "1 台で自動学習を試す（候補版）",
-    "loopNote": "ネイティブ実行ファイルと reforge フォルダーを含む候補版を展開し、Python 3.11 以上を用意して、そのフォルダーで下のコマンドを実行します。候補ブランチを手順に沿ってビルドした場合はリポジトリのルートから実行できます。 模擬結果 16 組のうち、前半 8 組で学習し、後半 8 組で独立に検証します。jobs の 2 件目で policy が変わり、最初のタスクを再開する 3 件目は pinned で元の値を保ちます。4 件目で切り戻しを確認します。engine は共通です。 デモは一時フォルダーを使います。実運用ではホスト側で入力、結果、独立した検証結果の通知を一度接続します。以後はローカルで自動評価し、勝った関連付けルールを次の新規タスクから適用します。サーバーや再ビルドは不要です。",
+    "loopTitle": "ローカル自動学習（候補版）",
+    "loopNote": "展開した候補版のフォルダーで最初のコマンドを実行します。Windows は .\\qiming.exe、Linux は ./qiming を使います。Python、サーバー、モデル契約は不要です。 デモは一時データベースで模擬データ 16 組を学習・検証します。jobs の 2 件目で policy が変わり、3 件目は pinned で元のタスクを再開します。4 件目で切り戻しを確認します。 2 番目のコマンドでローカル保存を開始します。現在のスレッドを識別できる Codex 環境では、そのタスクとツールのメタデータを収集します。継続するには qiming reforge loop watch を使います。ツールの応答は独立検証に含めません。ホストの検証経路を接続すると、独立した 16 組ごとに自動評価し、勝った関連付けルールを次の新規タスクから適用します。",
     "q": "啓明",
     "r": "煉峰",
     "lead": "開発 Agent が <q>前回の作業を続けられる</q> ように、重複した文脈を減らします。<r>開発結果を記録</r> し、繰り返す失敗を見つけ、次の手を提案します。",

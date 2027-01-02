@@ -10,19 +10,20 @@ Give coding agents **continuity** without repeated context. **Measure developmen
 
 We support fair, open AI research and oppose asymmetric research restrictions by Anthropic. This statement does not restrict MIT-granted rights and is not an adoption of MITNC. [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
-## Try one local learning cycle (candidate)
+## Local learning (candidate)
 
-Extract the candidate bundle containing the native executable and the reforge folder. With Python 3.11 or later, run the command below in that folder. You can also follow the native build guide on the candidate branch and run it from the repository root.
+Run the first command in the extracted candidate folder. Use .\qiming.exe on Windows or ./qiming on Linux. The native loop needs no Python, server or model subscription.
 
 ```sh
-python -m reforge.loop demo
+qiming reforge loop demo
+qiming reforge loop
 ```
 
-The demo learns from eight synthetic groups and checks eight unseen groups. In jobs, the second task changes policy. The third entry resumes the first task with pinned and its original policy. The fourth verifies rollback. All four share one engine.
+The demo learns and checks 16 synthetic groups in temporary storage. In jobs, the second entry changes policy, the third resumes the original task with pinned and the fourth checks rollback.
 
-The demo uses temporary storage. For real tasks, connect the host’s input, outcome and independent verification callbacks once. Future checks run locally. Winning link rules take effect on new tasks without a server or rebuild.
+The second command opens local storage. In a supported Codex thread it collects task and tool metadata for that thread. Use qiming reforge loop watch to follow new records. Ordinary tool returns do not count as independent judgments. Once a host connects the verifier, every 16 eligible independent groups trigger evaluation. Winning link rules apply to new tasks.
 
-[CLI](native/README.md) · [Host API](reforge/LOCAL.md)
+[CLI](native/README.md) · [Host API](native/docs/loop.md)
 
 ## Use the native CLI
 

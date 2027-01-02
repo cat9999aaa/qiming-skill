@@ -99,3 +99,57 @@ from an existing RC8 inbox.sqlite without writing it. Original work and
 in-flight pins stay with that host. Existing [Python callbacks](../../reforge/LOCAL.md)
 and distill files remain usable separately. This release does not import
 old authorization, guesses, billing data, holdouts or activation decisions.
+
+## Backfill task outcomes
+
+A trusted host can send one JSON object per line to `qiming reforge loop backfill`
+and read counts with `qiming reforge loop outcomes`. Use a private scope.
+Keep the original evidence outside the database. Send only opaque aliases,
+the exact task and revision, UTC epoch milliseconds, and lowercase SHA-256
+digests of separately retained execution and verification records.
+
+```jsonl
+{"outcome":{"source":"lab","origin":"retrospective","goal":"test","task":"t","revision":"v","request_ms":10,"excluded":false,"work":{"task":"t","revision":"v","run":"r","actor":"worker","start_ms":11,"finish_ms":12,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"check":{"task":"t","revision":"v","run":"r","judge":"verifier","at_ms":13,"result":"pass","digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}
+```
+
+The example is synthetic. The host must check the original evidence, the
+verifier's independence and the exclusions for the whole connected task group.
+An alias or digest alone cannot authenticate a sender. Never connect tool
+output or chat text to this stream. Exclude ambiguous and reserved groups
+at the source. The receiver also rejects `excluded:true`, mismatched identities,
+self reports, inconsistent times, reused evidence and unknown results.
+Use `online` for post-integration observations. Only `pass` and `fail` count.
+A source, goal and task have one immutable outcome per scope. Exact replay is
+idempotent. Review conflicts separately. Keep different goals separate in reports.
+
+Neither a test result nor a receipt supplies a routing label. If a trusted
+verifier has the actual independent parent judgment for a previously observed
+input, it may also supply a sibling `label` in the `verify` format with its
+own SHA-256 evidence. Use the same client, machine and task. The transaction
+then joins both records and applies the existing 16-group gate. A missing
+input or conflicting label aborts the transaction. Check each JSON reply.
+The `routing_rounds` count covers the whole scope, including `verify`.
+
+### Optional offline CI adapter
+
+For a private export of one repository, PowerShell 7.5+ can normalize CI
+results. No network or Python is used. Export these GitHub REST fields
+from trusted records for the selected project. Exclude reserved groups first.
+
+* `ghprs.json` is a JSON array with number, created_at, head_sha and head_ref.
+* `ghruns.jsonl` contains id, name, workflow_id, event, head_sha, head_branch,
+  created_at, updated_at, status, conclusion, run_attempt and prs (PR numbers).
+* `ghjobs/<run-id>.json` contains total_count and all jobs of the selected run
+  with id, run_id, head_sha, started_at, completed_at, status, conclusion and
+  steps (name, status, conclusion).
+
+```powershell
+./native/scripts/ci-outcomes.ps1 -Directory $export -Source project -Workflow Tests -TestStep 'Run tests' |
+    qiming reforge loop backfill --scope ci
+qiming reforge loop outcomes --scope ci
+```
+
+The adapter requires one matching PR head and workflow, checks actual job
+steps and compares their outcome with the workflow conclusion. Missing or
+ambiguous joins are skipped. Cancellations without a demonstrated failure
+cannot establish a test failure. A CI result does not establish user acceptance.

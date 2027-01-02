@@ -1,0 +1,95 @@
+namespace qiming_native.reforge
+
+// Trusted verifier input only. Task outcomes and routing labels are different
+// facts. Neither a passing test nor a received artifact implies a parent.
+@derive(std.Json)
+priv struct WorkProof {
+    pub task:str, pub revision:str, pub run:str, pub actor:str
+    pub start_ms:i64, pub finish_ms:i64, pub digest:str
+}
+@derive(std.Json)
+priv struct ResultProof {
+    pub task:str, pub revision:str, pub run:str, pub judge:str
+    pub at_ms:i64, pub digest:str, pub result:str
+}
+@derive(std.Json)
+priv struct Outcome {
+    pub origin:str, pub source:str, pub goal:str, pub task:str, pub revision:str
+    pub request_ms:i64, pub excluded:bool, pub work:WorkProof, pub check:ResultProof
+}
+@derive(std.Json)
+priv struct Backfill {
+    pub outcome:Outcome, pub label:Option<HostVerdict>=.None
+}
+priv fn proof_digest(value:str)->bool {
+    if value.len()!=64{return false}
+    for c in value.chars() {
+        let u:u32=c
+        if !(u>=48 && u<=57) && !(u>=97 && u<=102){return false}
+    }
+    true
+}
+priv fn excluded_reason(o:Outcome)->str {
+    let w=o.work
+    let v=o.check
+    if o.excluded{return "excluded"}
+    if o.origin!="online" && o.origin!="retrospective"{return "origin"}
+    for k in [o.source.clone(),o.goal.clone(),o.task.clone(),o.revision.clone(),w.run.clone(),w.actor.clone(),v.judge.clone()] {
+        if !opaque(k){return "identity"}
+    }
+    if w.task!=o.task || v.task!=o.task || w.revision!=o.revision || v.revision!=o.revision || v.run!=w.run{return "unmatched"}
+    if w.actor==v.judge{return "self_report"}
+    if o.request_ms<=0 || w.start_ms<o.request_ms || w.finish_ms<w.start_ms || v.at_ms<w.finish_ms{return "order"}
+    if !proof_digest(w.digest)|| !proof_digest(v.digest)||w.digest==v.digest{return "evidence"}
+    if v.result!="pass" && v.result!="fail"{return "unresolved"}
+    ""
+}
+priv fn backfill_one(mut db:bsqlite.Database,c:LoopConfig,raw:str)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let rec=try{std.json.decode<Backfill>(raw)?}catch{_=>{return "{\"accepted\":false,\"reason\":\"schema\"}"}}
+    let o=rec.outcome
+    let why=excluded_reason(o)
+    if why!=""{return "{\"accepted\":false,\"reason\":\"$why\"}"}
+    let name=local_pair(o.source,local_pair(o.goal,o.task))
+    let body=std.json.encode(o)
+    let old=fetch(mut db,c,"outcome",name)?
+    let duplicate=old!=""
+    if duplicate && old!=body{return "{\"accepted\":false,\"reason\":\"conflict\"}"}
+    if !duplicate {
+        let ids:Vec<str>=["run:${local_pair(o.source,o.work.run)}","proof:${o.work.digest}","proof:${o.check.digest}"]
+        for key in ids {
+            if fetch(mut db,c,"used-proof",key)?!=""{return "{\"accepted\":false,\"reason\":\"reused\"}"}
+        }
+        for key in ids {save(mut db,c,"used-proof",key,name)?}
+        save(mut db,c,"outcome",name,body)?
+    }
+    let learning="null"
+    if rec.label is .Some(v) {
+        // Only a separate verifier with a real, already observed input can
+        // attach a routing judgment. Roll back this entire row on mismatch.
+        if v.task!=o.task || !proof_digest(v.evidence) || v.evidence==o.work.digest || v.evidence==o.check.digest {fail bsqlite.Error.Constraint}
+        let binding=local_pair(native_job(c,v.task),std.json.encode(v))
+        let prior=fetch(mut db,c,"outcome-label",name)?
+        if prior!="" && prior!=binding {fail bsqlite.Error.Constraint}
+        if fetch(mut db,c,"used-proof","proof:${v.evidence}")?!="" && prior=="" {fail bsqlite.Error.Constraint}
+        learning=enroll(mut db,c,std.json.encode(v))?
+        if prior=="" {
+            save(mut db,c,"outcome-label",name,binding)?
+            save(mut db,c,"used-proof","proof:${v.evidence}",name)?
+        }
+    }
+    "{\"accepted\":true,\"duplicate\":$duplicate,\"origin\":\"${o.origin}\",\"result\":\"${o.check.result}\",\"learning\":$learning}"
+}
+priv fn outcome_stats(mut db:bsqlite.Database,c:LoopConfig)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let data=items(mut db,c,"outcome")?
+    let historical:u64=0
+    let passed:u64=0
+    for row in data {
+        let o=try{std.json.decode<Outcome>(row)?}catch{_=>{fail bsqlite.Error.Corrupt}}
+        if o.origin=="retrospective"{historical+=1}
+        if o.check.result=="pass"{passed+=1}
+    }
+    let n=data.len()
+    let rounds=items(mut db,c,"round")?.len()
+    let pending=items(mut db,c,"pending")?.len()
+    "{\"tasks\":$n,\"retrospective\":$historical,\"online\":${n-historical},\"pass\":$passed,\"fail\":${n-passed},\"routing_rounds\":$rounds,\"eligible\":$pending,\"required\":16}"
+}

@@ -84,6 +84,10 @@ priv fn loop_store(c:LoopConfig,cmd:str,rows:Vec<str>)->str needs {std.sys.Fs,st
         output.push(native_demo(mut db,c)?)
     }else if cmd=="protect" && rows.len()==1 {
         output.push(protect_history(mut db,c,rows[0])?)
+    }else if cmd=="backfill" && rows.len()==1 {
+        output.push(backfill_one(mut db,c,rows[0])?)
+    }else if cmd=="outcomes"{
+        output.push(outcome_stats(mut db,c)?)
     }else if cmd=="last"{
         let event=fetch(mut db,c,"state","last")?
         output.push(if event==""{"null"}else{fetch(mut db,c,"event",event)?})
@@ -254,6 +258,6 @@ priv fn loop_cli(argv:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Env,std.sys.Clock,
         if path!="" && client=="codex"{return observe_session(config,path,cmd=="watch")?}
         if cmd!="start"{std.sys.Stdio.eprintln("No unique Codex session for this thread");return 3}
     }
-    if cmd=="run" || cmd=="verify"{return loop_stream(config,cmd)?}
+    if cmd=="run" || cmd=="verify" || cmd=="backfill"{return loop_stream(config,cmd)?}
     local_call(config,cmd,[])?
 }

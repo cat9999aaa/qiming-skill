@@ -409,6 +409,58 @@ class RefineCLI(unittest.TestCase):
             self.assertEqual(h.regressions([1, 1, 1], [1, 1, 1, 1])["regressions"], 0)
 
 
+    def test_loop_native_backfill(self):
+        import hashlib
+        import tempfile
+        def digest(n):
+            return hashlib.sha256(str(n).encode()).hexdigest()
+        def trace(i):
+            task = f"work-{i}"
+            identity = dict(task=task, run=f"r{i}", revision="rev")
+            work = dict(identity, actor="worker", start_ms=20, finish_ms=30, digest=digest(f"w{i}"))
+            check = dict(identity, judge="verifier", at_ms=40, digest=digest(f"c{i}"), result="pass")
+            return dict(outcome=dict(source="lab", origin="retrospective", goal="test",
+                                     excluded=False, task=task, revision="rev", request_ms=10,
+                                     work=work, check=check))
+        with tempfile.TemporaryDirectory() as d:
+            def send(mode, *rows, good=True):
+                result = subprocess.run([BINARY, "reforge", "loop", mode, "--home", d],
+                                        input="".join(json.dumps(r) + "\n" for r in rows),
+                                        capture_output=True, encoding="utf8", timeout=20)
+                self.assertEqual(result.returncode == 0, good, result.stderr)
+                return [json.loads(line) for line in result.stdout.splitlines()]
+            rows = [trace(i) for i in range(16)]
+            rows[0]["outcome"]["origin"] = "online"
+            rows[0]["outcome"]["check"]["result"] = "fail"
+            first = send("backfill", *rows)
+            self.assertTrue(all(r["accepted"] and r["learning"] is None for r in first))
+            self.assertTrue(all(r["duplicate"] for r in send("backfill", *rows)))
+            self.assertEqual(send("outcomes")[0], dict(tasks=16, online=1, retrospective=15,
+                             routing_rounds=0, eligible=0, required=16, **{"pass": 15, "fail": 1}))
+            for field, value, reason in [
+                ("run", "other", "unmatched"), ("task", "other", "unmatched"),
+                ("revision", "other", "unmatched"), ("judge", "worker", "self_report"),
+                ("at_ms", 15, "order"), ("result", "unknown", "unresolved"),
+                ("digest", "none", "evidence"), ("digest", digest("c1"), "reused"),
+            ]:
+                bad = trace(16)
+                bad["outcome"]["check"][field] = value
+                self.assertEqual(send("backfill", bad)[0]["reason"], reason)
+            rows[0]["outcome"]["check"]["result"] = "pass"
+            self.assertEqual(send("backfill", rows[0])[0]["reason"], "conflict")
+            row = trace(16)
+            row["outcome"]["excluded"] = True
+            self.assertEqual(send("backfill", row)[0]["reason"], "excluded")
+            row["outcome"]["excluded"] = False
+            row["label"] = dict(task="work-16", uid="msg", group="thread", evidence=digest("route"), expected="a")
+            send("backfill", row, good=False)
+            self.assertEqual(send("outcomes")[0]["tasks"], 16)
+            send("run", dict(kind="input", task_id="work-16", call_id="msg",
+                             subject="Re: Notes", context=[dict(id="a", subject="Notes")]))
+            self.assertEqual(send("backfill", row)[0]["learning"]["eligible"], 1)
+            self.assertTrue(send("backfill", row)[0]["learning"]["duplicate"])
+            self.assertEqual(send("outcomes")[0]["eligible"], 1)
+
     def test_loop_native_demo_and_legacy(self):
         import sqlite3
         import tempfile

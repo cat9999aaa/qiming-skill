@@ -2,7 +2,7 @@
   "zh-CN": {
     "q": "启明",
     "r": "炼峰",
-    "lead": "让编程 Agent <q>接着上次的工作</q>，少读重复内容。<r>记录开发结果</r>，找出反复失败的地方，推荐下一步。",
+    "lead": "极限轻量、通用接入的<q>个人经验学习引擎</q>。<r>让人和 AI 双向进化</r>，少走弯路，用可执行的决策和真实验收持续改进。",
     "note": "正在开发的原生 CLI。启明和炼峰共用一个 qiming 程序；尚未覆盖全部旧协议。",
     "agent": "交给 Agent",
     "terminal": "终端",
@@ -84,14 +84,14 @@
     "fieldObservation": "观察",
     "fieldVerified": "已核验",
     "fieldPreview": "内部预览",
-    "seoTitle": "启明 × 炼峰｜Blood 原生 AI 开发工具与实战验证",
-    "seoDescription": "启明让编程 Agent 接续项目工作；炼峰审计重复工作并比较任务结果。查看 Linux 原生安装、版本、可交互示例和有证据的实战战报。",
+    "seoTitle": "启明 × 炼峰｜个人经验学习引擎与原生 CLI",
+    "seoDescription": "一个无需官方前端的 Blood 原生个人经验学习引擎。正式 Linux CLI、公开 stdio JSON 协议、独立验证学习、社区前端接入及真实实验记录。",
     "shareAlt": "启明 × 炼峰，玫红和紫色双血滴；一个原生程序，两种开发能力。"
   },
   "zh-TW": {
     "q": "啟明",
     "r": "煉峰",
-    "lead": "讓程式 Agent <q>接續上次的工作</q>，少讀重複內容。<r>記錄開發結果</r>，找出反覆失敗的地方，推薦下一步。",
+    "lead": "極限輕量、通用接入的<q>個人經驗學習引擎</q>。<r>讓人和 AI 雙向進化</r>，少走彎路，透過可執行的決策和真實驗收持續改善。",
     "note": "開發中的原生 CLI。啟明與煉峰共用一個 qiming 程序，尚未涵蓋全部舊協議。",
     "agent": "交給 Agent",
     "terminal": "終端",
@@ -173,14 +173,14 @@
     "fieldObservation": "觀察",
     "fieldVerified": "已核驗",
     "fieldPreview": "內部預覽",
-    "seoTitle": "啟明 × 煉峰｜Blood 原生 AI 開發工具與實戰驗證",
-    "seoDescription": "啟明讓程式 Agent 接續專案工作；煉峰審計重複工作並比較任務結果。查看 Linux 原生安裝、版本、互動範例與有證據的實戰戰報。",
+    "seoTitle": "啟明 × 煉峰｜個人經驗學習引擎與原生 CLI",
+    "seoDescription": "無需官方前端的 Blood 原生個人經驗學習引擎。正式 Linux CLI、公開 stdio JSON 協定、獨立驗證學習、社群前端接入與真實實驗紀錄。",
     "shareAlt": "啟明 × 煉峰，玫紅與紫色雙血滴；一個原生程序，兩種開發能力。"
   },
   "en": {
     "q": "Qiming",
     "r": "Reforge",
-    "lead": "Give coding agents <q>continuity</q> without repeated context. <r>Measure development outcomes</r>, find repeated failures, and recommend what to try next.",
+    "lead": "A lightweight, agent-portable <q>personal experience learning engine</q>. <r>Humans and AI learn both ways</r>, improving through executable decisions and verified outcomes.",
     "note": "The native CLI is in development. Qiming and Reforge share one qiming binary; not all legacy operations have been ported.",
     "agent": "agent",
     "terminal": "terminal",
@@ -262,14 +262,14 @@
     "fieldObservation": "Observed",
     "fieldVerified": "Verified",
     "fieldPreview": "Internal preview",
-    "seoTitle": "Qiming × Reforge | Blood-native AI development tools and field evidence",
-    "seoDescription": "Qiming resumes the coding agent’s project context. Reforge audits repeated work and compares task results. Linux native install, versions, interactive demos and measured field reports.",
+    "seoTitle": "Qiming × Reforge | Personal experience learning engine and native CLI",
+    "seoDescription": "A Blood-native personal experience learning engine with no required frontend. Stable Linux CLI, public stdio JSON protocol, independently judged learning, community interfaces and measured experiments.",
     "shareAlt": "Qiming × Reforge with rose and violet droplets; one native CLI, two development tools."
   },
   "ja": {
     "q": "啓明",
     "r": "煉峰",
-    "lead": "開発 Agent が <q>前回の作業を続けられる</q> ように、重複した文脈を減らします。<r>開発結果を記録</r> し、繰り返す失敗を見つけ、次の手を提案します。",
+    "lead": "超軽量で汎用接続可能な<q>個人経験学習エンジン</q>。<r>人とAIが双方向に学習</r>し、実行可能な判断と検証済みの結果で改善します。",
     "note": "ネイティブ CLI は開発中です。啓明と煉峰は一つの qiming を共有します。旧操作すべての移植は未完了です。",
     "agent": "Agent",
     "terminal": "端末",
@@ -351,8 +351,8 @@
     "fieldObservation": "観測",
     "fieldVerified": "検証済み",
     "fieldPreview": "内部プレビュー",
-    "seoTitle": "啓明 × 煉峰｜Blood ネイティブ AI 開発ツールと実戦検証",
-    "seoDescription": "啓明は開発 Agent のプロジェクト作業を継続し、煉峰は重複作業を監査し結果を比較。Linux ネイティブ導入、バージョン、対話式デモ、証拠に基づく実戦レポート。",
+    "seoTitle": "啓明 × 煉峰｜個人経験学習エンジンとネイティブ CLI",
+    "seoDescription": "公式フロントエンド不要の Blood ネイティブ個人経験学習エンジン。安定版 Linux CLI、公開 stdio JSON、独立判定学習、コミュニティUIと実測実験。",
     "shareAlt": "啓明 × 煉峰、ローズと紫のドロップ。ひとつのネイティブ CLI、ふたつの開発能力。"
   }
 }

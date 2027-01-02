@@ -16,7 +16,9 @@
 
 ## 安装与渠道
 
-[正式版 v1.0.1](https://github.com/cat9999aaa/qiming-skill/releases/latest) 提供 Linux x86_64 稳定下载。下文单机学习和通用事件接口需要 **1.2.0-rc.10 候选版**。当前分支提供候选源码和[实测流程](native/docs/loop.md#per-release-animation-check)。安装前请在 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 确认存在同名 Pre-release 和对应摘要。旧版 Skill 的版本号不能用来判断程序升级。
+本分支试验版为 **1.2.0-rc.11**。新增[诊断查询顺序学习](native/docs/loop.md#learn-which-diagnostic-to-request-first)。接入后自动按已核验的真实结果选择先查哪一项，保留另一项作后备。用 `qiming reforge loop probe-status` 加上宿主相同的 `--home` 和 `--scope` 可核对轮次和指纹。它不能授权重跑或发布。
+
+[正式版 v1.0.1](https://github.com/cat9999aaa/qiming-skill/releases/latest) 提供 Linux x86_64 稳定下载。下文单机学习和通用事件接口需要 **1.2.0-rc.10 或更新的候选版**。当前分支提供候选源码和[实测流程](native/docs/loop.md#per-release-animation-check)。安装前请在 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 确认存在同名 Pre-release 和对应摘要。旧版 Skill 的版本号不能用来判断程序升级。
 
 Windows 宿主可以选择[本地任务边界切换](native/docs/loop.md#task-boundaries-on-windows)。首次使用和正常任务不需要安装评测工具。独立评测未通过前，不能宣称生成质量或端到端速度改善。
 

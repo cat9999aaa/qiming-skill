@@ -1,0 +1,38 @@
+{
+  "zh-CN": {
+    "summary": "试验版可以从实际诊断结果学习先查哪个来源。",
+    "added": "两种查询各自有独立回执时，先用 8 组探索，再用 8 组检验。胜出后新任务自动加载，进行中的任务保留原选择。",
+    "fixed": "区分失败步骤和未分配运行器的证据。未知结果不作为学习标签，不会触发重跑或发布。",
+    "compatibility": "归并策略和旧工作区不变。可选 GitHub 宿主适配器需要 PowerShell 7.5 和已登录的 gh。",
+    "migration": "无需迁移。按项目、流程和验收目标隔离本地目录与作用域。",
+    "upgrade": "Linux 在已核验的安装包目录中运行 sh install.sh --local-assets .。Windows 将新版本放在单独目录，选择其中的可执行文件。",
+    "rollback": "先用相同目录和作用域执行 qiming reforge loop probe-rollback 可回退查询策略。Linux 保留有上次安装备份时，在相同安装前缀下运行 sh install.sh --rollback。Windows 手动切换回旧版目录。"
+  },
+  "zh-TW": {
+    "summary": "試驗版可從實際診斷結果學習先查哪個來源。",
+    "added": "兩個來源有獨立回執時，先用 8 組探索，再用 8 組驗證。勝出後新任務自動載入，進行中的任務保留原選擇。",
+    "fixed": "區分失敗步驟與未取得執行器的證據。未知結果不作學習標籤，不會觸發重跑或發佈。",
+    "compatibility": "原有歸併策略和工作區不變。選用的 GitHub 介面需要 PowerShell 7.5 和已登入的 gh。",
+    "migration": "不必遷移。依專案、流程及驗收目標隔離本機目錄和作用域。",
+    "upgrade": "Linux 在已驗證的安裝包目錄中執行 sh install.sh --local-assets .。Windows 將新版放在獨立目錄，選用其中的執行檔。",
+    "rollback": "以相同目錄與作用域執行 qiming reforge loop probe-rollback 可還原查詢策略。Linux 若保留了上次安裝的備份，請使用相同的安裝前綴執行 sh install.sh --rollback。Windows 手動切換回舊版目錄。"
+  },
+  "en": {
+    "summary": "Learn which diagnostic source to check first from verified outcomes.",
+    "added": "Eight groups select an order. Eight more check it independently. Only new tasks adopt a winning policy.",
+    "fixed": "Distinguish failed steps from unassigned jobs. Unknown results cannot train the policy. No run is retried or published.",
+    "compatibility": "Existing routing and workspaces are unchanged. The optional GitHub adapter uses PowerShell 7.5 and authenticated gh.",
+    "migration": "No migration. Isolate the directory and scope for each project, workflow and goal.",
+    "upgrade": "On Linux, run sh install.sh --local-assets . from the verified asset directory. On Windows, place the new build in a separate directory and select its executable.",
+    "rollback": "Use qiming reforge loop probe-rollback with the same directory and scope to restore the previous order. On Linux, if the previous installation was backed up, use the same installation prefix and run sh install.sh --rollback. On Windows, select the previous directory manually."
+  },
+  "ja": {
+    "summary": "実際の診断結果から先に調べる情報源を学習する試験版です。",
+    "added": "8 組で検索順を選び、別の 8 組で検証します。改善した場合のみ次のタスクに適用します。",
+    "fixed": "ステップの失敗とランナー未割り当てを区別します。判定不能な結果は学習に使わず、再実行や公開も行いません。",
+    "compatibility": "既存の振り分けとワークスペースはそのまま使えます。任意の GitHub 連携には PowerShell 7.5 と認証済みの gh が必要です。",
+    "migration": "移行は不要です。プロジェクト、ワークフロー、目的ごとにディレクトリとスコープを分けてください。",
+    "upgrade": "Linux では検証済みの配布ファイルのディレクトリで sh install.sh --local-assets . を実行します。Windows では新版を別のディレクトリに置き、その実行ファイルを選びます。",
+    "rollback": "同じディレクトリとスコープで qiming reforge loop probe-rollback を実行すると、以前の順序に戻せます。Linux では前回のバックアップがあれば同じインストール先を指定して sh install.sh --rollback を実行します。Windows では旧版のディレクトリを手動で選びます。"
+  }
+}

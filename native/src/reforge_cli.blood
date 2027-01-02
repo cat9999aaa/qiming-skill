@@ -5,7 +5,7 @@ priv fn help_text(l: str) -> str {
         else if l == "en" { "Reforge: audit repeated workflow requests, recommend a model, and compare measured outcomes. No authorization changes." }
         else if l == "ja" { "煉峰：重複した申請の集計・モデル候補の提案・実測結果の比較。権限を変更しません。" }
         else { "炼峰：统计重复流程、建议模型、比较实测结果；不更改权限。" }
-    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe [--strict] < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge loop [info|start|demo|run|insights|evidence|verify|codex|watch|last|status|resume|rollback|protect|legacy|backfill|outcomes] [--home DIR] [--scope NAME] [--client NAME]\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
+    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe [--strict] < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge loop [info|start|demo|run|insights|evidence|verify|codex|watch|last|status|resume|rollback|protect|legacy|backfill|outcomes|probe|probe-verify|probe-status|probe-rollback] [--home DIR] [--scope NAME] [--client NAME]\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
 }
 
 priv fn action_help(lang:str,name:str) -> str {

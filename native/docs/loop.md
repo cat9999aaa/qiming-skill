@@ -333,3 +333,71 @@ win and applied pack. It cannot verify human provenance. Zero rounds means
 learning was untested. Unchanged decisions cannot establish learning benefits.
 No arm receives additional feedback. Changes to feedback or tools require
 a new frozen protocol.
+
+## Learn which diagnostic to request first
+
+The RC11 experiment adds one small native policy for two read-only probes.
+It has no permission to run programs or approve work. Hosts can use this
+without GitHub, network access, Python, a model or an extra service.
+Use one private directory and scope per project, workflow and goal.
+Only a trusted verifier may supply labels. An authenticated caller owns
+the association between a task, both actual observations and their outcome.
+
+```sh
+printf '%s\n' '{"task":"0123456789012345678901234567890123456789","signal":1}' |
+  qiming reforge loop probe --home "$private" --scope checks
+qiming reforge loop probe-status --home "$private" --scope checks
+```
+
+Use one opaque 40-hex group ID, e.g. a repository revision. The first
+request pins the order for the whole group. Replaying the group with a
+different binary signal fails. A new task reads the active policy. A JSON
+reply contains first (0 or 1), mask, policy digest and load (loaded or pinned).
+Try that source first and retain fallback. A miss never means success.
+
+After independent verification of **both** probes, send one line on
+`qiming reforge loop probe-verify --home "$private" --scope checks`
+with task, signal, integer winner (0 or 1) and the lowercase 64-hex SHA-256 of
+the private evidence. Only enroll groups with exactly one informative source.
+Do not turn missing, ambiguous or untrusted evidence into a label.
+Identical submissions deduplicate. Reusing evidence or changing a label fails.
+The core validates the record and binding. It cannot authenticate the sender.
+
+The two bits in mask select the first probe for each signal. The cold order
+starts with source 0. The first eight distinct verified groups
+of a round select the lowest first-miss count among four orders that
+introduce no new miss. That choice freezes before the next eight labels.
+Both halves need both signal classes, both winners and strictly fewer
+misses. A regression on any observed case, including history, vetoes the
+switch. SQLite saves the counts, pin, evidence digest and round report.
+The next new task sees the winner without rebuilding. To reverse a switch
+use `qiming reforge loop probe-rollback --home "$private" --scope checks`.
+An unfinished round then cannot reactivate the withdrawn order.
+This stream is independent of parent matching, authorization and rendering.
+
+### Optional GitHub integration
+
+A trusted host can call [diagnose-job.ps1](../scripts/diagnose-job.ps1)
+at a completed failed workflow, using PowerShell 7.5+ and the existing gh
+login. Pass authenticated metadata only, never an arbitrary chat or log.
+Use one representative job per head and workflow. Prefer the lowest-ID
+failure, otherwise the lowest-ID cancellation. Exclude reruns and reserved
+groups. Run from the repository root or the extracted archive.
+
+```powershell
+./native/scripts/diagnose-job.ps1 -Engine $binary -Directory $private `
+  -Repository $repository -Workflow $workflowId -RunId $runId -JobId $job.id `
+  -Revision $job.head_sha -Attempt $job.run_attempt -Conclusion $job.conclusion
+```
+
+The scope is gha. followed by the workflow ID. Source 0 checks named failed
+steps. Source 1 looks for specific runner acquisition or time limit messages
+in check annotations. The script returns a short finding, selected order,
+fingerprint, elapsed times and any verification receipt. A provisional finding
+is advice only. Only one source is consulted on an ordinary first hit after
+learning. For the initial order, misses and a deterministic audit sample
+(heads ending in 0), both checks run. Only unambiguous pairs enter learning.
+Keep provider evidence locally. A host already holding both full responses
+should reuse them directly and skip network lookups. This adapter has no
+retry, install or publish action. Workflows with different semantics need
+a separate scope and an appropriate verifier.

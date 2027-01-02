@@ -114,6 +114,7 @@ jobs:
           checks="$QIMING_BUILD_DIR/completed-contracts"
           : > "$checks"
           python3 native/tools/sync_version.py --check
+          python3 native/tests/probe_contract.py "$binary"
           QIMING_TEST_BINARY="$binary" python3 native/tests/quality_contract.py
           for contract in host version index diagnostic update event trace release; do
             if [[ "$contract" == trace ]]; then python3 native/tests/trace_contract.py

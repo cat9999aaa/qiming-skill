@@ -1,0 +1,134 @@
+namespace qiming_native.reforge
+
+// Two ordered lookups, both independently checked by a trusted host. A row
+// can select an order only. No tool, permission or command is ever executed.
+priv fn probe_first(mask:u64,signal:u64)->u64 {
+    if signal==0 {mask%2} else {mask/2}
+}
+priv fn probe_id(mask:u64)->str {lhash("probe_order/1:$mask")}
+
+@derive(std.Json)
+priv struct ProbePin {pub signal:u64,pub mask:u64,pub policy:str}
+
+// The four cells are counts for (signal, winner), ordered 00, 01, 10, 11.
+// Sufficient statistics give exact per-case guards without replaying a ledger.
+@derive(std.Json)
+priv struct ProbeState {
+    pub mask:u64=0, pub previous:u64=4, pub rounds:u64=0
+    pub dev:Vec<u64>=[0,0,0,0], pub held:Vec<u64>=[0,0,0,0]
+    pub history:Vec<u64>=[0,0,0,0], pub candidate:u64=4, pub cancelled:bool=false
+}
+priv fn probe_total(a:Vec<u64>)->u64 {a[0]+a[1]+a[2]+a[3]}
+priv fn probe_mixed(a:Vec<u64>)->bool {
+    a[0]+a[1]>0 && a[2]+a[3]>0 && a[0]+a[2]>0 && a[1]+a[3]>0
+}
+priv fn probe_loss(a:Vec<u64>,mask:u64)->u64 {
+    a[1-probe_first(mask,0)]+a[3-probe_first(mask,1)]
+}
+priv fn probe_regressed(a:Vec<u64>,base:u64,next:u64)->u64 {
+    let count=0u64
+    for s in 0..2 {
+        if probe_first(base,s)!=probe_first(next,s){count+=a[2*s+probe_first(base,s)]}
+    }
+    count
+}
+priv fn probe_choose(dev:Vec<u64>,base:u64)->u64 {
+    let best=base
+    for m in 0..4 {
+        if probe_regressed(dev,base,m)==0 && probe_loss(dev,m)<probe_loss(dev,best){best=m}
+    }
+    best
+}
+priv fn probe_summary(s:ProbeState)->str {
+    let n=probe_total(s.dev)+probe_total(s.held)
+    "\"policy\":\"${probe_id(s.mask)}\",\"mask\":${s.mask},\"eligible\":$n,\"rounds\":${s.rounds}"
+}
+
+priv fn probe_update(mut s:ProbeState,cell:u64)->str {
+    if probe_total(s.dev)<8 {
+        s.dev[cell]+=1
+        // This choice is durable at receipt eight, before reading any holdout.
+        if probe_total(s.dev)==8{s.candidate=probe_choose(s.dev,s.mask)}
+    }else{s.held[cell]+=1}
+    if probe_total(s.held)<8 {
+        return "{${probe_summary(s)},\"duplicate\":false,\"promoted\":false}"
+    }
+    let base=s.mask
+    let next=s.candidate
+    let d0=probe_loss(s.dev,base);let d1=probe_loss(s.dev,next)
+    let h0=probe_loss(s.held,base);let h1=probe_loss(s.held,next)
+    let mixed=probe_mixed(s.dev) && probe_mixed(s.held)
+    let regressions=probe_regressed(s.dev,base,next)+probe_regressed(s.held,base,next)+probe_regressed(s.history,base,next)
+    let won= !s.cancelled && mixed && d1<d0 && h1<h0 && regressions==0
+    if won{s.previous=base;s.mask=next}
+    let detail="\"base\":$base,\"candidate\":$next,\"dev_before\":$d0,\"dev_after\":$d1,\"held_before\":$h0,\"held_after\":$h1,\"balanced\":$mixed,\"regressions\":$regressions,\"cancelled\":${s.cancelled}"
+    let counts="\"development\":${std.json.encode(s.dev)},\"holdout\":${std.json.encode(s.held)}"
+    for i in 0..4{s.history[i]+=s.dev[i]+s.held[i]}
+    s.dev=[0,0,0,0];s.held=[0,0,0,0];s.candidate=4;s.cancelled=false;s.rounds+=1
+    "{${probe_summary(s)},\"duplicate\":false,\"promoted\":$won,$detail,$counts}"
+}
+
+priv fn probe_bit(n:std.json.DocNode,key:str)->u64 fails {bsqlite.Error} {
+    let .Some(v)=n.get(key) else{fail bsqlite.Error.Usage}
+    if v.is_number() && v.encode()=="0"{return 0}
+    if v.is_number() && v.encode()=="1"{return 1}
+    fail bsqlite.Error.Usage
+}
+priv fn probe_loop(mut db:bsqlite.Database,c:LoopConfig,cmd:str,rows:Vec<str>)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let raw=fetch(mut db,c,"probe","state")?
+    let s=if raw==""{ProbeState{}}else{try{std.json.decode<ProbeState>(raw)?}catch{_=>{fail bsqlite.Error.Corrupt}}}
+    if s.mask>3 || s.previous>4 || s.dev.len()!=4 || s.held.len()!=4 || s.history.len()!=4 {fail bsqlite.Error.Corrupt}
+    let d=probe_total(s.dev);let h=probe_total(s.held)
+    if d>8 || h>=8 || (d<8 && (h>0 || s.candidate!=4)) || (d==8 && s.candidate>3) || probe_total(s.history)!=16*s.rounds {fail bsqlite.Error.Corrupt}
+    if cmd=="probe-status"{return "{${probe_summary(s)}}"}
+    if cmd=="probe-rollback"{
+        if s.previous>3{fail bsqlite.Error.NotFound}
+        s.mask=s.previous;s.previous=4
+        // Never let an unfinished round undo a manual rollback.
+        if d>0{s.cancelled=true}
+        save(mut db,c,"probe","state",std.json.encode(s))?
+        save(mut db,c,"probe-rollback","${s.rounds}",std.json.encode(s))?
+        return "{${probe_summary(s)}}"
+    }
+    if rows.len()!=1{fail bsqlite.Error.Usage}
+    let doc=try{std.json.Doc.parse(rows[0])?}catch{_=>{fail bsqlite.Error.Usage}}
+    let row=doc.root()
+    let verify=cmd=="probe-verify"
+    let fields:u64=if verify{4}else{2}
+    if !row.is_object() || row.len()!=fields || !qiming_native.logcheck.unique(row){fail bsqlite.Error.Usage}
+    let task=std.text.ascii_lower_str(qiming_native.logcheck.field(row,"task"))
+    if task.len()!=40 || !proof_digest("${task}000000000000000000000000"){fail bsqlite.Error.Usage}
+    let signal=probe_bit(row,"signal")?
+    let pin=fetch(mut db,c,"probe-pin",task)?
+    let load=if pin==""{"loaded"}else{"pinned"}
+    let choice=ProbePin{signal:signal,mask:s.mask,policy:probe_id(s.mask)}
+    if pin==""{
+        if verify{fail bsqlite.Error.NotFound}
+        save(mut db,c,"probe-pin",task,std.json.encode(choice))?
+    }else{
+        choice=try{std.json.decode<ProbePin>(pin)?}catch{_=>{fail bsqlite.Error.Corrupt}}
+        if choice.mask>3 || probe_id(choice.mask)!=choice.policy{fail bsqlite.Error.Corrupt}
+        if choice.signal!=signal{fail bsqlite.Error.Constraint}
+    }
+    if !verify {
+        let first=probe_first(choice.mask,signal)
+        return "{\"policy\":\"${choice.policy}\",\"mask\":${choice.mask},\"first\":$first,\"load\":\"$load\"}"
+    }
+    let winner=probe_bit(row,"winner")?
+    let evidence=std.text.ascii_lower_str(qiming_native.logcheck.field(row,"evidence"))
+    if !proof_digest(evidence){fail bsqlite.Error.Usage}
+    let receipt="$signal:$winner:$evidence"
+    let prior=fetch(mut db,c,"probe-receipt",task)?
+    let owner=fetch(mut db,c,"probe-proof",evidence)?
+    if prior!="" {
+        if prior!=receipt || owner!=task{fail bsqlite.Error.Constraint}
+        return "{${probe_summary(s)},\"duplicate\":true,\"promoted\":false}"
+    }
+    if owner!=""{fail bsqlite.Error.Constraint}
+    save(mut db,c,"probe-receipt",task,receipt)?
+    save(mut db,c,"probe-proof",evidence,task)?
+    let report=probe_update(mut s,signal*2+winner)
+    save(mut db,c,"probe","state",std.json.encode(s))?
+    if probe_total(s.dev)==0 {save(mut db,c,"probe-round","${s.rounds}",report)?}
+    report
+}

@@ -1,6 +1,6 @@
 namespace qiming_native
 
-pub fn native_version() -> str { "1.2.0-rc.10" }
+pub fn native_version() -> str { "1.2.0-rc.11" }
 
 pub fn print_help(lang: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let title = match lang {

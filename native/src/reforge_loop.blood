@@ -80,7 +80,9 @@ priv fn loop_store(c:LoopConfig,cmd:str,rows:Vec<str>)->str needs {std.sys.Fs,st
     let _=db.exec("CREATE TABLE IF NOT EXISTS ledger(scope TEXT,kind TEXT,name TEXT,body TEXT,PRIMARY KEY(scope,kind,name))")?
     let _=db.exec("BEGIN")?
     let output:Vec<str>=[]
-    if cmd=="demo" {
+    if cmd=="probe" || cmd=="probe-verify" || cmd=="probe-status" || cmd=="probe-rollback" {
+        output.push(probe_loop(mut db,c,cmd,rows)?)
+    }else if cmd=="demo" {
         output.push(native_demo(mut db,c)?)
     }else if cmd=="protect" && rows.len()==1 {
         output.push(protect_history(mut db,c,rows[0])?)
@@ -287,6 +289,6 @@ priv fn loop_cli(argv:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Env,std.sys.Clock,
         if path!="" && client=="codex"{return observe_session(config,path,cmd=="watch")?}
         if cmd!="start"{std.sys.Stdio.eprintln("No unique Codex session for this thread");return 3}
     }
-    if cmd=="run" || cmd=="verify" || cmd=="backfill"{return loop_stream(config,cmd)?}
+    if cmd=="run" || cmd=="verify" || cmd=="backfill" || cmd=="probe" || cmd=="probe-verify"{return loop_stream(config,cmd)?}
     local_call(config,cmd,[])?
 }

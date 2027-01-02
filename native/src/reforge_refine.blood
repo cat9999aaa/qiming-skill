@@ -38,7 +38,7 @@ priv struct Batch {
 }
 
 @derive(std.Json)
-priv struct Decision { pub id:str, pub link:str, pub kind:str, pub action:str }
+priv struct Decision { pub id:str, pub link:str, pub kind:str, pub action:str, pub intents:Vec<Intent> }
 
 priv fn bare_title(s:str) -> str {
     let t=std.text.ascii_lower_str(s.trim())
@@ -90,21 +90,7 @@ priv fn classify(e:Fragment, link:str) -> str {
     if e.blocked { return "blocker" }
     if e.accepted || e.received || e.sent { return "receipt" }
     if e.source!="owner" { return "observation" }
-    let s=std.text.ascii_lower_str(e.text.trim())
-    if starts(s,"可能|也许|假如|如果|好像|我猜|我怀疑|据说|maybe |perhaps |if ") { return "uncertain" }
-    if s.ends_with("?") || s.ends_with("？") || starts(s,"请问|为什么|怎么|是否|谁|我想问|what |why |how ") { return "question" }
-    if starts(s,"不要|请不要|请别|不用|别再|取消|停止|暂停|stop |cancel |do not |please don't |please do not ") { return "stop" }
-    if starts(s,"改为|改成|更正|换成|不对，|应该是|instead |change |replace ") {
-        return if link=="" { "uncertain" } else { "revision" }
-    }
-    if starts(s,"请考虑|请猜|请假设|请想象|如果|也许|please consider ") { return "uncertain" }
-    if starts(s,"请|帮我|我要|直接|继续|再把|另外|please |add |make |build |fix |run ") {
-        return if link=="" { "new" } else { "continue" }
-    }
-    if starts(s,"太气|真是|好烦|谢谢|不满意|没收到|满意|thanks|great|awful") || s.ends_with("！") {
-        return "feedback"
-    }
-    "uncertain"
+    phrase(e.text,link)
 }
 
 priv fn next_action(e:Fragment,k:str) -> str {
@@ -129,6 +115,128 @@ priv fn next_action(e:Fragment,k:str) -> str {
     "queue"
 }
 
+// The host can slice the original UTF-8 bytes. Never duplicate text in hints.
+@derive(std.Json)
+priv struct Intent { pub start:u64, pub end:u64, pub kind:str, pub action:str }
+
+priv fn tentative(s:str) -> bool {
+    starts(s,"可能|也许|假如|如果|要是|好像|我猜|我怀疑|据说|假设|比如|例如|他问|他说|她说|有人说|请考虑|请猜|请假设|请想象|maybe |perhaps |if |suppose |please consider |he said |she said |for example")
+}
+
+priv fn phrase(text:str,link:str) -> str {
+    let s=std.text.ascii_lower_str(text.trim())
+    if tentative(s) { return "uncertain" }
+    if s.ends_with("?") || s.ends_with("？") || starts(s,"请问|为什么|怎么|是否|谁|我想问|what |why |how |when |where |which ") { return "question" }
+    if starts(s,"不要|请不要|请别|不用|别再|别把|先别|别发|别写|别改|别动|取消|停止|暂停|停下|stop |stop.|pause |pause.|cancel |do not |don't |please don't |please do not ") { return "stop" }
+    if starts(s,"改为|改成|更正|换成|不对，|应该是|instead |change |replace ") {
+        return if link=="" { "uncertain" } else { "revision" }
+    }
+    if starts(s,"请|帮我|我要|直接|继续|再把|另外|please |add |make |build |fix |run ") {
+        return if link=="" { "new" } else { "continue" }
+    }
+    if starts(s,"太气|真是|好烦|谢谢|不满意|没收到|满意|thanks|great|awful") || s.ends_with("！") {
+        return "feedback"
+    }
+    "uncertain"
+}
+
+priv fn mentions(s:str,choices:str) -> bool {
+    for token in choices.split("|") { if s.contains(token) {return true} }
+    false
+}
+
+priv fn reported(s:str) -> bool {
+    tentative(s) || starts(s,"听说|听人说|听朋友说|有人提|我听|我在想|说不定|大概|估计|i heard |someone |they said |i wonder |apparently ") ||
+        mentions(s,"说要|说想|说过|曾说|据传|有人想|有人建议|他们说|他建议|她建议| suggested | said | might | would like to know ")
+}
+
+// Contextual cues yield advisory intents, never executable grants.
+priv fn cue(raw:str,link:str) -> str {
+    let s=std.text.ascii_lower_str(raw.trim())
+    if reported(s) {return "uncertain"}
+    for prefix in "然后|接着|另外|还有|顺便|最后|并且|再|也|先|and |then |also |finally |next ".split("|") {
+        if s.starts_with(prefix) && s.len()>prefix.len() {s=s[prefix.len()..].trim().clone()}
+    }
+    if reported(s) || "我想问，|我想问问，|请问，|请问,|想问一下，".split("|").contains(s.clone()) {return "uncertain"}
+    if starts(s,"could you |can you |would you ") && mentions(s," please | write | add | include | put | make | create | draft | prepare | list | send | attach | check | give me | build | update ") {
+        return if link=="" {"new"} else {"continue"}
+    }
+    if s.ends_with("?") || s.ends_with("？") || s.ends_with("吗") || s.ends_with("呢") || s.ends_with("吗。") || s.ends_with("呢。") {return "question"}
+    if starts(s,"暂时别|暂缓|暂不|先别|停一|停下|暂停|停掉|别再|别急|别做|别继续|等一等|等一下|缓一缓|停止|打住|hold off|hold on|please stop|please pause|stop,|pause,|stop!|pause!") || s=="stop" || s=="pause" {
+        return "stop"
+    }
+    let prose=mentions(s,"“|”|「|」|‘|’|\"|`")
+    if !prose && mentions(s,"先别|先停|先不|暂时别|暂时不|暂停|暂缓|先放一放|停一下|停一停|别再|放一放|先搁置|先放下|缓一缓|不用做| aside for now| on hold") {return "stop"}
+    if link!="" && !prose && (starts(s,"改用|改作|改回|改到|改写|替换|换为|换回|更换|调整为|纠正|重新|switch |revise |correct |update |please change |please replace ") || mentions(s,"改成|改为|改用|换成|换为|替换成|调整到|改一下|换一下")) {return "revision"}
+    let k=phrase(s,link)
+    if k!="uncertain" { return k }
+    let addition=link!="" && !prose && mentions(s,"再加|也加|再补|也补|补上|补充|加上|再添|也要|加一个|加一条|加进去|再带|再列|再放|也放|附上|写上|标上|也写|记得加|还要|再帮")
+    let explicit= !prose && mentions(s,"帮我|麻烦你|请给|请把|请帮|给我写|做一份|整理一下|列个|做个|写一份|做一张")
+    if addition || explicit || starts(s,"把|给|写|做|整理|记录|编一|列一|找出|制作|标记|生成|列出|加上|加个|加一|加入|加到|补|附|标明|标出|标注|注明|保留|留个|留一|留上|放|带上|记得|画|拟|帮忙|麻烦|列个|编写|增加|添加|检查|导出|统计|汇总|设计|创建|安排|更新|准备|打印|翻译|总结|比较|对比|起草|prepare |write |draft |list |put |include |keep |append |attach |create |check |export |summarize |show |insert |leave |set |send |organize |draw |use |save |compare |translate |schedule |print |update |note |provide ") {
+        return if link=="" { "new" } else { "continue" }
+    }
+    k
+}
+
+priv fn inspect_message(e:Fragment,link:str) -> Decision {
+    let legacy=classify(e,link)
+    let parts:Vec<Intent>=[]
+    if e.source!="owner" || e.duplicate || e.conflict || e.blocked || e.accepted || e.received || e.sent {
+        return Decision {id:e.id.clone(),link:link.clone(),kind:legacy.clone(),action:next_action(e,legacy),intents:move parts}
+    }
+    let start=0u64
+    let pos=0u64
+    let quote=0u32
+    let guarded=false
+    let spans=0u64
+    let kind=""
+    let stopped=false
+    let quoted=false
+    let text=e.text.clone()
+    text.push("\n")
+    for c in text.chars() {
+        let n:u32=c
+        pos+=if n<128 {1u64} else if n<2048 {2u64} else if n<65536 {3u64} else {4u64}
+        if quote!=0 { if n==quote {quote=0}; continue }
+        if n==39 && (pos==1 || std.text.byte(text,pos-2)<=32) {quote=n;quoted=true;continue}
+        if n==34 || n==96 || n==8220 || n==8216 || n==12300 || n==12302 {
+            quoted=true
+            quote=if n==34 || n==96 {n} else {n+1}
+            continue
+        }
+        let comma=n==44 || n==65292
+        let dot=n==46 && (pos==text.len() || std.text.byte(text,pos)<=32)
+        if !comma && !dot && n!=10 && n!=33 && n!=63 && n!=59 && n!=12290 && n!=65281 && n!=65311 && n!=65307 {continue}
+        let end=if pos>e.text.len() {e.text.len()} else {pos}
+        let a=start
+        start=pos
+        if a>=end {continue}
+        let part=e.text[a..end].trim()
+        if part=="" || "。！？?!.,，;；".contains(part) {continue}
+        spans+=1
+        if spans>64 { break }
+        let skip=guarded
+        guarded=comma && (guarded || reported(std.text.ascii_lower_str(part)))
+        if skip {continue}
+        let k=cue(part,link)
+        if k=="uncertain" {continue}
+        if k=="stop" {stopped=true}
+        if kind=="" {kind=k.clone()} else if kind!=k {kind="mixed"}
+        let action=if k=="question" {"answer"} else if k=="stop" {"hold"} else if k=="feedback" {"record"} else {"review"}
+        parts.push(Intent {start:a,end:end,kind:move k,action:move action})
+    }
+    if spans>64 || quote!=0 {return Decision {id:e.id.clone(),link:link.clone(),kind:"uncertain",action:"review",intents:[]}}
+    if kind=="" {kind="uncertain"}
+    let action=if stopped {"hold"} else if kind=="mixed" {"review"} else if kind=="question" {"answer"}
+        else if !quoted && spans==1 && kind==legacy {next_action(e,kind)} else {"review"}
+    Decision {id:e.id.clone(),link:link.clone(),kind:move kind,action:move action,intents:move parts}
+}
+
+pub fn refine_text(text:str) -> str {
+    let e=Fragment {id:"input",text:text.clone(),source:"owner"}
+    std.json.encode(inspect_message(e,""))
+}
+
 pub fn refine(raw:str) -> Option<str> {
     let parsed:Option<Batch>=try std.json.decode<Batch>(raw)
     let .Some(batch)=parsed else {return .None}
@@ -145,8 +253,7 @@ pub fn refine(raw:str) -> Option<str> {
         }
         if e.target!="" && !roots.contains(e.target) {return .None}
         let link=match_root(e,w)
-        let k=classify(e,link)
-        out.push(Decision {id:e.id.clone(),link:move link,kind:k.clone(),action:next_action(e,k)})
+        out.push(inspect_message(e,link))
     }
     .Some(std.json.encode(out))
 }

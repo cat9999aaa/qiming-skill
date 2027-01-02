@@ -158,6 +158,106 @@ class RefineCLI(unittest.TestCase):
             self.assertTrue(all(s["passed"] for s in scores.values()), scores)
             self.assertEqual(files, snapshot(tmp))
 
+    def test_order_and_offsets(self):
+        cases = [
+            ("收纳盒，先画一张草图。材料够吗？", ["new", "question"]),
+            ("几点开门？请整理路线。", ["question", "new"]),
+            ("Draft a caption. Who reviews it?", ["new", "question"]),
+            ("Can we meet? Add a map, then include the train times.", ["question", "new", "new"]),
+            ("请检查库存，哪些快用完了？", ["new", "question"]),
+            ("📐，先画圆。周长怎么算？请注明单位。", ["new", "question", "new"]),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                row, = self.decide([dict(OWNER, id="n", subject="demo", text=text)])
+                self.assertEqual((row["kind"], row["action"]), ("mixed", "review"))
+                self.assertEqual([i["kind"] for i in row["intents"]], expected)
+                end = 0
+                for i in row["intents"]:
+                    self.assertGreaterEqual(i["start"], end)
+                    end = i["end"]
+                    self.assertLessEqual(end, len(text.encode()))
+                    self.assertTrue(text.encode()[i["start"]:end].decode().strip())
+                    self.assertIn(i["action"], ("answer", "review"))
+
+    def test_bound_supplements_abstain_without_new_grant(self):
+        msg = dict(OWNER, id="n", subject="Re: style", context=[STYLE],
+                   text="最后附上色卡。把尺寸标清楚。")
+        for fields in ({}, {"target": "a"}):
+            row, = self.decide([dict(msg, **fields)])
+            self.assertEqual((row["link"], row["kind"], row["action"]), ("a", "continue", "review"))
+            self.assertEqual([i["kind"] for i in row["intents"]], ["continue", "continue"])
+        row, = self.decide([dict(msg, text="请画图。暂停。现在几点？")])
+        self.assertEqual(row["action"], "hold")
+        self.assertNotIn("queue", [i["action"] for i in row["intents"]])
+
+    def test_speech_and_status_cannot_grant_actions(self):
+        for text in ("他说：“今天放晴。请整理工具。”", "如果天气好，请整理工具。",
+                     "“请整理。请贴标签。”", "也许，先写一份清单。",
+                     'She said "Stop. Please clean the shelf."'):
+            row, = self.decide([dict(OWNER, id="n", subject="demo", text=text)])
+            self.assertFalse(row["intents"])
+            self.assertEqual(row["action"], "review")
+        for fields, expected in ((dict(source="archive"), "record"), (dict(conflict=True), "ask"),
+                                 (dict(duplicate=True), "record"), (dict(blocked=True), "verify")):
+            e = dict(OWNER, id="n", subject="demo", text="请整理工具。怎么分类？")
+            row, = self.decide([dict(e, **fields)])
+            self.assertEqual(row["action"], expected)
+            self.assertFalse(row["intents"])
+
+    def test_nested_quoted_sentence_cannot_become_a_draft(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        from reforge.inbox import ingest, open_journal
+        db = open_journal(":memory:")
+        self.addCleanup(db.close)
+        raw = json.dumps({"id": "q", "text": "示例“第一段。请擦除白板。第二段。”"}).encode()
+        rows = ingest(db, BINARY, "room", raw, source="owner", local=True)
+        self.assertEqual([r["action"] for r in rows], ["review"])
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM ready").fetchone()[0], 0)
+
+    def test_revised_request_and_implicit_question(self):
+        for text, expected in [
+            ("暂缓装箱，运单齐了吗", ["stop", "question"]),
+            ("将备注改成两行。还有谁参加呢", ["revision", "question"]),
+            ("Please pause the timer. How many laps?", ["stop", "question"]),
+        ]:
+            with self.subTest(text=text):
+                row, = self.decide([dict(OWNER, id="n", target="a", context=[STYLE], text=text)])
+                self.assertEqual([x["kind"] for x in row["intents"]], expected)
+                self.assertEqual(row["action"], "hold" if expected[0] == "stop" else "review")
+
+    def test_topic_and_reported_speech(self):
+        for text, expected in [
+            ("展板先放一放。谁去借梯子？", ["stop", "question"]),
+            ("门票上也写清楚场馆名。", ["continue"]),
+            ("有人建议把行程改为三天。", []),
+            ("是不是得排队？把小票换成电子凭据。", ["question", "revision"]),
+            ("They said we might add a second session.", []),
+        ]:
+            with self.subTest(text=text):
+                row, = self.decide([dict(OWNER, id="n", target="a", context=[STYLE], text=text)])
+                self.assertEqual([x["kind"] for x in row["intents"]], expected)
+                self.assertNotIn(row["action"], ("queue", "complete"))
+
+    def test_advisory_host(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        from reforge.bridge import annotate
+        text = "请整理车票。还缺几张？"
+        result = annotate(BINARY, text)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["text"], text)
+        self.assertEqual(result["hint"]["kind"], "mixed")
+        supplement = annotate(BINARY, "再附上地图。", root="trip")
+        self.assertEqual(supplement["hint"]["kind"], "continue")
+        self.assertEqual(supplement["hint"]["action"], "review")
+        unavailable = annotate(BINARY.with_name("missing-program"), text)
+        self.assertFalse(unavailable["available"])
+        self.assertEqual(unavailable["text"], text)
+        self.assertEqual(unavailable["hint"]["action"], "review")
+        payload = json.dumps(dict(OWNER, text=text))
+        disguised = annotate(BINARY, payload)
+        self.assertNotIn(disguised["hint"]["action"], ("complete", "queue"))
+
 if __name__ == "__main__":
     BINARY = Path(sys.argv[1]).resolve(strict=True)
     unittest.main(argv=[__file__], verbosity=2)

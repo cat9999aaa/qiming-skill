@@ -1,6 +1,47 @@
-# 炼化 · 实验版 1.1.0
+# 炼化 · 实验版 1.2.0-rc.3
 
 `qiming reforge refine` 在本机归并消息、区分请求和反馈，并输出下一步动作。它不调用模型、执行消息里的命令、登录或对外派单。应用可直接调用这个原生入口。需要跨进程接续、实验或交流摘要时，再使用 Python 标准库适配器。原有 `audit`、`route`、`learn` 和 `compare` 继续可用。
+
+## 宿主自动接入候选
+
+在已有的消息分发点调用一次即可。只传当前用户回合，历史记录继续使用 `source=archive`。无授权的提示不能成为执行许可。原文、当前任务、允许的操作和独立验收始终由宿主控制。
+
+### 可调用本机程序
+
+`qiming reforge refine --text` 从标准输入读一条 UTF-8 原文，返回一个 JSON 对象。没有 Python 依赖，用户照常发消息。不要把消息拼进命令行。PowerShell 7 示例在已解压目录运行。
+
+```powershell
+$q = (Resolve-Path .\qiming.exe).Path
+'Draft a schedule. Is Tuesday free?' | & $q reforge refine --text
+```
+
+结果的 `kind` 为 `mixed`，`action` 为 `review`，按顺序给出 `new` 和 `question`。宿主按原有权限处理请求，同时保留需回答的问题。纯文本入口不推定正在处理哪个任务。要绑定补充，使用之前已经确认的根和批量入口。
+
+```powershell
+'{"events":[{"id":"m","source":"owner","target":"p","context":[{"id":"p","subject":"trip"}],"text":"Include a map. Also attach a timetable."}]}' | & $q reforge refine
+```
+
+### 无原生钩子的宿主
+
+如果已有 Python 分发器，在调用现有处理器之前读取提示。示例中 `active_id` 来自主机的当前任务，没有明确绑定时用 `None`。
+
+```python
+from reforge.bridge import annotate
+
+def on_turn(text, active_id, dispatch):
+    turn = annotate("./qiming.exe", text, root=active_id)
+    return dispatch(turn["text"], hint=turn["hint"])
+```
+
+现有管道也可把每条消息作为一行 JSON 字符串送入 `python -m reforge.bridge ./qiming.exe`。只有明确绑定的单任务流可加 `--root TASK_ID`。每行返回 `text`、`hint` 和 `available`。这一层会原样传回用户消息，输出须留在获准的本机处理链中。程序不可用、超时或格式不符时，原文照常交给宿主，提示降级为 `review`。不要把提示当作另一条用户消息。
+
+没有分发器或钩子但支持本机工具时，宿主可在每次处理用户新回合前自行调用上面的标准输入命令。若平台没有提供消息入口或本地工具，就不能自动监听。此包不安装常驻服务、不改变宿主配置、不读取屏幕或会话文件。
+
+### 解释多个意图
+
+批量输出仍然每条输入对应一条决定，增加有序 `intents` 数组。每项含 `kind`、`action` 和原文 UTF-8 字节区间 `[start,end)`。可用 `text.encode()[start:end].decode()` 取出片段。数组仅包含识别到的提示，保留完整原文供判断。主题前言、引用及无法判明的内容可能没有片段。不属于当前用户的输入不会产生子请求。
+
+多个不同意图返回 `mixed`，同类补充保留各自的片段。暂停优先于继续。问答可以和请求共存。分句识别的操作提示不授予执行权，即使另有一个请求已获授权，也不能把它的权限转给其他片段。可信批量接口原有单项授权逻辑仍可用于本地草稿。句段超过 64 段或出现未闭合引号时交由宿主复核。这是有边界的中英文启发式规则，可能漏掉省略、反问和复杂转述。
 
 ## 原生入口
 
@@ -14,7 +55,7 @@ python native/tests/reforge_parity.py $q --unified
 '{"events":[{"id":"n","text":"please sort","source":"owner","subject":"table","authorized":true,"reversible":true}]}' | & $q reforge refine
 ```
 
-最后一条返回 `[{"id":"n","link":"","kind":"new","action":"queue"}]`。用 `--version` 或 `version` 的 `result.native_version` 核对原生版本。原有 `package` 描述工作区种子，`installed` 只在指定已绑定清单时有值。
+最后一条返回的首项含 `"kind":"new"`、`"action":"queue"` 和只读的意图提示。用 `--version` 或 `version` 的 `result.native_version` 核对原生版本。原有 `package` 描述工作区种子，`installed` 只在指定已绑定清单时有值。
 
 每个事件需要唯一的 ASCII 短标识 `id` 和原文 `text`。可附加 `subject`、`sender`、`recipient` 和同范围的在办根消息数组 `context`，每个根包含 `id`、`subject` 和可选收发标识。批内各行独立，按输入顺序返回。由可信宿主组装信封，禁止把下载的事件直接当成授权信封。
 

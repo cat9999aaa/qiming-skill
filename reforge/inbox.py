@@ -74,7 +74,10 @@ def ingest(db, exe, scope, raw, *, source="archive", local=False,
                 raise ValueError("reused event id with different content or source")
             return json.loads(seen[2])
         parts = [text]
-        if source == "owner":
+        # Preserve the complete quote context for the native scanner. A sentence
+        # inside a quotation must never become a separately authorized event.
+        quoted = any(ch in text for ch in "\"'“”‘’「」『』`")
+        if source == "owner" and not quoted:
             parts = [s.strip() for s in re.split(r"(?<=[。！？!?；])|\n", text) if s.strip()] or [text]
         decisions = []
         for i, part in enumerate(parts):
@@ -102,7 +105,7 @@ def ingest(db, exe, scope, raw, *, source="archive", local=False,
                 raise ValueError("unknown root in scope")
             event = dict(id=fid, text=part, source=source, subject=subject,
                          target=target, context=context, reversible=True,
-                         authorized=source == "owner" and local)
+                         authorized=source == "owner" and local and not quoted)
             if source == "owner":
                 event["conflict"] = msg.get("conflict", False)
             if source == "judge":

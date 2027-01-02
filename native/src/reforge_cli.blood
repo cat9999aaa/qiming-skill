@@ -5,7 +5,7 @@ priv fn help_text(l: str) -> str {
         else if l == "en" { "Reforge: audit repeated workflow requests, recommend a model, and compare measured outcomes. No authorization changes." }
         else if l == "ja" { "煉峰：重複した申請の集計・モデル候補の提案・実測結果の比較。権限を変更しません。" }
         else { "炼峰：统计重复流程、建议模型、比较实测结果；不更改权限。" }
-    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge refine < batch.json\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
+    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
 }
 
 priv fn action_help(lang:str,name:str) -> str {
@@ -52,6 +52,11 @@ pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.
     if argv[0]=="orca" {let .Some(xs)=orca_argv(argv) else {return 2}; return orca_run(xs)?}
     if (argv[0]=="learn" || argv[0]=="rsi") && argv.len()==2 {
         std.sys.Stdio.write_out(learn(argv[1])?)?;std.sys.Stdio.write_out("\n")?;return 0
+    }
+    if argv[0]=="refine" && argv.len()==2 && argv[1]=="--text" {
+        std.sys.Stdio.write_out(refine_text(input("-")?))?
+        std.sys.Stdio.write_out("\n")?
+        return 0
     }
     if argv[0]=="refine" && argv.len()==1 {
         let .Some(result)=refine(input("-")?) else {return 2}

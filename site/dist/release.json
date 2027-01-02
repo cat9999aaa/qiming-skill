@@ -15,6 +15,15 @@
     "source_commit": "90411e1fec4026118fa8facf9c4167822bfdc391",
     "published": true
   },
+  "development": {
+    "version": "1.1.0",
+    "source_commit": "ec806dc8a55fba2b86c87cf685fa9ed858f732d2",
+    "public_release": false,
+    "windows11_x64_tests": 286,
+    "windows11_x64_passed": 286,
+    "prototype_bytes": 362,
+    "selected_parameter_bytes": 7
+  },
   "version": "0.3.0",
   "release": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0",
   "release_channel": "preview"

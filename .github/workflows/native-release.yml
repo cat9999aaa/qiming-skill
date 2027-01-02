@@ -114,6 +114,7 @@ jobs:
           checks="$QIMING_BUILD_DIR/completed-contracts"
           : > "$checks"
           python3 native/tools/sync_version.py --check
+          QIMING_TEST_BINARY="$binary" python3 native/tests/quality_contract.py
           for contract in host version index diagnostic update event trace release; do
             if [[ "$contract" == trace ]]; then python3 native/tests/trace_contract.py
             else python3 "native/tests/${contract}_contract.py" "$binary"
@@ -125,6 +126,7 @@ jobs:
           notes=(--commit "$COMMIT" --out "$upload" --checks "$checks" --run-id "$GITHUB_RUN_ID")
           if [[ "$PUBLISH" == true ]]; then
             test "$TAG" = "v$version"
+            python3 native/tools/animation_trial.py release "native/releases/$version.quality.json" "$binary"
             notes+=(--tag "$TAG")
           fi
           python3 native/scripts/release_notes.py "${notes[@]}"

@@ -16,7 +16,9 @@
 
 ## 安装与渠道
 
-[正式版 v1.0.1](https://github.com/cat9999aaa/qiming-skill/releases/latest) 提供 Linux x86_64 稳定下载。下文单机学习和通用事件接口需要 **1.2.0-rc.10 候选版**。可安装附件、逐文件 SHA-256 和四语变更说明以 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 中标为 Pre-release 的同名条目为准。旧版 Skill 的版本号不能用来判断程序升级。
+[正式版 v1.0.1](https://github.com/cat9999aaa/qiming-skill/releases/latest) 提供 Linux x86_64 稳定下载。下文单机学习和通用事件接口需要 **1.2.0-rc.10 候选版**。当前分支提供候选源码和[实测流程](native/docs/loop.md#per-release-animation-check)。安装前请在 [GitHub Releases](https://github.com/cat9999aaa/qiming-skill/releases) 确认存在同名 Pre-release 和对应摘要。旧版 Skill 的版本号不能用来判断程序升级。
+
+Windows 宿主可以选择[本地任务边界切换](native/docs/loop.md#task-boundaries-on-windows)。首次使用和正常任务不需要安装评测工具。独立评测未通过前，不能宣称生成质量或端到端速度改善。
 
 选对应系统的完整离线包。先用 `Get-FileHash -Algorithm SHA256` 或 `sha256sum` 核对发布页摘要，再解压到独立目录。Windows x64 直接运行 `.\qiming.exe reforge loop demo`。Linux x86_64 需要 glibc 2.36 或以上，在解压目录执行以下命令。
 

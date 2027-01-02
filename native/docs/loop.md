@@ -223,3 +223,113 @@ The adapter requires one matching PR head and workflow, checks actual job
 steps and compares their outcome with the workflow conclusion. Missing or
 ambiguous joins are skipped. Cancellations without a demonstrated failure
 cannot establish a test failure. A CI result does not establish user acceptance.
+
+## Task boundaries on Windows
+
+The optional [PowerShell 7.5+ adapter](../scripts/boundary.ps1) takes one legacy
+Codex callback on stdin and returns one JSON response. The host provides
+absolute, disjoint paths on a local disk. It provisions an immutable
+`<sha256>/qiming.exe` for each verified release and atomically replaces
+`approved.json` in its trusted catalog. Its shape is
+`{"initial":"1.2.0-rc.1","releases":[{"version":"1.2.0-rc.1","sha256":"<64 lowercase hex>"}]}`.
+Keep previous versions approved while tasks use them. Do not grant the
+producer write access to the catalog or adapter state. The initial selection
+is the host's existing installation. Its channel can differ from the update channel.
+
+```powershell
+'{"task_id":"draft","call_id":"a","kind":"input","text":"Review"}' |
+  ./native/scripts/boundary.ps1 -Catalog $trusted -State $private
+```
+
+The host may opt into `-AutoUpdate` and separately `-Channel preview`.
+No remote fetch or global installation occurs. The next new task sees the
+approved update after fingerprint, version and startup checks. Inspect
+`version`, `change`, `reason`, `event.engine`, `event.policy` and `event.load`.
+A damaged active binary can fall back to its previous approved version for
+new work. Continuations fail closed if their binary is missing. On an ambiguous
+acknowledgement, keep both IDs for an idempotent replay. Test with
+`./native/tests/boundary_contract.ps1 $older $newer` on compatible preview builds.
+
+## Measuring the path to a usable result
+
+Wire the optional [host projection](../tools/task_trace.py) into the existing
+event exporter. Reuse the original opaque task ID, revision digest and the
+source clock. Map a unique run and event ID, never prompts or credentials.
+Emit request, handoff, queue, start, retry, repeat and finish where observed.
+Only claim complete coverage for kinds the host actually tracks. Keep the
+independent judgment stream separate. See [the executable fixture](../tests/trace_contract.py).
+
+```sh
+python native/tools/task_trace.py "$events" > "$traces"
+python native/tools/trace_eval.py "$traces" --judgments "$reviews" --sha256 "$review_digest"
+```
+
+Report failures, missing observations and coverage alongside `strict_pairs`.
+Only `strict_delivery_delta_ms` compares independently accepted and faithful
+deliveries with known matching conditions. Negative differences mean earlier
+delivery on this subset. Compare within one difficulty, domain, model, plan,
+runner, stage and original request. Keep quality and feedback visible even when
+latency improves. The [CI adapter](../tools/ci_trace.py) measures installation
+from dispatch through the separate verification job. Commit counts describe
+workload. They cannot establish a user benefit.
+
+[Polling experiments](../tools/poll_policy.py) are local to one workflow.
+Use observation on complete job timestamps from trusted single-attempt
+receipts. Mutable workflow update times are unsuitable. Separate unique
+revisions chronologically, freeze inputs and baseline, fit on development
+only, then call evaluate once on the reserved tail. Keep the old schedule
+if the gate fails or provenance is unclear. Replays estimate notification
+lag under an ideal clock. Never skip a verdict or infer user delivery.
+
+## Per-release animation check
+
+This is a developer experiment outside the engine and install package. Use
+two distinct model IDs with explicit effort settings, independent sessions
+and a private output path outside Git. The runner never invokes a model API.
+Use a sandboxed, disposable host with a local Chromium and Playwright for Node.
+Set EDGE to an installed executable path if needed.
+
+```sh
+python native/tools/animation_trial.py prepare "$trial" --previous "$old" --candidate "$new" \
+  --pairs 8 --tier "$strong" "$high" --tier "$fast" "$low"
+# Record the printed digest as $pin before generation.
+node native/tools/render_trial.cjs "$trial/runs" $(cd "$trial/runs" && printf '%s\n' x*)
+python native/tools/animation_trial.py blind "$trial" --lock "$pin"
+# Run the independent reviewer before grading.
+python native/tools/animation_trial.py grade "$trial" --lock "$pin" --evidence "$aggregate"
+python native/tools/animation_trial.py release "$aggregate" "$new"
+```
+
+Between prepare and render, the trusted host gives each fresh producer only
+its request.json and one write of raw.html, with no preview, network, reuse
+or repair round. Limit each to 600 seconds. Save timing.json alongside the
+output with model, effort, unique anonymous session, duration_ms, sha256 of
+the original HTML and observed usage. Keep failures. The reviewer sees only
+blind/*.png in order within each work. Write scores.json keyed by its blind
+IDs, e.g. `{"p01":{"scores":[3,3,2,2,3,3,4],"note":"..."}}`.
+Rate bird recognition, bicycle structure, pose, pedal/wheel sync, fluidity,
+composition and rendering from 0 (broken) to 4 (excellent). Sampling can alias
+wheel motion. Inspect real playback, browser diagnostics and the seam separately.
+The original [SVG exercise](https://simonwillison.net/2024/Oct/25/pelicans-on-a-bicycle/)
+inspired this local animated task. Never train on benchmark output or scores.
+
+The grade command returns 2 for insufficient evidence or an unsuccessful test.
+A one-sided paired sign test requires p below .05 above a margin of −2/28
+against both controls within every tier, at least five pairs and no failed
+renders. Report the exact deltas. For a tagged stable build, a trusted
+maintainer supplies only the version study aggregate at
+`native/releases/<version>.quality.json`. The publish job checks the candidate
+binary SHA and recomputes the comparisons. The publisher must authenticate
+the original evidence. Build-only runs exercise the contract without
+publishing. A synthetic test pass cannot certify visual quality.
+
+Run a **separate** study by replacing `--previous "$old"` with
+`--learned "$snapshot/native.sqlite"` and omitting `--evidence`.
+The arms are no engine, the current binary with a fresh log and default
+policy, and that same binary with a previously promoted policy. Only use a
+closed, trusted animation-scope snapshot with independent, real, disjoint
+labels. Never expose snapshots to producers. The tool checks the recorded
+win and applied pack. It cannot verify human provenance. Zero rounds means
+learning was untested. Unchanged decisions cannot establish learning benefits.
+No arm receives additional feedback. Changes to feedback or tools require
+a new frozen protocol.

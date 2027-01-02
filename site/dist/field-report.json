@@ -1,0 +1,169 @@
+{
+  "updated_at": "2027-01-02T18:55:00+08:00",
+  "reports": [
+    {
+      "id": "field-windows-batch-20270102",
+      "status": "verified",
+      "date": "2027-01-02",
+      "data": {
+        "development_samples": 492,
+        "runs": 3,
+        "individual_process_median_seconds": 10.27,
+        "batch_median_seconds": 0.116,
+        "ratio": 88.5,
+        "wall_time_reduction_percent": 98.87,
+        "identical_item_outputs_all_three_runs": true,
+        "platform": "Windows 10",
+        "candidate_commit": "9628844"
+      },
+      "title": {
+        "zh-CN": "Windows 批处理实验",
+        "zh-TW": "Windows 批次處理實驗",
+        "en": "Windows batch processing",
+        "ja": "Windows 一括処理実験"
+      },
+      "metric": "88.5×",
+      "result": {
+        "zh-CN": "10.27秒 → 0.116秒 · 耗时降低98.87%",
+        "zh-TW": "10.27秒 → 0.116秒 · 耗時降低98.87%",
+        "en": "10.27s → 0.116s · 98.87% less elapsed time",
+        "ja": "10.27秒 → 0.116秒 · 所要時間98.87%減"
+      },
+      "condition": {
+        "zh-CN": "Win10 未发布候选，同一策略 492 条开发样本；三轮逐条输出一致。减少进程启动，不是模型推理、策略或团队整体提速。",
+        "zh-TW": "Win10 未發佈候選，同一策略 492 條開發樣本；三輪逐條輸出一致。減少程序啟動，並非模型推理、策略或團隊整體提速。",
+        "en": "Unreleased Windows 10 candidate; same strategy, 492 development samples; all per-item outputs matched in three runs. Less process-startup overhead, not faster inference, strategy, or team throughput.",
+        "ja": "未公開のWindows 10候補版。同一方策の開発サンプル492件、3回とも項目別出力が一致。プロセス起動の削減であり、推論・方策・チーム全体の高速化ではない。"
+      },
+      "provenance": "anonymous internal aggregate; local Windows candidate, not a public release"
+    },
+    {
+      "id": "field-team-35min-observation-20270102",
+      "status": "observation",
+      "date": "2027-01-02",
+      "data": {
+        "window_minutes": 35,
+        "before_tasks": 2,
+        "after_tasks": 8,
+        "ratio": 4,
+        "relative_change_percent": 300
+      },
+      "limits": "different task mix and outage in the earlier window; no causal speed claim",
+      "title": {
+        "zh-CN": "35 分钟团队交付",
+        "zh-TW": "35 分鐘團隊交付",
+        "en": "Team throughput in 35 minutes",
+        "ja": "35分間のチーム成果"
+      },
+      "metric": "2 → 8",
+      "result": {
+        "zh-CN": "4× 完成量 / +300%（观察值）",
+        "zh-TW": "4× 完成量 / +300%（觀察值）",
+        "en": "4× completions / +300% (observed)",
+        "ja": "完了数4倍 / +300%（観測値）"
+      },
+      "condition": {
+        "zh-CN": "前后两个窗口任务种类不同，前窗有断网。不能把差值归因于启明或炼峰，也不代表单任务提速。",
+        "zh-TW": "前後兩個窗口任務種類不同，前窗有斷網。不能將差值歸因於啟明或煉峰，也不代表單任務提速。",
+        "en": "The task mix differed and the earlier window had an outage. This is not a causal effect of Qiming/Reforge or a per-task speed claim.",
+        "ja": "前後では作業種別が異なり、前半に通信障害も発生。啓明・煉峰の因果効果や単一作業の高速化を示さない。"
+      },
+      "provenance": "anonymous internal aggregate supplied; no private task records or raw conversations published"
+    },
+    {
+      "id": "field-dual-tool-adoption-20270102",
+      "status": "verified",
+      "date": "2027-01-02",
+      "data": {
+        "previous_version_dual_tools": 18,
+        "same_task_dual_tools": 12,
+        "total": 20
+      },
+      "title": {
+        "zh-CN": "双工具实战调用",
+        "zh-TW": "雙工具實戰呼叫",
+        "en": "Dual-tool usage",
+        "ja": "両ツールの実利用"
+      },
+      "metric": "18/20 · 12/20",
+      "result": {
+        "zh-CN": "真实调用 90% / 同任务调用 60%",
+        "zh-TW": "真實呼叫 90% / 同任務呼叫 60%",
+        "en": "90% actual calls / 60% same-task calls",
+        "ja": "実利用90% / 同一タスクで60%"
+      },
+      "condition": {
+        "zh-CN": "此前版本的真实任务记录。使用率不是成功率，不代表新版本已全员启用。",
+        "zh-TW": "此前版本的真實任務紀錄。使用率不是成功率，不代表新版本已全員啟用。",
+        "en": "Actual task records for an earlier version. Usage is not success or team-wide adoption of the new version.",
+        "ja": "旧バージョンの実タスク記録。利用率は成功率ではなく、新版の全員導入を意味しない。"
+      },
+      "provenance": "anonymous internal aggregate supplied; no private task records or raw conversations published"
+    },
+    {
+      "id": "field-release-1.0.2-internal-linux-20270102",
+      "status": "preview",
+      "date": "2027-01-02",
+      "data": {
+        "internal_version": "1.0.2",
+        "verified_linux_install_roles": 3,
+        "windows_candidate": "ongoing_unreleased"
+      },
+      "title": {
+        "zh-CN": "原生安装覆盖",
+        "zh-TW": "原生安裝涵蓋",
+        "en": "Native package coverage",
+        "ja": "ネイティブ導入範囲"
+      },
+      "metric": "3 Linux",
+      "result": {
+        "zh-CN": "1.0.2 内部版 · 三台 Linux 安装岗已验证",
+        "zh-TW": "1.0.2 內部版 · 三台 Linux 安裝崗已驗證",
+        "en": "Internal 1.0.2 · three Linux installation roles verified",
+        "ja": "内部版1.0.2 · Linux導入担当3台で検証済み"
+      },
+      "condition": {
+        "zh-CN": "内部验证不等于公开发行。Windows 原生候选正在进行，尚未发布；本页面的已发布安装入口保持不变。",
+        "zh-TW": "內部驗證不等於公開發佈。Windows 原生候選正在進行，尚未發佈；本頁面的已發佈安裝入口保持不變。",
+        "en": "Internal verification is not a public release. Windows native candidate is in progress and unreleased; the public installer shown on this site is unchanged.",
+        "ja": "内部検証は公開リリースではない。Windowsネイティブ候補は進行中・未公開。このサイトの公開インストーラは変更なし。"
+      },
+      "provenance": "anonymous internal aggregate supplied; no private task records or raw conversations published"
+    },
+    {
+      "id": "field-astra-ultra-holdout-20270102",
+      "status": "verified",
+      "date": "2027-01-02",
+      "data": {
+        "holdout_total": 167,
+        "correct": 160,
+        "false_merge": 0,
+        "missed": 7,
+        "verbatim_topic_baseline_correct": 102,
+        "prefix_stripped_control_correct": 159,
+        "candidate_batch_median_ms": 31.62,
+        "control_batch_median_ms": 27.84
+      },
+      "title": {
+        "zh-CN": "Astra Ultra 策略实验",
+        "zh-TW": "Astra Ultra 策略實驗",
+        "en": "Astra Ultra strategy evaluation",
+        "ja": "Astra Ultra 方策実験"
+      },
+      "metric": "160/167",
+      "result": {
+        "zh-CN": "95.8% 正确 · 误合并 0 · 漏配 7",
+        "zh-TW": "95.8% 正確 · 誤合併 0 · 漏配 7",
+        "en": "95.8% correct · 0 false merges · 7 misses",
+        "ja": "正解95.8% · 誤統合0 · 未一致7"
+      },
+      "condition": {
+        "zh-CN": "冻结留出 167 条。原样主题基线 102，去前缀强对照 159；候选仅多正确 1 条。批中位 31.62 ms 对 27.84 ms，未提速。",
+        "zh-TW": "凍結留出 167 條。原樣主題基線 102，去前綴強對照 159；候選僅多正確 1 條。批中位 31.62 ms 對 27.84 ms，未提速。",
+        "en": "Frozen holdout: 167. Exact-topic baseline 102, strong prefix-stripped control 159; candidate gains only one correct case. Batch medians 31.62 ms vs 27.84 ms: not faster.",
+        "ja": "凍結留保167件。元の件名ベースライン102、接頭辞除去の強い対照159。候補の改善は正解1件のみ。バッチ中央値31.62ms対27.84ms、速度向上なし。"
+      },
+      "provenance": "anonymous internal aggregate supplied; no private task records or raw conversations published"
+    }
+  ]
+}

@@ -292,10 +292,21 @@ def home_footer(locale: str, p: dict) -> str:
     return (f'<footer class="rd-foot"><nav>{links}</nav><p>{e(d["footer"])} <a href="https://dashen.wang/">AI 最严厉的父亲</a> · <a href="https://x.com/dashen_wang">@dashen_wang</a> · © 2026–2027 王大神 · <a href="https://github.com/cat9999aaa/qiming-skill/blob/main/LICENSE">MIT</a> · <a href="https://blood-lang.org/">Blood</a> / <a href="/assets/blood-license.txt">Anomaly MIT notice</a></p><p>{e(evidence["policy"])} <a href="https://github.com/the-shop/mitnc">MITNC</a></p></footer>')
 
 
+def field_report(locale: str, d: dict, data: dict) -> str:
+    statuses={"observation":"fieldObservation","verified":"fieldVerified","preview":"fieldPreview"}
+    rows=[]
+    for row in data.get("field_reports",[]):
+        state=statuses[row["status"]]
+        rows.append(f'<article class="rd-field-row"><div><span class="rd-field-state {e(row["status"])}">{e(d[state])}</span><h3>{e(row["title"][locale])}</h3><strong class="rd-field-number">{e(row["metric"])}</strong></div><div><strong>{e(row["result"][locale])}</strong><p>{e(row["condition"][locale])}</p></div></article>')
+    stamp=data["field_report_updated_at"]
+    shown=stamp.replace("T"," ")[:16]
+    return (f'<section class="band rd-field" id="field-reports"><div class="band__rail"><h2>{e(d["fieldTitle"])}</h2><p class="band__lead">{e(d["fieldLead"])}</p><a href="/field-report.json">JSON ↗</a></div><div class="band__body"><p class="rd-field-time"><span>{e(d["fieldUpdated"])}</span> <time datetime="{e(stamp)}">{e(shown)}</time></p>{"".join(rows)}<p class="rd-caption">{e(d["fieldProvenance"])}</p></div></section>')
+
+
 def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
     d = home_data(locale)
     data = json.loads((HERE/"battle_records.json").read_text(encoding="utf-8"))
-    assert len({row["id"] for row in data["records"] + data["verification"]}) == len(data["records"] + data["verification"])
+    assert len({row["id"] for row in data["records"] + data["verification"] + data.get("field_reports",[])}) == len(data["records"] + data["verification"] + data.get("field_reports",[]))
     release=native_release()
     command = "qiming init --root . --dry-run\nqiming init --root ."
     reforge_command = "qiming reforge audit reforge/examples/events.jsonl\nqiming reforge learn spec.json"
@@ -347,7 +358,7 @@ def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
     def demo(kind):
         safe_labels = json.dumps({key:d[key] for key in ("done","dedup","bytes","retry","recommend","verify")},ensure_ascii=False)
         return (f'<section class="band" id="{kind}"><div class="band__rail"><h2>{e(d["qTitle" if kind=="qiming" else "rTitle"])}</h2><p class="band__lead">{e(d["qLead" if kind=="qiming" else "rLead"])}</p></div><div class="band__body rd-demo" data-demo="{kind}" data-labels="{e(safe_labels)}"><div class="rd-demo-controls">{controls}</div><div class="rd-signal" data-track aria-hidden="true"></div><div class="rd-demo-view"><div class="rd-terminal"><b>{e(d["input"])}</b><pre data-input></pre></div><div class="rd-terminal"><b>{e(d["output"])}</b><pre data-output></pre></div></div><p class="rd-live" data-status aria-live="polite"></p></div></section>')
-    return (f'<section class="rd-hero"><h1><span class="rd-word">{drop}{e(d["q"])}</span><span class="plus">+</span><span class="rd-word violet">{drop}{e(d["r"])}</span></h1><p class="rd-lead">{lead}</p><p class="rd-note"><span style="color:var(--accent)">{e(status)} · {e(version)}</span> · {e(d["note"] if not release["published"] else d["installNote"])}</p><div class="install"><div class="install__bar"><div class="install__tabs" role="tablist">{install_tabs}</div></div>{panels}</div><div class="rd-links"><a href="https://github.com/cat9999aaa/qiming-skill">★ GitHub ↗</a><a href="{route(locale,"start")}">{e(d["start"])} ↗</a><a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a><a href="#battle-records">{e(d["bench"])} ↓</a></div></section>'
+    return (f'<section class="rd-hero"><h1><span class="rd-word">{drop}{e(d["q"])}</span><span class="plus">+</span><span class="rd-word violet">{drop}{e(d["r"])}</span></h1><p class="rd-lead">{lead}</p><p class="rd-note"><span style="color:var(--accent)">{e(status)} · {e(version)}</span> · {e(d["note"] if not release["published"] else d["installNote"])}</p><div class="install"><div class="install__bar"><div class="install__tabs" role="tablist">{install_tabs}</div></div>{panels}</div><div class="rd-links"><a href="https://github.com/cat9999aaa/qiming-skill">★ GitHub ↗</a><a href="{route(locale,"start")}">{e(d["start"])} ↗</a><a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a><a href="#field-reports">{e(d["fieldTitle"])} ↓</a><a href="#battle-records">{e(d["bench"])} ↓</a></div></section>'+field_report(locale,d,data)+
       f'<section class="band" id="battle-records"><div class="band__rail"><h2>{e(d["bench"])}</h2><p class="band__lead">{e(d["benchLead"])}</p><a href="https://github.com/cat9999aaa/qiming-skill/blob/main/site/battle_records.json">{e(d["bench"])} JSON ↗</a></div><div class="band__body"><div class="rd-bench-head"><span>{e(d["bench"])}</span><span>{e(d["before"])}</span><span>Δ</span><span>raw</span></div>{"".join(rows)}<p class="rd-caption">{e(d["scope"].replace("2027-01-02",data["updated"]))}</p>{observations}</div></section>'+f'<section class="band" id="verification"><div class="band__rail"><h2>{e(d["verifyTitle"])}</h2><p class="band__lead">{e(d["verifyLead"])}</p></div><div class="band__body">{verified_rows}</div></section>'+demo("qiming")+demo("reforge")+f'<section class="band" id="bounties"><div class="band__rail"><h2>{e(d["bounties"])}</h2><p class="band__lead">{e(d["bountyNote"])}</p></div><div class="band__body">{bounty_rows}</div></section>')
 
 
@@ -498,24 +509,30 @@ def render(locale: str, t: dict, repo_url: str | None, site_url: str, page: str 
     if article is not None and locale not in article["source"]:
         raise ValueError("article translation is not available")
     canonical = site_url + (article_route(locale, article["slug"]) if article else route(locale, page))
-    title = (f'{article["title"][locale]} | Qiming Skill' if article else
-             t["title"] if page == "home" else f'{p["labels"][page]} | Qiming Skill')
-    description = article["summary"][locale] if article else p["summary"][page]
+    d=home_data(locale)
+    title = (f'{article["title"][locale]} | Qiming × Reforge' if article else
+             d["seoTitle"] if page == "home" else f'{p["labels"][page]} | Qiming × Reforge')
+    description = article["summary"][locale] if article else d["seoDescription"] if page == "home" else p["summary"][page]
+    share_image=site_url+f"/assets/share-{locale}.png"
     alternates = (article["source"] if article else LOCALES)
     alternate = "".join(f'<link rel="alternate" hreflang="{code}" href="{e(site_url + (article_route(code, article["slug"]) if article else route(code, page)))}">' for code in alternates)
     alternate += (f'<link rel="alternate" hreflang="x-default" href="{e(site_url + article_route(article["default_locale"], article["slug"]))}">'
                   if article else f'<link rel="alternate" hreflang="x-default" href="{e(site_url + route("zh-CN", page))}">')
     graph = [
         {"@type": "WebPage", "@id": canonical + "#webpage", "url": canonical, "name": title,
-         "description": description, "inLanguage": locale, "isPartOf": {"@id": site_url + "/#website"}},
-        {"@type": "WebSite", "@id": site_url + "/#website", "url": site_url + "/", "name": "启明 Qiming", "inLanguage": list(LOCALES)},
+         "description": description, "inLanguage": locale, "isPartOf": {"@id": site_url + "/#website"}, "primaryImageOfPage": {"@type":"ImageObject","url":share_image,"width":1200,"height":630}},
+        {"@type": "WebSite", "@id": site_url + "/#website", "url": site_url + "/", "name": "Qiming × Reforge", "alternateName": ["启明 × 炼峰", "啟明 × 煉峰", "啓明 × 煉峰"], "inLanguage": list(LOCALES)},
     ]
     if repo_url:
-        graph.append({"@type": "SoftwareSourceCode", "@id": site_url + "/#skill", "name": "Qiming Skill",
-                      "description": t["description"], "url": site_url + "/", "codeRepository": repo_url,
-                      "license": repo_url + "/blob/main/LICENSE", "programmingLanguage": ["Blood", "Markdown"] if page in {"home","start","updates"} else ["Python", "Markdown"],
+        graph.append({"@type": "SoftwareSourceCode", "@id": site_url + "/#source", "name": "Qiming × Reforge",
+                      "description": d["seoDescription"], "url": site_url + "/", "codeRepository": repo_url,
+                      "license": repo_url + "/blob/main/LICENSE", "programmingLanguage": ["Blood", "Markdown"],
                       "isAccessibleForFree": True})
-        graph[0]["about"] = {"@id": site_url + "/#skill"}
+        rel=native_release()
+        app={"@type":"SoftwareApplication","@id":site_url+"/#application","name":"Qiming × Reforge","description":d["seoDescription"],"url":site_url+"/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux x86_64 / glibc","softwareVersion":rel["stable_tag"] if rel["published"] else rel["preview_version"],"isAccessibleForFree":True,"license":repo_url+"/blob/main/LICENSE","image":share_image,"sameAs":repo_url}
+        if rel["published"]:app["downloadUrl"]=rel["linux_install_url"]
+        graph.append(app)
+        graph[0]["about"] = {"@id": site_url + "/#application"}
     if article:
         graph.append({"@type": "Article", "headline": article["title"][locale], "datePublished": article["published"],
                       "inLanguage": locale, "mainEntityOfPage": canonical})
@@ -540,11 +557,22 @@ def render(locale: str, t: dict, repo_url: str | None, site_url: str, page: str 
   <link rel="canonical" href="{e(canonical)}">
   {alternate}
   <meta property="og:type" content="{'article' if article else 'website'}">
-  <meta property="og:site_name" content="启明 Qiming">
+  <meta property="og:site_name" content="Qiming × Reforge">
   <meta property="og:title" content="{e(title)}">
   <meta property="og:description" content="{e(description)}">
   <meta property="og:url" content="{e(canonical)}">
   <meta property="og:locale" content="{OG_LOCALES[locale]}">
+{"".join(f'<meta property="og:locale:alternate" content="{OG_LOCALES[code]}">' for code in alternates if code!=locale)}
+  <meta property="og:image" content="{e(share_image)}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{e(d['shareAlt'])}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{e(title)}">
+  <meta name="twitter:description" content="{e(description)}">
+  <meta name="twitter:image" content="{e(share_image)}">
+  <meta name="twitter:image:alt" content="{e(d['shareAlt'])}">
   <title>{e(title)}</title>
   <link rel="icon" href="/assets/favicon.ico" sizes="any">
   <link rel="icon" href="/assets/dual-mark.svg" type="image/svg+xml">
@@ -604,9 +632,17 @@ def build(out: Path, repo_url: str | None, site_url: str) -> None:
             (target / "index.html").write_text(render(locale, content[locale], repo_url, site_url, "articles", pages[locale], fits[locale], articles, item), encoding="utf-8")
     assets = out / "assets"
     assets.mkdir(parents=True, exist_ok=True)
-    for name in ("style.css", "app.js", "logo.svg", "favicon.ico", "dual-drops.svg", "dual-mark.svg", "blood-adapted.css", "blood-license.txt"):
+    for name in ("style.css", "app.js", "logo.svg", "favicon.ico", "dual-drops.svg", "dual-mark.svg", "blood-adapted.css", "blood-license.txt", *(f"share-{locale}.png" for locale in LOCALES)):
         shutil.copyfile(HERE / "assets" / name, assets / name)
     (out / "release.json").write_text(json.dumps({"repo_url": repo_url, "site_url": site_url, "published": bool(repo_url), "native": native_release(), **{key: value for key, value in json.loads((HERE.parent / "skills/qiming/assets/contracts/version.json").read_text(encoding="utf-8")).items() if key in {"version", "release", "release_channel"}}}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    report=json.loads((HERE/"battle_records.json").read_text(encoding="utf-8"))
+    (out/"field-report.json").write_text(json.dumps({"updated_at":report["field_report_updated_at"],"reports":report["field_reports"]},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    llms=["# Qiming × Reforge", "", "> Blood-native developer CLI for project continuity, repeat-work audit and verified result comparisons.", "", "The public installer is the verified Linux x86_64/glibc release shown in the localized documentation. Internal previews are not released installers.", "", "## Official pages"]
+    for locale in LOCALES:
+        llms.extend(f"- [{locale} {page}]({site_url+route(locale,page)})" for page in ("home","start","updates","how"))
+        llms.append(f"- [{locale} field reports]({site_url+route(locale)}#field-reports)")
+    llms.extend(["", "## Evidence",f"- [Anonymized field report JSON]({site_url}/field-report.json)",f"- [Source and release history]({repo_url})" if repo_url else ""])
+    (out/"llms.txt").write_text("\n".join(llms)+"\n",encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nSitemap: {site_url}/sitemap.xml\n", encoding="utf-8")
     (out / "sitemap.xml").write_text(sitemap(site_url, articles), encoding="utf-8")
 

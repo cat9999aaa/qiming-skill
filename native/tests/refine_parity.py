@@ -398,6 +398,16 @@ class RefineCLI(unittest.TestCase):
         self.assertEqual(a["policy"], restored["policy"])
         self.assertEqual(old["load"], "pinned")
 
+
+    def test_retain_reply_coverage(self):
+        import tempfile
+        from contextlib import closing
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        from reforge.loop import Host
+        with tempfile.TemporaryDirectory() as root, closing(Host(BINARY, "guard", root)) as h:
+            self.assertEqual(h.regressions([1, 1, 1], [1, 1, 0, 1])["regressions"], 1)
+            self.assertEqual(h.regressions([1, 1, 1], [1, 1, 1, 1])["regressions"], 0)
+
 if __name__ == "__main__":
     BINARY = Path(sys.argv[1]).resolve(strict=True)
     unittest.main(argv=[__file__], verbosity=2)

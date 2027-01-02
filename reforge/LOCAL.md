@@ -86,7 +86,9 @@ One example per job, group, root and input is eligible. The first eight drive
 search with development error frequencies. The remaining eight are sealed
 for paired validation. Both splits must contain links and non-links. Require a
 strict gain on the held groups with no regressions or new false links on either
-split. A late result cannot overwrite a newer epoch. A failed or interrupted
+split. Before activation the host also checks explicit replies, ambiguous
+ties and each reserved batch's development cases. This extra veto never
+trains on a held group. A late result cannot overwrite a newer epoch. A failed or interrupted
 experiment keeps its reservation. Future receipts can form a new batch.
 No model, outside service or manual experiment path is required.
 

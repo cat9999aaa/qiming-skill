@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS attempts(scope TEXT, job TEXT, step TEXT, uid TEXT,
   PRIMARY KEY(scope,job,step), UNIQUE(scope,job,uid));
 CREATE TABLE IF NOT EXISTS samples(scope TEXT, job TEXT, uid TEXT, evidence TEXT, sample BLOB,
   PRIMARY KEY(scope,job,uid), UNIQUE(scope,evidence));
+CREATE TABLE IF NOT EXISTS regression(scope TEXT, id TEXT, sample BLOB, PRIMARY KEY(scope,id));
 CREATE TABLE IF NOT EXISTS seen(scope TEXT, fingerprint TEXT, PRIMARY KEY(scope,fingerprint));
 CREATE TABLE IF NOT EXISTS rounds(scope TEXT, id TEXT PRIMARY KEY, status TEXT, result BLOB);
 CREATE TABLE IF NOT EXISTS load_failures(scope TEXT, job TEXT, uid TEXT, at REAL, reason TEXT);
@@ -278,7 +279,27 @@ class Host:
             rid = ref([self.scope, head, selected])
             self.db.executemany("INSERT INTO seen VALUES(?,?)", ((self.scope, k) for k in keys))
             self.sql("INSERT INTO rounds VALUES(?,?,'reserved',NULL)", rid)
+            for sample in selected[:BATCH//2]:
+                self.sql("INSERT INTO regression VALUES(?,?,?)", sample["event"]["id"], d.encode(sample))
             return head, base, rid, selected
+
+    def regressions(self, base, winner):
+        """Additional veto only. Replay prior development inputs off the serving path."""
+        # Keep explicit replies and ambiguous ties even in a batch with no replies.
+        root = dict(id="a", subject="Outline")
+        probes = [dict(event=dict(id=f"probe{i}", subject="Re: Outline", text="", context=ctx),
+                       expected=expected)
+                  for i, (ctx, expected) in enumerate((([root], "a"), ([root, dict(root, id="b")], "")))]
+        rows = self.sql("SELECT sample FROM regression WHERE scope=? ORDER BY rowid")
+        failures = total = 0
+        batch = probes
+        while batch:
+            old = d.measure(self.exe, batch, base)
+            new = d.measure(self.exe, batch, winner)
+            failures += len((new[1] - old[1]) | (new[2] - old[2]))
+            total += len(batch)
+            batch = [json.loads(r[0]) for r in rows.fetchmany(64)]
+        return dict(total=total, regressions=failures)
 
     def learn(self):
         batch = self.reserve()
@@ -291,7 +312,9 @@ class Host:
         dev.write_bytes(d.encode(rows[:BATCH//2]))
         held.write_bytes(d.encode(rows[BATCH//2:]))
         d.freeze(dev, held, folder, self.scope, baseline=base)
-        report = d.run(self.exe, dev, held, folder, budget=8)
+        # Add direction without dropping the reply feature. The independent
+        # judge and all previously reserved holdouts remain unchanged.
+        report = d.run(self.exe, dev, held, folder, proposals=[(1, 1, 1, 1)], budget=8)
         if report["binary"] != self.engine:
             raise ValueError("experiment engine mismatch")
         winner = inbox.policy(self.exe, self.scope, folder)
@@ -303,6 +326,11 @@ class Host:
                all({bool(x["expected"]) for x in side} == {False, True}
                    for side in (rows[:BATCH//2], rows[BATCH//2:])) and
                not fit.get("regressions") and not fit.get("new_false_links"))
+        if won:
+            report["retention"] = self.regressions(base, winner)
+            won = not report["retention"]["regressions"]
+        if d.digest(self.exe.read_bytes()) != self.engine:
+            raise ValueError("engine changed before activation")
         report.update(round=rid, reward=reward, promoted=False)
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")

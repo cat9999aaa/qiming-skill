@@ -23,7 +23,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
     let a = if explicit_lang { args.slice(2, args.len()) } else { args.clone() }
     if a.len() == 0 || (a.len() == 1 && (a[0] == "--help" || a[0] == "-h")) { return print_help(lang)? }
     if a.len() == 1 && a[0] == "--version" {
-        std.sys.Stdio.write_out("qiming-native 1.2.0-rc.7\n")?
+        std.sys.Stdio.write_out("qiming-native 1.2.0-rc.8\n")?
         return 0
     }
     if a.len()==2 && a[0]!="reforge" && (a[1]=="--help" || a[1]=="-h"){return command_help(a[0],lang)?}

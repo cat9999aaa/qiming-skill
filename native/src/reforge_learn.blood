@@ -121,17 +121,9 @@ priv fn propose(argv:Vec<str>,base:str,feedback:str,budget:u64) -> str needs { s
     let child=std.sys.spawn_io(cmd,options)?
     let start=std.perf.now_ns()
     let bytes:[u8]=feedback
-    let off:u64=0
-    while off<bytes.len() {
-        if std.perf.now_ns()-start>=budget {
-            std.sys.IoChild.abort(move child)
-            fail invalid("proposer input timed out")
-        }
-        let sent = child.write_some(bytes[off..]) catch {
-            e => { std.sys.IoChild.abort(move child);fail e }
-        }
-        off=off+sent
-    }
+    // A full POSIX pipe is backpressure. Let the runtime poll for space
+    // under the command timeout, including when the proposer ignores stdin.
+    child.write_all(bytes) catch { e=>{ std.sys.IoChild.abort(move child);fail e } }
     child.close_stdin()
     let elapsed=std.perf.now_ns()-start
     let remain=if elapsed<budget { budget-elapsed } else { 0 }

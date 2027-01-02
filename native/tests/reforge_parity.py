@@ -87,6 +87,23 @@ class CLI(unittest.TestCase):
             self.assertTrue(Path(marker).exists(), "timeout must exercise the proposer")
             self.assertLess(time.monotonic()-start,4,"native loop must enforce the proposer timeout even when its stdin is not consumed")
 
+    def test_proposer_drains_large_input(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p = Path(temp)
+            (p / "seed").mkdir()
+            (p / "initial").write_text("original")
+            (p / "goal").write_text("z" * 300000)
+            spec = dict(seed="seed", initial="initial", goal="goal", rounds=1, timeout=3,
+                        runner=[sys.executable, "-c", "pass"],
+                        judge=[sys.executable, "-c", 'print(\'{"passed":1,"total":1}\')'],
+                        proposer=[sys.executable, "-c",
+                                  "import json,sys,time; time.sleep(0.05); "
+                                  "assert json.load(sys.stdin)['goal']=='z'*300000; "
+                                  "print('original',end='')"])
+            path = p / "spec.json"
+            path.write_text(json.dumps(spec))
+            self.assertEqual(self.parsed("learn", path)["selected"], "original")
+
     def test_locales(self):
         for lang,fragment in [("zh-CN","重复"),("zh-TW","重複"),("en","Reforge"),("ja","重複")]:
             self.assertIn(fragment,cli("--lang",lang,"--help").stdout)

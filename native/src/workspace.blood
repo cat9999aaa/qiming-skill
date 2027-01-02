@@ -179,7 +179,7 @@ priv fn version(manifest: str) -> Reply needs { std.sys.Fs } {
             if commit!="" { differs=if commit=="bb41ec4ebc14fc76ce5b689a9edee4ce4140d6d0" { "false" } else { "true" } }
         }
     }
-    ok("{\"native_version\":\"1.2.0-rc.7\",\"package\":$package,\"installed\":$installed,\"package_source_differs\":$differs,\"repository\":\"https://github.com/cat9999aaa/qiming-skill\"}")
+    ok("{\"native_version\":\"1.2.0-rc.8\",\"package\":$package,\"installed\":$installed,\"package_source_differs\":$differs,\"repository\":\"https://github.com/cat9999aaa/qiming-skill\"}")
 }
 priv fn emit(id:str, r:Reply) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${quote(id)},\"status\":${quote(r.status)},\"result\":${r.result},\"diagnostics\":${r.diagnostics},\"changed\":[],\"run_id\":null}\n")?

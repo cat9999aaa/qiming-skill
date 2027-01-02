@@ -134,3 +134,17 @@ def test_untrusted_labels_and_reserved_groups(host):
             host.event(A, dict(kind="input", turn_id="extra", call_id="input",
                                subject="extra", context=[], text="extra"))
             host.verify(A, "extra", "input", group="extra", expected="", evidence=ident)
+
+
+def test_regression_pool_excludes_held_groups(host):
+    def runner(exe, events, w):
+        return [dict(id=e["id"], link="", action="record") for e in events], 1
+    with patch("reforge.inbox.invoke", runner), patch("reforge.distill.invoke", runner):
+        for i in range(loop.BATCH):
+            name = f"case{i}"
+            host.event(A, dict(kind="input", turn_id=name, call_id="m", subject=name,
+                               context=[], text=name))
+            host.verify(A, name, "m", group=name, expected="", evidence=name)
+        dev = list(host.sql("SELECT sample FROM regression WHERE scope=?"))
+        assert {json.loads(r[0])["group"] for r in dev} == {f"case{i}" for i in range(loop.BATCH//2)}
+        assert host.regressions([1, 1, 1], [1, 1, 0, 1])["total"] == len(dev) + 2

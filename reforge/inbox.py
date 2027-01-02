@@ -83,6 +83,19 @@ def operation_names(db, scope):
                 WHERE tasks.scope=? AND tasks.state='ready'""", (scope,))]
 
 
+
+def observe(db, exe, scope, entry, weights):
+    """One host-projected observation in the caller's event transaction."""
+    if not db.in_transaction:
+        raise ValueError("observation needs an event transaction")
+    if set(entry) - {"id", "text", "subject", "sender", "recipient", "context"}:
+        raise ValueError("unexpected input fields")
+    answer, = invoke(exe, [entry], weights)[0]
+    db.execute("INSERT INTO journal(scope,uid,source,original,decisions) VALUES(?,?,?,?,?)",
+               (scope, entry["id"], "observation", json.dumps(entry).encode(), json.dumps([answer])))
+    return answer
+
+
 def ingest(db, exe, scope, raw, *, source="archive", local=False,
            weights=(1, 1, 1), board=None, hold=None):
     """The caller supplies provenance and scope out of band. Never eval text."""

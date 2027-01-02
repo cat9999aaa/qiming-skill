@@ -384,6 +384,20 @@ class RefineCLI(unittest.TestCase):
         self.assertEqual(advice["hint"]["action"], "hold")
         self.assertIn("question", [i["kind"] for i in advice["hint"]["intents"]])
 
+
+    def test_local_loop(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        from reforge.loop import demo
+        result = demo(BINARY)
+        self.assertEqual(result["after"], result["total"])
+        self.assertGreater(result["after"], result["before"])
+        a, b, old, restored = result["jobs"]
+        self.assertNotEqual(a["policy"], b["policy"])
+        self.assertNotEqual(a["reward"], b["reward"])
+        self.assertEqual(a["policy"], old["policy"])
+        self.assertEqual(a["policy"], restored["policy"])
+        self.assertEqual(old["load"], "pinned")
+
 if __name__ == "__main__":
     BINARY = Path(sys.argv[1]).resolve(strict=True)
     unittest.main(argv=[__file__], verbosity=2)

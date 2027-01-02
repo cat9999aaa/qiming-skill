@@ -363,6 +363,7 @@ def start(locale: str, t: dict, p: dict, repo_url: str | None) -> str:
         +f'<section class="band"><div class="band__rail"><h2>{e(title)}</h2><p class="band__lead">{e(note)}</p></div><div class="band__body install">{native_platforms(release,d,t)}</div></section>'
         +command_panel(d["initTitle"],["qiming init --root . --dry-run","qiming init --root ."],d["initNote"])
         +command_panel(d["reforgeTitle"],["qiming reforge audit reforge/examples/events.jsonl","qiming reforge learn spec.json"],d["reforgeNote"])
+        +command_panel(d["loopTitle"],["python -m reforge.loop demo"],d["loopNote"])
         +command_panel(d["inspectWorkspace"],['printf \'%s\\n\' \'{"protocol":"qiming.tool/1","request_id":"inspect","op":"inspect","args":{"start_dir":"."}}\' | qiming --stdin'],d["inspectWorkspaceHint"])
         +command_panel(d["helpTitle"],["qiming version","qiming --lang en --help","qiming check-update --channel stable"],d["helpNote"])
         +f'<p class="rd-note"><a href="https://github.com/cat9999aaa/qiming-skill/releases">{e(d["oldHistory"])} ↗</a></p></section>')

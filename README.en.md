@@ -10,6 +10,20 @@ Give coding agents **continuity** without repeated context. **Measure developmen
 
 We support fair, open AI research and oppose asymmetric research restrictions by Anthropic. This statement does not restrict MIT-granted rights and is not an adoption of MITNC. [MIT](LICENSE) · [MITNC](https://github.com/the-shop/mitnc)
 
+## Try one local learning cycle (candidate)
+
+Extract the candidate bundle containing the native executable and the reforge folder. With Python 3.11 or later, run the command below in that folder. You can also follow the native build guide on the candidate branch and run it from the repository root.
+
+```sh
+python -m reforge.loop demo
+```
+
+The demo learns from eight synthetic groups and checks eight unseen groups. In jobs, the second task changes policy. The third entry resumes the first task with pinned and its original policy. The fourth verifies rollback. All four share one engine.
+
+The demo uses temporary storage. For real tasks, connect the host’s input, outcome and independent verification callbacks once. Future checks run locally. Winning link rules take effect on new tasks without a server or rebuild.
+
+[CLI](native/README.md) · [Host API](reforge/LOCAL.md)
+
 ## Use the native CLI
 
 From your project, preview the files Qiming would add, then adopt it. Your existing work stays in place.

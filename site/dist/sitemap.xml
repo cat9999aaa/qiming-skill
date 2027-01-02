@@ -414,4 +414,292 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/articles/qiming-site-release/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/articles/qiming-site-release/"/>
   </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v1.2.0-rc.9/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.2.0-rc.9/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.9/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.2.0-rc.9/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v1.2.0-rc.9/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.2.0-rc.9/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v1.2.0-rc.9/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.2.0-rc.9/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.2.0-rc.9/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v1.2.0-rc.8/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.2.0-rc.8/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.8/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.2.0-rc.8/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v1.2.0-rc.8/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.2.0-rc.8/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v1.2.0-rc.8/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.2.0-rc.8/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.2.0-rc.8/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v1.1.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.1.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v1.1.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.1.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v1.1.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.1.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v1.1.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.1.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v1.0.1/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.0.1/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v1.0.1/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.0.1/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v1.0.1/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.0.1/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v1.0.1/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.0.1/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v1.0.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.0.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v1.0.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.0.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v1.0.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.0.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v1.0.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v1.0.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v0.3.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.3.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v0.3.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.3.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v0.3.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.3.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v0.3.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.3.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.3.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v0.2.2/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.2/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v0.2.2/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.2/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v0.2.2/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.2/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v0.2.2/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.2/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.2/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v0.2.1/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.1/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v0.2.1/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.1/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v0.2.1/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.1/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v0.2.1/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.1/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.1/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/updates/v0.2.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/zh-TW/updates/v0.2.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/ja/updates/v0.2.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.0/"/>
+  </url>
+  <url>
+    <loc>https://qiming.dashen.wang/en/updates/v0.2.0/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qiming.dashen.wang/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://qiming.dashen.wang/zh-TW/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://qiming.dashen.wang/ja/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qiming.dashen.wang/en/updates/v0.2.0/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qiming.dashen.wang/updates/v0.2.0/"/>
+  </url>
 </urlset>

@@ -1,6 +1,51 @@
 {
-  "updated_at": "2027-01-02T18:55:00+08:00",
+  "updated_at": "2027-01-02T21:11:00+08:00",
   "reports": [
+    {
+      "id": "field-task-policy-rc8-20270102",
+      "status": "preview",
+      "date": "2027-01-02",
+      "data": {
+        "candidate_commit": "54b87bbb3697c2f7c1dff782eca7a37ff90f1b5b",
+        "version": "1.2.0-rc.8",
+        "synthetic_holdout_before": 5,
+        "synthetic_holdout_after": 8,
+        "synthetic_holdout_total": 8,
+        "real_dev_before": 485,
+        "real_dev_after": 485,
+        "real_dev_total": 492,
+        "parameter_bytes_before": 7,
+        "parameter_bytes_after": 9,
+        "elapsed_time_improved": false,
+        "early_candidate_added_missed_links_fixed": 164,
+        "windows_tests_passed": 293,
+        "windows_tests_total": 293,
+        "ci_jobs_passed": 9,
+        "linux_native_build_abi_installation_passed": true,
+        "synthetic_two_clients_same_binary_new_task_switch_old_task_pinned_rollback": true,
+        "public_release": false
+      },
+      "title": {
+        "zh-CN": "1.2.0-rc.8 · 单机策略候选",
+        "zh-TW": "1.2.0-rc.8 · 單機策略候選",
+        "en": "1.2.0-rc.8 · local policy candidate",
+        "ja": "1.2.0-rc.8 · ローカル方策候補"
+      },
+      "metric": "5/8 → 8/8",
+      "result": {
+        "zh-CN": "Windows 293/293；Debian 12 原生构建、ABI、安装通过。CI 9/9。",
+        "zh-TW": "Windows 293/293；Debian 12 原生建置、ABI、安裝通過。CI 9/9。",
+        "en": "Windows 293/293; Debian 12 native build, ABI and installer checks passed. CI 9/9.",
+        "ja": "Windows 293/293。Debian 12 ネイティブビルド、ABI、インストール検証合格。CI 9/9。"
+      },
+      "condition": {
+        "zh-CN": "8 组独立合成留出 5/8 → 8/8；真实开发回归 485/492 → 485/492，无提升；编码参数 7 → 9 字节，耗时未改善。早期候选新增164条漏关联已修复；仍不将本候选当成已改善的真实项目或正式版。",
+        "zh-TW": "8 組獨立合成保留集 5/8 → 8/8；真實開發回歸 485/492 → 485/492，無提升；編碼參數 7 → 9 位元組，耗時未改善。早期候選新增164條漏關聯已修正；不把此候選視為已改善的真實專案或正式版。",
+        "en": "Eight independent synthetic holdout groups: 5/8 → 8/8. Real development regression: 485/492 → 485/492, no improvement. Encoded parameters: 7 → 9 bytes; elapsed time did not improve. The earlier candidate introduced 164 missed links; that regression was fixed. Not a demonstrated real-project gain or stable release.",
+        "ja": "独立した合成ホールドアウト8群 5/8 → 8/8。実開発回帰 485/492 → 485/492、改善なし。符号化パラメーター7 → 9バイト、所要時間改善なし。初期候補で増えた未関連164件は修正済み。実プロジェクトの改善や正式版とはみなしません。"
+      },
+      "provenance": "anonymized measured aggregate; candidate source and CI run 53300081997 / 53300090896; synthetic holdout and real development regression are distinct"
+    },
     {
       "id": "field-windows-batch-20270102",
       "status": "verified",

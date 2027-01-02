@@ -1,6 +1,52 @@
 {
-  "updated_at": "2027-01-02T21:11:00+08:00",
+  "updated_at": "2027-01-02T22:28:00+08:00",
   "reports": [
+    {
+      "id": "field-native-loop-rc9-20270102",
+      "status": "preview",
+      "date": "2027-01-02",
+      "data": {
+        "candidate_commit": "4358f827508a9f1a7df48b00a9ff5c5d0071dc3b",
+        "candidate_version": "1.2.0-rc.9",
+        "windows_tests_passed": 293,
+        "windows_tests_total": 293,
+        "ci_jobs_passed": 9,
+        "codex_real_observation_records_two_stores_matched": 905,
+        "historic_ci_receipts": 19,
+        "online_install_receipts": 1,
+        "real_learning_rounds": 0,
+        "real_dev_before": 485,
+        "real_dev_after": 485,
+        "real_dev_total": 492,
+        "false_merge": 0,
+        "external_audit_failures_remaining": 11,
+        "windows_candidate_package_bytes": 4021890,
+        "linux_candidate_package_bytes": 3964942,
+        "native_loop_without_python_or_nas": true,
+        "debian12_install_verified": true,
+        "public_release": false
+      },
+      "title": {
+        "zh-CN": "1.2.0-rc.9 · 未发布候选",
+        "zh-TW": "1.2.0-rc.9 · 未發佈候選",
+        "en": "1.2.0-rc.9 · unreleased candidate",
+        "ja": "1.2.0-rc.9 · 未公開候補"
+      },
+      "metric": "905 / 905",
+      "result": {
+        "zh-CN": "RC9 已验证原生单机闭环，不需要 Python 或 NAS。Win 293/293、Debian 12 原生安装成功、CI 9/9。真实 Codex 905 条记录双库一致；19 条历史 CI 验收与1条在线安装验收不是可学关联标签。真实学习0轮，开发回归485/492→485/492，误合并0。仍有外部审计11项失败待修，不能说已实现全员真实自进化。",
+        "zh-TW": "RC9 已驗證原生單機閉環，不需 Python 或 NAS。Win 293/293、Debian 12 原生安裝成功、CI 9/9。真實 Codex 905 條紀錄雙庫一致；19 條歷史 CI 驗收及1條線上安裝驗收不是可學關聯標籤。真實學習0輪，開發回歸485/492→485/492，誤合併0。仍有外部審計11項失敗待修，不能稱為全員真實自進化。",
+        "en": "Native single-machine loop verified, no Python or NAS. Windows 293/293, Debian 12 native installation, CI 9/9. 905 real Codex records agree across two stores; 19 historic CI receipts and one online install receipt are not learnable association labels. Zero real learning rounds, development regression 485/492→485/492, no false merges. Eleven external audit failures remain; real team-wide evolution is not proven.",
+        "ja": "ネイティブ単機ループ検証済み、Python/NAS 不要。Windows 293/293、Debian 12 ネイティブ導入、CI 9/9。実 Codex 905件の記録は2つのDBで一致。過去CI受領19件とオンライン導入確認1件は関連学習ラベルではありません。実学習0回、開発回帰485/492→485/492、誤統合0。外部監査11項目の失敗修正が残り、チーム全体の自己進化は実証されていません。"
+      },
+      "condition": {
+        "zh-CN": "两个候选安装包：Windows 4,021,890 字节 / Linux 3,964,942 字节。未公开发行；不要用正式版执行以下候选命令。",
+        "zh-TW": "兩個候選安裝套件：Windows 4,021,890 位元組 / Linux 3,964,942 位元組。未公開發行；勿用正式版執行下列候選指令。",
+        "en": "Two candidate installation packages: Windows 4,021,890 bytes / Linux 3,964,942 bytes. Not publicly released. Do not run candidate-only commands on the stable version.",
+        "ja": "候補インストールパッケージ：Windows 4,021,890 バイト / Linux 3,964,942 バイト。未公開。安定版で候補専用コマンドを実行しないでください。"
+      },
+      "provenance": "anonymous measured aggregates; candidate source and CI run 53305843294; observations are not independently labeled learning samples"
+    },
     {
       "id": "field-task-policy-rc8-20270102",
       "status": "preview",

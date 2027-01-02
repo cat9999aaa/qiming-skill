@@ -73,14 +73,37 @@ def corpus(raw):
     return rows, (groups, ids | roots, inputs)
 
 
-def freeze(dev, holdout, directory, scope, baseline=BASE):
+def fingerprints(keys):
+    # Keep task references local and opaque, including membership in older rounds.
+    return {digest(encode([i, value])) for i, column in enumerate(keys) for value in column}
+
+
+def freeze(dev, holdout, directory, scope, baseline=BASE, *, previous=None, exe=None):
     d = Path(directory)
     d.mkdir(parents=True, exist_ok=True)
     files = [Path(p).read_bytes() for p in (dev, holdout)]
     a, b = (corpus(raw)[1] for raw in files)
     if not scope or any(x & y for x, y in zip(a, b)):
         raise ValueError("empty scope or overlapping task, root or input")
-    lock = dict(goal=GOAL, scope=scope, baseline=checked(baseline),
+    development, held = fingerprints(a), fingerprints(b)
+    parent = None
+    if previous is not None:
+        from .inbox import policy
+        baseline = policy(exe, scope, previous)
+        previous = Path(previous)
+        prior = json.loads((previous / "finalist.json").read_bytes())
+        history = prior["lock"].get("history")
+        if not history:
+            raise ValueError("prior experiment has no group history")
+        used, reserved = set(history["dev"]), set(history["holdout"])
+        if held & (used | reserved) or development & reserved:
+            raise ValueError("overlap with prior development or holdout evidence")
+        development.update(used)
+        held.update(reserved)
+        parent = dict(result=digest((previous / "result.json").read_bytes()),
+                      binary=prior["binary"])
+    lock = dict(goal=GOAL, scope=scope, baseline=checked(baseline), parent=parent,
+                history=dict(dev=sorted(development), holdout=sorted(held)),
                 dev=digest(files[0]), holdout=digest(files[1]))
     with (d / "lock.json").open("xb") as f:
         f.write(encode(lock))
@@ -225,6 +248,8 @@ def run(exe, dev, holdout, directory, *, proposals=(), budget=20, board=None):
             raise ValueError("frozen goal or cases changed")
         return corpus(raw)
 
+    if lock.get("parent") and lock["parent"]["binary"] != binary:
+        raise ValueError("prior runner changed after freeze")
     base = checked(lock["baseline"])
     if (d / "finalist.json").exists():
         raise ValueError("holdout already reserved, use fresh unseen groups")
@@ -261,16 +286,15 @@ def main():
     p.add_argument("--previous", type=Path, help="prior verified experiment in this scope")
     args = p.parse_args()
     if not (args.directory / "lock.json").exists():
-        base = BASE
-        if args.previous:
-            from .inbox import policy
-            base = policy(args.exe, args.scope, args.previous)
-            prior = json.loads((args.previous / "lock.json").read_bytes())
-            if prior["holdout"] == digest(args.holdout.read_bytes()):
-                p.error("a new round requires a fresh holdout")
-        freeze(args.dev, args.holdout, args.directory, args.scope, base)
-    elif json.loads((args.directory / "lock.json").read_bytes())["scope"] != args.scope:
-        p.error("scope differs from the frozen experiment")
+        freeze(args.dev, args.holdout, args.directory, args.scope,
+               previous=args.previous, exe=args.exe)
+    else:
+        lock = json.loads((args.directory / "lock.json").read_bytes())
+        if lock["scope"] != args.scope:
+            p.error("scope differs from the frozen experiment")
+        if args.previous and (lock.get("parent") or {}).get("result") != digest(
+                (args.previous / "result.json").read_bytes()):
+            p.error("parent differs from the frozen experiment")
     proposals = json.loads(args.proposals.read_bytes()) if args.proposals else ()
     print(json.dumps(run(args.exe, args.dev, args.holdout, args.directory,
                          proposals=proposals, board=args.board), indent=2))

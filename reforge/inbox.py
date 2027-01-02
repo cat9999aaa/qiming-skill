@@ -6,7 +6,7 @@ import re
 import sqlite3
 import sys
 
-from .distill import checked, digest, invoke
+from .distill import GOAL, checked, digest, invoke
 from .forum import record
 
 
@@ -20,7 +20,8 @@ def policy(exe, scope, experiment=None, rollback=False):
     result = json.loads((d / "result.json").read_bytes())
     final = json.loads((d / "finalist.json").read_bytes())
     lock = final["lock"]
-    if (scope != result["scope"] or scope != lock["scope"] or
+    if (lock["goal"] != GOAL or lock != json.loads((d / "lock.json").read_bytes()) or
+            scope != result["scope"] or scope != lock["scope"] or
             result["cases_sha256"] != lock["holdout"] or
             digest(Path(exe).read_bytes()) != result["binary"] or
             result["binary"] != final["binary"]):

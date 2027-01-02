@@ -69,6 +69,49 @@ class Distillation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 policy(self.exe, "s", self.exp)
 
+    def test_prior_evidence_cannot_return_as_fresh_groups(self):
+        self.freeze()
+        def runner(exe, events, w):
+            return [dict(id=e["id"], link=e["context"][0]["id"]) for e in events], 10
+        with patch.object(d, "invoke", runner):
+            first = d.run(self.exe, self.dev, self.hold, self.exp, budget=1)
+            second = self.root / "second"
+            def next_round(out, prev):
+                return d.freeze(self.dev, self.hold, out, "s", previous=prev, exe=self.exe)
+            # Neither an overlapping subset nor an ID change may reset the split.
+            copy = fixture("new", "other", "z")
+            copy["event"].update(text="b", subject="re: b")
+            fresh = fixture("c", "next", "t")
+            for old in (fixture("d", "test", "v"), fixture("e", "old", "s"),
+                        fixture("b", "old", "v"), copy):
+                self.hold.write_text(json.dumps([fresh, old], indent=2), encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "prior"):
+                    next_round(second, self.exp)
+            self.hold.write_bytes(d.encode([fresh]))
+            self.dev.write_bytes(d.encode([fixture("n", "test", "w")]))
+            with self.assertRaisesRegex(ValueError, "prior"):
+                next_round(second, self.exp)
+            self.dev.write_bytes(d.encode([fixture("f", "new-dev", "y")]))
+            lock = next_round(second, self.exp)
+            self.assertEqual(list(lock["baseline"]), list(first["selected"]))
+            d.run(self.exe, self.dev, self.hold, second, budget=1)
+            for old_group in ("dev", "test", "next", "new-dev"):
+                self.hold.write_bytes(d.encode([fixture("g", old_group, "u")]))
+                with self.assertRaisesRegex(ValueError, "prior|overlapping"):
+                    next_round(self.root / "third", second)
+
+    def test_changed_prior_lock_rejected(self):
+        self.freeze()
+        with patch.object(d, "invoke", lambda exe, events, w:
+                          ([dict(id=e["id"], link="") for e in events], 10)):
+            d.run(self.exe, self.dev, self.hold, self.exp, budget=1)
+        lock = self.exp / "lock.json"
+        data = json.loads(lock.read_bytes())
+        data["history"] = {}
+        lock.write_bytes(d.encode(data))
+        with self.assertRaises(ValueError):
+            policy(self.exe, "s", self.exp)
+
     def test_gain_cannot_buy_a_wrong_link(self):
         cases = [fixture(x, x, "r"+x) for x in "xyz"]
         cases[-1]["expected"] = ""

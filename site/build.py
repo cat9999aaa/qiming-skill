@@ -303,6 +303,27 @@ def field_report(locale: str, d: dict, data: dict) -> str:
     return (f'<section class="band rd-field" id="field-reports"><div class="band__rail"><h2>{e(d["fieldTitle"])}</h2><p class="band__lead">{e(d["fieldLead"])}</p><a href="/field-report.json">JSON ↗</a></div><div class="band__body"><p class="rd-field-time"><span>{e(d["fieldUpdated"])}</span> <time datetime="{e(stamp)}">{e(shown)}</time></p>{"".join(rows)}<p class="rd-caption">{e(d["fieldProvenance"])}</p></div></section>')
 
 
+def policy_data(locale):
+    data=json.loads((HERE / "policy_guide.json").read_text(encoding="utf-8"))
+    return data,data["locales"][locale]
+
+
+def policy_link(locale):
+    _,r=policy_data(locale)
+    return f'<p class="rd-note" id="policy-version"><span style="color:var(--violet)">{e(r["title"])}</span> · {e(r["summary"])} <a href="{route(locale,"start")}#task-policy">{e(r["sourceLabel"])} ↗</a></p>'
+
+
+def policy_guide(locale,t):
+    data,r=policy_data(locale);d=home_data(locale);t=dict(t,prompt_copy=d["copy"],prompt_copied=d["copied"])
+    base=f'https://github.com/cat9999aaa/qiming-skill/blob/{data["source_commit"]}/'
+    def command(value):
+        return f'<div class="install__command"><code class="install__code">{e(value)}</code>{copy_button(value,t)}</div>'
+    checkout='git clone https://github.com/cat9999aaa/qiming-skill.git\ncd qiming-skill\ngit checkout --detach '+data["source_commit"]
+    windows='./native/scripts/build.ps1\npython -m reforge.loop demo\npython -m reforge.loop --help'
+    linux='native/scripts/build.sh\npython3 -m reforge.loop demo\npython3 -m reforge.loop --help'
+    return (f'<section class="band" id="task-policy"><div class="band__rail"><h2>{e(r["title"])}</h2><p class="band__lead">{e(r["summary"])}</p></div><div class="band__body install"><h3>{e(r["tryTitle"])}</h3><p>{e(r["tryNote"])}</p><p><a href="{base}native/README.md">{e(r["sourceLabel"])} ↗</a></p>'+command(checkout)+'<h3>Windows PowerShell</h3>'+command(windows)+'<h3>Linux shell</h3>'+command(linux)+f'<p>{e(r["output"])}</p><h3>{e(r["hostTitle"])}</h3><p>{e(r["hostNote"])}</p><p><a href="{base}reforge/LOCAL.md">{e(r["hostLabel"])} ↗</a></p><p>{e(r["privacy"])}</p><h3>{e(r["evidenceTitle"])}</h3><p>{e(r["evidence"])}</p><p>{e(r["checks"])} <a href="https://github.com/cat9999aaa/qiming-skill/actions/runs/53300081997">CI ↗</a> · <a href="https://github.com/cat9999aaa/qiming-skill/actions/runs/53300090896">Linux ↗</a> · <a href="{route(locale)}#field-reports">{e(r["fieldLabel"])} ↗</a></p></div></section>')
+
+
 def refinement_data(locale: str) -> tuple[dict, dict]:
     data=json.loads((HERE / "refine_guide.json").read_text(encoding="utf-8"))
     return data,data["locales"][locale]
@@ -388,7 +409,7 @@ def home(locale: str, t: dict, p: dict, fit: dict, article_href: str) -> str:
     def demo(kind):
         safe_labels = json.dumps({key:d[key] for key in ("done","dedup","bytes","retry","recommend","verify")},ensure_ascii=False)
         return (f'<section class="band" id="{kind}"><div class="band__rail"><h2>{e(d["qTitle" if kind=="qiming" else "rTitle"])}</h2><p class="band__lead">{e(d["qLead" if kind=="qiming" else "rLead"])}</p></div><div class="band__body rd-demo" data-demo="{kind}" data-labels="{e(safe_labels)}"><div class="rd-demo-controls">{controls}</div><div class="rd-signal" data-track aria-hidden="true"></div><div class="rd-demo-view"><div class="rd-terminal"><b>{e(d["input"])}</b><pre data-input></pre></div><div class="rd-terminal"><b>{e(d["output"])}</b><pre data-output></pre></div></div><p class="rd-live" data-status aria-live="polite"></p></div></section>')
-    return (f'<section class="rd-hero"><h1><span class="rd-word">{drop}{e(d["q"])}</span><span class="plus">+</span><span class="rd-word violet">{drop}{e(d["r"])}</span></h1><p class="rd-lead">{lead}</p><p class="rd-note"><span style="color:var(--accent)">{e(status)} · {e(version)}</span> · {e(d["note"] if not release["published"] else d["installNote"])}</p><div class="install"><div class="install__bar"><div class="install__tabs" role="tablist">{install_tabs}</div></div>{panels}</div><div class="rd-links"><a href="https://github.com/cat9999aaa/qiming-skill">★ GitHub ↗</a><a href="{route(locale,"start")}">{e(d["start"])} ↗</a><a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a><a href="#field-reports">{e(d["fieldTitle"])} ↓</a><a href="#battle-records">{e(d["bench"])} ↓</a></div>'+refinement_link(locale)+'</section>'+field_report(locale,d,data)+
+    return (f'<section class="rd-hero"><h1><span class="rd-word">{drop}{e(d["q"])}</span><span class="plus">+</span><span class="rd-word violet">{drop}{e(d["r"])}</span></h1><p class="rd-lead">{lead}</p><p class="rd-note"><span style="color:var(--accent)">{e(status)} · {e(version)}</span> · {e(d["note"] if not release["published"] else d["installNote"])}</p><div class="install"><div class="install__bar"><div class="install__tabs" role="tablist">{install_tabs}</div></div>{panels}</div><div class="rd-links"><a href="https://github.com/cat9999aaa/qiming-skill">★ GitHub ↗</a><a href="{route(locale,"start")}">{e(d["start"])} ↗</a><a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a><a href="#field-reports">{e(d["fieldTitle"])} ↓</a><a href="#battle-records">{e(d["bench"])} ↓</a></div>'+refinement_link(locale)+policy_link(locale)+'</section>'+field_report(locale,d,data)+
       f'<section class="band" id="battle-records"><div class="band__rail"><h2>{e(d["bench"])}</h2><p class="band__lead">{e(d["benchLead"])}</p><a href="https://github.com/cat9999aaa/qiming-skill/blob/main/site/battle_records.json">{e(d["bench"])} JSON ↗</a></div><div class="band__body"><div class="rd-bench-head"><span>{e(d["bench"])}</span><span>{e(d["before"])}</span><span>Δ</span><span>raw</span></div>{"".join(rows)}<p class="rd-caption">{e(d["scope"].replace("2027-01-02",data["updated"]))}</p>{observations}</div></section>'+f'<section class="band" id="verification"><div class="band__rail"><h2>{e(d["verifyTitle"])}</h2><p class="band__lead">{e(d["verifyLead"])}</p></div><div class="band__body">{verified_rows}</div></section>'+demo("qiming")+demo("reforge")+f'<section class="band" id="bounties"><div class="band__rail"><h2>{e(d["bounties"])}</h2><p class="band__lead">{e(d["bountyNote"])}</p></div><div class="band__body">{bounty_rows}</div></section>')
 
 
@@ -405,7 +426,7 @@ def start(locale: str, t: dict, p: dict, repo_url: str | None) -> str:
         +command_panel(d["initTitle"],["qiming init --root . --dry-run","qiming init --root ."],d["initNote"])
         +command_panel(d["reforgeTitle"],["qiming reforge audit reforge/examples/events.jsonl","qiming reforge learn spec.json"],d["reforgeNote"])
         +command_panel(d["inspectWorkspace"],['printf \'%s\\n\' \'{"protocol":"qiming.tool/1","request_id":"inspect","op":"inspect","args":{"start_dir":"."}}\' | qiming --stdin'],d["inspectWorkspaceHint"])
-        +refinement_guide(locale,t)
+        +policy_guide(locale,t)+refinement_guide(locale,t)
         +command_panel(d["helpTitle"],["qiming version","qiming --lang en --help","qiming check-update --channel stable"],d["helpNote"])
         +f'<p class="rd-note"><a href="https://github.com/cat9999aaa/qiming-skill/releases">{e(d["oldHistory"])} ↗</a></p></section>')
 
@@ -483,7 +504,7 @@ def story(t: dict) -> str:
 def updates(t: dict, locale: str) -> str:
     d=home_data(locale);release=native_release()
     version=release["stable_tag"] if release["published"] else release["preview_version"]
-    rows = [f'<article class="update-row"><time datetime="2027-01-02">2027-01-02</time><div><h2>{e(d["stableVersion"] if release["published"] else d["previewVersion"])} · {e(version)}</h2><p>{e(d["installNote"] if release["published"] else d["buildNote"])}</p><p><a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a> · <a href="{route(locale)}#battle-records">{e(d["bench"])} ↗</a></p></div></article>', f'<article class="update-row"><time datetime="2027-01-02">2027-01-02</time><div>{refinement_link(locale)}</div></article>', f'<h2>{e(d["oldHistory"])}</h2>']
+    rows = [f'<article class="update-row"><time datetime="2027-01-02">2027-01-02</time><div><h2>{e(d["stableVersion"] if release["published"] else d["previewVersion"])} · {e(version)}</h2><p>{e(d["installNote"] if release["published"] else d["buildNote"])}</p><p><a href="{e(release["source_url"])}">{e(d["nativeUse"])} ↗</a> · <a href="{route(locale)}#battle-records">{e(d["bench"])} ↗</a></p></div></article>', f'<article class="update-row"><time datetime="2027-01-02">2027-01-02</time><div>{refinement_link(locale)}{policy_link(locale)}</div></article>', f'<h2>{e(d["oldHistory"])}</h2>']
     for item in t["changes"]:
         details = []
         for section in item.get("sections", []):
@@ -665,7 +686,7 @@ def build(out: Path, repo_url: str | None, site_url: str) -> None:
     assets.mkdir(parents=True, exist_ok=True)
     for name in ("style.css", "app.js", "logo.svg", "favicon.ico", "dual-drops.svg", "dual-mark.svg", "blood-adapted.css", "blood-license.txt", *(f"share-{locale}.png" for locale in LOCALES)):
         shutil.copyfile(HERE / "assets" / name, assets / name)
-    (out / "release.json").write_text(json.dumps({"repo_url": repo_url, "site_url": site_url, "published": bool(repo_url), "native": native_release(), "development": {key:value for key,value in refinement_data("zh-CN")[0].items() if key!="locales"}, **{key: value for key, value in json.loads((HERE.parent / "skills/qiming/assets/contracts/version.json").read_text(encoding="utf-8")).items() if key in {"version", "release", "release_channel"}}}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (out / "release.json").write_text(json.dumps({"repo_url": repo_url, "site_url": site_url, "published": bool(repo_url), "native": native_release(), "development": {key:value for key,value in refinement_data("zh-CN")[0].items() if key!="locales"}, "policy_candidate": {key:value for key,value in policy_data("zh-CN")[0].items() if key!="locales"}, **{key: value for key, value in json.loads((HERE.parent / "skills/qiming/assets/contracts/version.json").read_text(encoding="utf-8")).items() if key in {"version", "release", "release_channel"}}}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     report=json.loads((HERE/"battle_records.json").read_text(encoding="utf-8"))
     (out/"field-report.json").write_text(json.dumps({"updated_at":report["field_report_updated_at"],"reports":report["field_reports"]},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     llms=["# Qiming × Reforge", "", "> Blood-native developer CLI for project continuity, repeat-work audit and verified result comparisons.", "", "The public installer is the verified Linux x86_64/glibc release shown in the localized documentation. Internal previews are not released installers. Refinement 1.1.0 source development version has Windows 11 x64 real-machine validation; it is not a published installer.", "", "## Official pages"]

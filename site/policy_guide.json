@@ -1,0 +1,71 @@
+{
+  "version": "1.2.0-rc.8",
+  "source_commit": "54b87bbb3697c2f7c1dff782eca7a37ff90f1b5b",
+  "public_release": false,
+  "locales": {
+    "zh-CN": {
+      "title": "1.2.0-rc.8 · 单机策略候选",
+      "summary": "现有 1.1.0 为主干源码；正式安装仍是 v1.0.1。此候选未合入、未正式发布。",
+      "tryTitle": "先试一次，不接入账号",
+      "tryNote": "准备候选分支与匹配的 Blood 原生构建，另需 Python 3.11+ 标准库。从仓库根运行以下命令。原生 Linux 及 Windows 构建步骤见固定源码文档；不能用稳定版二进制替代。",
+      "output": "输出 jobs：第二个新任务使用新策略；第三条继续首任务，标记 pinned，保留原策略；第四条验证回退。全部使用同一引擎，临时目录自动清理，不读取账号、团队或真实工作区。",
+      "hostTitle": "真实接入怎么做",
+      "hostNote": "宿主一次性接入输入、工具结果、独立验收三类可信回调，按项目固定 scope。CLI 能处理 Codex、OpenCode、ORCA 的不同标识，实际宿主接入未完成；没有自动安装钩子、常驻服务或跨机同步。",
+      "privacy": "本机默认 ~/.qiming/refinement 保存任务绑定、SQLite 和验证摘要；不要共享数据库、原文或可信策略指针。外层 Python 可选宿主，不是全原生。",
+      "evidenceTitle": "真实结果",
+      "evidence": "8 组独立合成留出 5/8 → 8/8；真实开发回归 485/492 → 485/492，无提升；编码参数 7 → 9 字节，耗时未改善。早期候选新增164条漏关联已修复；仍不将本候选当成已改善的真实项目或正式版。",
+      "checks": "Windows 293/293；Debian 12 原生构建、ABI、安装通过。CI 9/9。",
+      "sourceLabel": "固定源码与构建指南",
+      "hostLabel": "宿主接入规范",
+      "fieldLabel": "查看四语战报"
+    },
+    "zh-TW": {
+      "title": "1.2.0-rc.8 · 單機策略候選",
+      "summary": "目前 1.1.0 為主幹原始碼；正式安裝仍是 v1.0.1。此候選尚未合併、未正式發佈。",
+      "tryTitle": "先試一次，不接入帳號",
+      "tryNote": "準備候選分支和匹配的 Blood 原生建置，另需 Python 3.11+ 標準庫。由倉庫根目錄執行以下指令。原生 Linux 與 Windows 建置步驟見固定原始碼文件，不可用穩定版二進位程式替代。",
+      "output": "輸出 jobs：第二個新任務使用新策略；第三條接續首任務，標示 pinned 並保留原策略；第四條驗證回退。全程共用同一引擎，暫存目錄自動清理，不讀取帳號、團隊或真實工作區。",
+      "hostTitle": "真實接入怎麼做",
+      "hostNote": "宿主一次性接入輸入、工具結果、獨立驗收三類可信回呼，按專案固定 scope。CLI 可處理 Codex、OpenCode、ORCA 的不同識別，實際宿主接入未完成；沒有自動安裝掛鉤、常駐服務或跨機同步。",
+      "privacy": "本機預設 ~/.qiming/refinement 保存任務綁定、SQLite 和驗證摘要；勿共享資料庫、原文或可信策略指標。外層 Python 是可選宿主，並非全原生。",
+      "evidenceTitle": "真實結果",
+      "evidence": "8 組獨立合成保留集 5/8 → 8/8；真實開發回歸 485/492 → 485/492，無提升；編碼參數 7 → 9 位元組，耗時未改善。早期候選新增164條漏關聯已修正；不把此候選視為已改善的真實專案或正式版。",
+      "checks": "Windows 293/293；Debian 12 原生建置、ABI、安裝通過。CI 9/9。",
+      "sourceLabel": "固定原始碼與建置指南",
+      "hostLabel": "宿主接入規範",
+      "fieldLabel": "查看四語戰報"
+    },
+    "en": {
+      "title": "1.2.0-rc.8 · local policy candidate",
+      "summary": "1.1.0 is the merged source baseline; the public installer remains v1.0.1. This candidate is unmerged and unreleased.",
+      "tryTitle": "Try one cycle, without connecting an account",
+      "tryNote": "Use the candidate checkout and matching Blood native build, plus Python 3.11+ standard library. Run these commands from the repository root. Follow the pinned Linux/Windows build instructions; do not substitute the stable executable.",
+      "output": "Read jobs: the second new task uses a new policy; the third resumes the first task as pinned with its old policy; the fourth verifies rollback. All use the same engine. Temporary storage is discarded; no account, team, or actual workspace is read.",
+      "hostTitle": "Connect your real host",
+      "hostNote": "Wire trusted input, tool result and independent verification callbacks once, using a stable scope per project. CLI accepts Codex, OpenCode and ORCA IDs, but real host integration is unfinished. No automatic hooks, resident service, or cross-machine synchronization.",
+      "privacy": "The default local ~/.qiming/refinement stores task pins, SQLite and verification digests. Never share the database, raw inputs or trusted pointers. The optional Python host is not fully native.",
+      "evidenceTitle": "Measured results",
+      "evidence": "Eight independent synthetic holdout groups: 5/8 → 8/8. Real development regression: 485/492 → 485/492, no improvement. Encoded parameters: 7 → 9 bytes; elapsed time did not improve. The earlier candidate introduced 164 missed links; that regression was fixed. Not a demonstrated real-project gain or stable release.",
+      "checks": "Windows 293/293; Debian 12 native build, ABI and installer checks passed. CI 9/9.",
+      "sourceLabel": "Pinned source and build guide",
+      "hostLabel": "Host integration protocol",
+      "fieldLabel": "See field evidence"
+    },
+    "ja": {
+      "title": "1.2.0-rc.8 · ローカル方策候補",
+      "summary": "1.1.0 は統合済みソース基準版。正式インストーラーは v1.0.1 のまま。候補は未統合・未公開。",
+      "tryTitle": "アカウント接続なしで1回試す",
+      "tryNote": "候補ソースと一致する Blood ネイティブビルド、Python 3.11+ 標準ライブラリが必要。リポジトリのルートで実行します。Linux/Windows の手順は固定ソース文書を参照し、安定版の実行ファイルを代用しないでください。",
+      "output": "jobs の第2新規タスクは新方策、第3は初回タスクを pinned として旧方策で再開、第4はロールバックを確認。全て同一エンジン、一時領域は破棄され、アカウント・チーム・実作業領域は読みません。",
+      "hostTitle": "実際のホストに接続する",
+      "hostNote": "信頼できる入力、ツール結果、独立検証コールバックを1回接続し、プロジェクト毎に固定 scope を使用。CLI は Codex、OpenCode、ORCA の識別形式に対応しますが実ホスト接続は未完了。フック自動導入、常駐サービス、マシン間同期はありません。",
+      "privacy": "既定の ~/.qiming/refinement にタスク固定情報、SQLite、検証ダイジェストをローカル保存。DB・原文・信頼するポインタを共有しないでください。任意の Python ホストを使うため完全ネイティブではありません。",
+      "evidenceTitle": "測定結果",
+      "evidence": "独立した合成ホールドアウト8群 5/8 → 8/8。実開発回帰 485/492 → 485/492、改善なし。符号化パラメーター7 → 9バイト、所要時間改善なし。初期候補で増えた未関連164件は修正済み。実プロジェクトの改善や正式版とはみなしません。",
+      "checks": "Windows 293/293。Debian 12 ネイティブビルド、ABI、インストール検証合格。CI 9/9。",
+      "sourceLabel": "固定ソースとビルドガイド",
+      "hostLabel": "ホスト接続仕様",
+      "fieldLabel": "実戦データを見る"
+    }
+  }
+}

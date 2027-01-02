@@ -24,6 +24,11 @@
     "prototype_bytes": 362,
     "selected_parameter_bytes": 7
   },
+  "policy_candidate": {
+    "version": "1.2.0-rc.8",
+    "source_commit": "54b87bbb3697c2f7c1dff782eca7a37ff90f1b5b",
+    "public_release": false
+  },
   "version": "0.3.0",
   "release": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0",
   "release_channel": "preview"

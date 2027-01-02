@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -6,7 +7,7 @@ import tempfile
 import unittest
 from reforge.rsi import better, run
 
-NATIVE = Path(__file__).resolve().parents[1] / 'native' / 'reforge'
+NATIVE = Path(os.environ.get("REFORGE_TEST_BINARY", Path(__file__).resolve().parents[1] / "native" / ("reforge.exe" if os.name == "nt" else "reforge")))
 
 class RSITests(unittest.TestCase):
     def test_result_first(self):

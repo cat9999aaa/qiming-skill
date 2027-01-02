@@ -39,8 +39,8 @@ priv fn snapshot(from:str,to:str) needs { std.sys.Fs } fails { std.sys.IoError }
     let .Dir = std.sys.Fs.lstat(from)?.kind else { fail invalid("seed must be a directory") }
     std.sys.Fs.create_dir_mode(to,448)?
     for e in std.sys.Fs.list(from)? {
-        let src=std.path.join(from,e.name)
-        let dest=std.path.join(to,e.name)
+        let src=std.path.join_in(std.path.host_flavor(),from,e.name)
+        let dest=std.path.join_in(std.path.host_flavor(),to,e.name)
         match e.kind {
             .Dir => snapshot(src,dest)?,
             .File => { let _=std.sys.Fs.copy_file(src,dest)? },
@@ -74,7 +74,7 @@ priv fn trial(s:RunSpec,base:str,goal:str,strategy:str,split:str,budget:u64) -> 
         let ws=tmp.join("work")?
         let policy=tmp.join("strategy.txt")?
         let task=tmp.join("goal.txt")?
-        snapshot(std.path.join(base,s.seed),ws)?
+        snapshot(std.path.join_in(std.path.host_flavor(),base,s.seed),ws)?
         std.sys.write_text(policy,strategy)?
         std.sys.write_text(task,goal)?
         let cmd=timed(expand(argv,ws,policy,task,split,name),ws,budget)
@@ -148,7 +148,7 @@ priv fn propose(argv:Vec<str>,base:str,feedback:str,budget:u64) -> str needs { s
 
 pub fn learn(path:str) -> str needs { std.sys.Fs,std.sys.Env,std.sys.Process } fails { std.sys.IoError,std.Malformed,std.json.Bad } {
     let absolute=std.sys.Fs.resolve(path)?
-    let base=std.path.parent(absolute) ?? "."
+    let base=std.path.parent_in(std.path.host_flavor(),absolute) ?? "."
     let s=std.json.decode<RunSpec>(std.sys.Fs.read_text(absolute)?)?
     if s.rounds<1 || !std.f64.is_finite(s.timeout) || s.timeout<=0.0 || s.timeout>18446744000.0 {fail invalid("invalid iteration or time budget")}
     let budget=(s.timeout*1000000000.0).to_u64()
@@ -158,8 +158,8 @@ pub fn learn(path:str) -> str needs { std.sys.Fs,std.sys.Env,std.sys.Process } f
         let .Some(a)=s.runners.lookup_str(k) else {fail invalid("missing model")}
         if k=="" || !argv_ok(a) {fail invalid("invalid runner")}
     }
-    let goal=std.sys.Fs.read_text(std.path.join(base,s.goal))?
-    let initial=std.sys.Fs.read_text(std.path.join(base,s.initial))?
+    let goal=std.sys.Fs.read_text(std.path.join_in(std.path.host_flavor(),base,s.goal))?
+    let initial=std.sys.Fs.read_text(std.path.join_in(std.path.host_flavor(),base,s.initial))?
     let incumbent=initial.clone()
     let scores=trial(s,base,goal,incumbent,"dev",budget)?
     let history:Vec<Entry>=[record(initial,scores)]

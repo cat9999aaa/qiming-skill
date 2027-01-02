@@ -4,6 +4,8 @@
 
 # 炼峰 · Reforge / 审批债工具箱
 
+[炼化使用说明](../native/docs/refine.md) · 原生动作策略、本地接续、历史盲测和回退。
+
 **别把完成任务变成审批流程的开发任务。**
 
 **简体中文** · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [日本語](README.ja.md)

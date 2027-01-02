@@ -20,5 +20,6 @@ sh native/tests/onboard-fixture.sh "$binary"
 "$python" native/tests/portability_parity.py "$binary"
 "$python" native/tests/locks_parity.py "$binary" "$ref"
 "$python" native/tests/reforge_parity.py "$binary" --unified
+"$python" native/tests/refine_parity.py "$binary"
 (cd native && "${BLOOD_BIN:-blood}" --db "${QIMING_BUILD_DIR:-$root/native/build}/store" test)
 "$python" -m pytest -q

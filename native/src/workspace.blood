@@ -40,7 +40,7 @@ priv fn valid_manifest(p: str) -> Option<str> needs { std.sys.Fs } {
     .Some(src.clone())
 }
 priv fn resolve(p: str) -> str needs { std.sys.Fs } { try { std.path.resolve(p)? } catch { _ => "" } }
-priv fn parent(p: str) -> str { try { std.path.parent(p)? } catch { _ => p.clone() } }
+priv fn parent(p: str) -> str { try { std.path.parent_in(std.path.host_flavor(),p)? } catch { _ => p.clone() } }
 priv fn under(p: str, base: str) -> bool {
     if p == "" || base == "" { return false }
     p == base || std.path.is_under_in(std.path.host_flavor(), p, base)
@@ -109,7 +109,7 @@ priv fn root_for(p: str, row: std.json.DocNode) -> str needs { std.sys.Fs } {
         }
     }
     if root=="" {
-        if (try { std.path.file_name(base)? } catch { _ => "" })==".qiming" { root=parent(base) } else {
+        if (try { std.path.file_name_in(std.path.host_flavor(),base)? } catch { _ => "" })==".qiming" { root=parent(base) } else {
             let .Some(roots)=row.get("roots") else { return "" }
             let items=roots.fields()
             while items.next(roots) is .Some(f) {
@@ -179,7 +179,7 @@ priv fn version(manifest: str) -> Reply needs { std.sys.Fs } {
             if commit!="" { differs=if commit=="bb41ec4ebc14fc76ce5b689a9edee4ce4140d6d0" { "false" } else { "true" } }
         }
     }
-    ok("{\"package\":$package,\"installed\":$installed,\"package_source_differs\":$differs,\"repository\":\"https://github.com/cat9999aaa/qiming-skill\"}")
+    ok("{\"native_version\":\"1.1.0\",\"package\":$package,\"installed\":$installed,\"package_source_differs\":$differs,\"repository\":\"https://github.com/cat9999aaa/qiming-skill\"}")
 }
 priv fn emit(id:str, r:Reply) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${quote(id)},\"status\":${quote(r.status)},\"result\":${r.result},\"diagnostics\":${r.diagnostics},\"changed\":[],\"run_id\":null}\n")?

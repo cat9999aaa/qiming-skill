@@ -24,7 +24,7 @@ priv fn write_new(p:str,data:str) needs {std.sys.Fs} fails {std.sys.IoError} {
     let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(p),.CreateNew,384)?
     try {std.sys.Fs.write_all(fd,data)?;std.sys.Fs.sync(fd,.Stable)?} catch {e=>{std.sys.Fs.close_quiet(fd);fail e}}
     std.sys.Fs.close(fd)?
-    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(try {std.path.parent(p)?} catch {_=>"."}))?
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(try {std.path.parent_in(std.path.host_flavor(),p)?} catch {_=>"."}))?
 }
 priv fn durable(p:str,data:str,mode:u32) needs {std.sys.Fs} fails {std.sys.IoError} {
     let f=std.sys.AtomicFile.create(p,mode)?

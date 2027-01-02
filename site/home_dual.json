@@ -76,7 +76,17 @@
     "mobileAvailable": "手机不运行此 Linux 二进制。复制下面的 Linux 安装命令，发送到自己的 Linux x86_64 / glibc 2.36+ 服务器，在服务器终端执行。",
     "mobilePreview": "手机不运行此二进制。将 Linux 服务器源码指南复制到自己的 Linux x86_64 / glibc 2.36+ 服务器。",
     "inspectWorkspace": "检查当前工作区",
-    "inspectWorkspaceHint": "在项目根目录执行。这是只读的 JSON 协议操作，不是 workspace inspect 子命令。status 为 ok 表示成功。"
+    "inspectWorkspaceHint": "在项目根目录执行。这是只读的 JSON 协议操作，不是 workspace inspect 子命令。status 为 ok 表示成功。",
+    "fieldTitle": "实战战报",
+    "fieldLead": "现场任务观察、采用率、原生验证和留出实验。成功与失败同列。",
+    "fieldUpdated": "最近汇编 · 北京时间",
+    "fieldProvenance": "匿名内部汇总（非公开逐条原始记录）；按实际证据更新，不是实时遥测。",
+    "fieldObservation": "观察",
+    "fieldVerified": "已核验",
+    "fieldPreview": "内部预览",
+    "seoTitle": "启明 × 炼峰｜Blood 原生 AI 开发工具与实战验证",
+    "seoDescription": "启明让编程 Agent 接续项目工作；炼峰审计重复工作并比较任务结果。查看 Linux 原生安装、版本、可交互示例和有证据的实战战报。",
+    "shareAlt": "启明 × 炼峰，玫红和紫色双血滴；一个原生程序，两种开发能力。"
   },
   "zh-TW": {
     "q": "啟明",
@@ -155,7 +165,17 @@
     "mobileAvailable": "手機不執行此 Linux 二進位檔。複製下方 Linux 安裝指令，傳送至自己的 Linux x86_64 / glibc 2.36+ 伺服器，於伺服器終端執行。",
     "mobilePreview": "手機不執行此二進位檔。將 Linux 原始碼指南傳送至自己的 Linux x86_64 / glibc 2.36+ 伺服器。",
     "inspectWorkspace": "檢查目前工作區",
-    "inspectWorkspaceHint": "請在專案根目錄執行。這是唯讀的 JSON 協議操作，不是 workspace inspect 子命令。status 為 ok 代表成功。"
+    "inspectWorkspaceHint": "請在專案根目錄執行。這是唯讀的 JSON 協議操作，不是 workspace inspect 子命令。status 為 ok 代表成功。",
+    "fieldTitle": "實戰戰報",
+    "fieldLead": "現場任務觀察、採用率、原生驗證與留出實驗。成功與失敗同列。",
+    "fieldUpdated": "最近彙編 · 北京時間",
+    "fieldProvenance": "匿名內部彙總（非公開逐條原始紀錄）；按實際證據更新，不是即時遙測。",
+    "fieldObservation": "觀察",
+    "fieldVerified": "已核驗",
+    "fieldPreview": "內部預覽",
+    "seoTitle": "啟明 × 煉峰｜Blood 原生 AI 開發工具與實戰驗證",
+    "seoDescription": "啟明讓程式 Agent 接續專案工作；煉峰審計重複工作並比較任務結果。查看 Linux 原生安裝、版本、互動範例與有證據的實戰戰報。",
+    "shareAlt": "啟明 × 煉峰，玫紅與紫色雙血滴；一個原生程序，兩種開發能力。"
   },
   "en": {
     "q": "Qiming",
@@ -234,7 +254,17 @@
     "mobileAvailable": "This Linux binary does not run on your phone. Copy the Linux installation command below to your own Linux x86_64 / glibc 2.36+ server and run it there.",
     "mobilePreview": "This binary does not run on your phone. Send the Linux source-build guide to your own Linux x86_64 / glibc 2.36+ server.",
     "inspectWorkspace": "Inspect this workspace",
-    "inspectWorkspaceHint": "Run at the project root. Inspect is a read-only JSON operation, not a workspace inspect subcommand. A status of ok means it worked."
+    "inspectWorkspaceHint": "Run at the project root. Inspect is a read-only JSON operation, not a workspace inspect subcommand. A status of ok means it worked.",
+    "fieldTitle": "Field reports",
+    "fieldLead": "Observed tasks, tool adoption, native installation checks and holdout experiments. Successes and misses are included.",
+    "fieldUpdated": "Last compiled · UTC+8",
+    "fieldProvenance": "Anonymized internal aggregates, not public per-task raw logs. Updated with evidence; not live telemetry.",
+    "fieldObservation": "Observed",
+    "fieldVerified": "Verified",
+    "fieldPreview": "Internal preview",
+    "seoTitle": "Qiming × Reforge | Blood-native AI development tools and field evidence",
+    "seoDescription": "Qiming resumes the coding agent’s project context. Reforge audits repeated work and compares task results. Linux native install, versions, interactive demos and measured field reports.",
+    "shareAlt": "Qiming × Reforge with rose and violet droplets; one native CLI, two development tools."
   },
   "ja": {
     "q": "啓明",
@@ -313,6 +343,16 @@
     "mobileAvailable": "スマートフォンではこの Linux バイナリは動作しません。下の Linux インストールコマンドを自身の Linux x86_64 / glibc 2.36+ サーバーへコピーし、サーバー端末で実行してください。",
     "mobilePreview": "スマートフォンではこのバイナリは動作しません。Linux のビルド手順を自身の Linux x86_64 / glibc 2.36+ サーバーへ送ってください。",
     "inspectWorkspace": "このワークスペースを確認",
-    "inspectWorkspaceHint": "プロジェクトのルートで実行してください。inspect は読み取り専用の JSON 操作です。workspace inspect というサブコマンドではありません。status が ok なら成功です。"
+    "inspectWorkspaceHint": "プロジェクトのルートで実行してください。inspect は読み取り専用の JSON 操作です。workspace inspect というサブコマンドではありません。status が ok なら成功です。",
+    "fieldTitle": "実戦レポート",
+    "fieldLead": "現場タスク観測、採用率、ネイティブ導入検証、留保実験。成功と失敗を併記。",
+    "fieldUpdated": "最終集計 · UTC+8",
+    "fieldProvenance": "匿名化済み内部集計（個別ログは非公開）。証拠に基づき更新し、リアルタイム計測ではない。",
+    "fieldObservation": "観測",
+    "fieldVerified": "検証済み",
+    "fieldPreview": "内部プレビュー",
+    "seoTitle": "啓明 × 煉峰｜Blood ネイティブ AI 開発ツールと実戦検証",
+    "seoDescription": "啓明は開発 Agent のプロジェクト作業を継続し、煉峰は重複作業を監査し結果を比較。Linux ネイティブ導入、バージョン、対話式デモ、証拠に基づく実戦レポート。",
+    "shareAlt": "啓明 × 煉峰、ローズと紫のドロップ。ひとつのネイティブ CLI、ふたつの開発能力。"
   }
 }

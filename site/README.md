@@ -41,3 +41,7 @@ The home page reuses the install/band CSS from [Blood upstream](https://github.c
 ### Native release switch
 
 Only after the verified stable Linux release artifact is available, set both `native.stable_tag` and `native.linux_install_url` in `release.json`. The URL must point to the exact tag's `install.sh` release asset. When either is absent, the homepage and start/version pages show the development preview and source-build instructions; no stable install command is emitted. `native.source_url` pins the preview source to an actual 40-character Git commit. Keep the legacy Skill version metadata separate from the native release status.
+
+### Field reports / social sharing
+
+The homepage field section and public `field-report.json` are generated directly from the anonymized aggregate `field_reports` in `battle_records.json`. Keep status (observation / verified / internal preview), scope and limitations. The compilation timestamp is not continuous telemetry. The four original 1200×630 PNGs in assets are used by Open Graph and X summary-large-image metadata, with absolute canonical-domain URLs; regenerate with `python site/make_share_images.py` only when artwork needs updating. Actual search indexing or X card cache refresh is not guaranteed. `llms.txt` lists the same official localized pages without changing crawler permissions.

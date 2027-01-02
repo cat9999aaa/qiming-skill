@@ -1,0 +1,31 @@
+# Qiming × Reforge
+
+> Blood-native developer CLI for project continuity, repeat-work audit and verified result comparisons.
+
+The public installer is the verified Linux x86_64/glibc release shown in the localized documentation. Internal previews are not released installers.
+
+## Official pages
+- [zh-CN home](https://qiming.dashen.wang/)
+- [zh-CN start](https://qiming.dashen.wang/start/)
+- [zh-CN updates](https://qiming.dashen.wang/updates/)
+- [zh-CN how](https://qiming.dashen.wang/how/)
+- [zh-CN field reports](https://qiming.dashen.wang/#field-reports)
+- [zh-TW home](https://qiming.dashen.wang/zh-TW/)
+- [zh-TW start](https://qiming.dashen.wang/zh-TW/start/)
+- [zh-TW updates](https://qiming.dashen.wang/zh-TW/updates/)
+- [zh-TW how](https://qiming.dashen.wang/zh-TW/how/)
+- [zh-TW field reports](https://qiming.dashen.wang/zh-TW/#field-reports)
+- [ja home](https://qiming.dashen.wang/ja/)
+- [ja start](https://qiming.dashen.wang/ja/start/)
+- [ja updates](https://qiming.dashen.wang/ja/updates/)
+- [ja how](https://qiming.dashen.wang/ja/how/)
+- [ja field reports](https://qiming.dashen.wang/ja/#field-reports)
+- [en home](https://qiming.dashen.wang/en/)
+- [en start](https://qiming.dashen.wang/en/start/)
+- [en updates](https://qiming.dashen.wang/en/updates/)
+- [en how](https://qiming.dashen.wang/en/how/)
+- [en field reports](https://qiming.dashen.wang/en/#field-reports)
+
+## Evidence
+- [Anonymized field report JSON](https://qiming.dashen.wang/field-report.json)
+- [Source and release history](https://github.com/cat9999aaa/qiming-skill)

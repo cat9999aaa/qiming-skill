@@ -191,6 +191,138 @@
         "ja": "中国語の全文を読む",
         "en": "Read the Chinese article"
       }
+    },
+    {
+      "slug": "shared-agent-rules",
+      "published": "2027-01-02",
+      "default_locale": "zh-CN",
+      "source": {
+        "zh-CN": "shared-agent-rules.zh-CN.md",
+        "en": "shared-agent-rules.en.md"
+      },
+      "title": {
+        "zh-CN": "让 AGENTS.md、CLAUDE.md 和 GEMINI.md 共用项目规则",
+        "zh-TW": "讓三種 Agent 入口共用專案規則",
+        "ja": "3 つのエージェントでプロジェクト規則を共有する",
+        "en": "Keep AGENTS.md, CLAUDE.md and GEMINI.md in sync"
+      },
+      "summary": {
+        "zh-CN": "用一个项目入口维护通用规则，保留各宿主的手写说明。",
+        "zh-TW": "共用專案入口並保留各宿主的手寫說明。",
+        "ja": "共通ルールを一か所にまとめ、ツール固有のメモを残します。",
+        "en": "Give shared instructions one home and keep the notes that only apply to one host."
+      },
+      "availability": {
+        "zh-CN": "简体中文与英文全文",
+        "zh-TW": "簡體中文與英文全文",
+        "ja": "本文は簡体字中国語と英語",
+        "en": "English and Simplified Chinese"
+      },
+      "read_label": {
+        "zh-CN": "阅读全文",
+        "zh-TW": "閱讀簡體中文全文",
+        "ja": "中国語の全文を読む",
+        "en": "Read in English"
+      }
+    },
+    {
+      "slug": "offline-retry-loops",
+      "published": "2027-01-02",
+      "default_locale": "zh-CN",
+      "source": {
+        "zh-CN": "offline-retry-loops.zh-CN.md",
+        "en": "offline-retry-loops.en.md"
+      },
+      "title": {
+        "zh-CN": "离线识别编程 Agent 的重复失败",
+        "zh-TW": "離線找出程式 Agent 的重複失敗",
+        "ja": "同じエラーの繰り返しをオフラインで調べる",
+        "en": "Detect a coding agent retry loop offline"
+      },
+      "summary": {
+        "zh-CN": "两条合成事件即可测试炼峰的模型建议。",
+        "zh-TW": "用兩筆模擬事件測試煉峰的模型建議。",
+        "ja": "模擬イベント 2 件を使って切り替えの提案を確認します。",
+        "en": "Use two synthetic records to check when Reforge suggests another model."
+      },
+      "availability": {
+        "zh-CN": "简体中文与英文全文",
+        "zh-TW": "簡體中文與英文全文",
+        "ja": "本文は簡体字中国語と英語",
+        "en": "English and Simplified Chinese"
+      },
+      "read_label": {
+        "zh-CN": "阅读全文",
+        "zh-TW": "閱讀簡體中文全文",
+        "ja": "中国語の全文を読む",
+        "en": "Read in English"
+      }
+    },
+    {
+      "slug": "native-startup-measurement",
+      "published": "2027-01-02",
+      "default_locale": "zh-CN",
+      "source": {
+        "zh-CN": "native-startup-measurement.zh-CN.md",
+        "en": "native-startup-measurement.en.md"
+      },
+      "title": {
+        "zh-CN": "如何看懂原生 CLI 冷启动实测",
+        "zh-TW": "怎麼解讀原生 CLI 的啟動時間",
+        "ja": "ネイティブ CLI の起動時間を読み解く",
+        "en": "How to read native CLI startup benchmarks"
+      },
+      "summary": {
+        "zh-CN": "同一工作区的 11 对进程对照，能说明什么？",
+        "zh-TW": "同一工作區的 11 對程序測量可以說明什麼？",
+        "ja": "同じ作業領域で比較した 11 組の測定範囲を確認します。",
+        "en": "Read 11 paired runs on the same workspace and see where the comparison ends."
+      },
+      "availability": {
+        "zh-CN": "简体中文与英文全文",
+        "zh-TW": "簡體中文與英文全文",
+        "ja": "本文は簡体字中国語と英語",
+        "en": "English and Simplified Chinese"
+      },
+      "read_label": {
+        "zh-CN": "阅读全文",
+        "zh-TW": "閱讀簡體中文全文",
+        "ja": "中国語の全文を読む",
+        "en": "Read in English"
+      }
+    },
+    {
+      "slug": "protect-edited-rules",
+      "published": "2027-01-02",
+      "default_locale": "zh-CN",
+      "source": {
+        "zh-CN": "protect-edited-rules.zh-CN.md",
+        "en": "protect-edited-rules.en.md"
+      },
+      "title": {
+        "zh-CN": "遇到 WRITE_CONFLICT，怎样保留手改的项目规则",
+        "zh-TW": "遇到 WRITE_CONFLICT 時如何保留手寫規則",
+        "ja": "WRITE_CONFLICT で手書きのルールを保護する",
+        "en": "Preserve hand-edited rules after WRITE_CONFLICT"
+      },
+      "summary": {
+        "zh-CN": "区分受管理的片段和手写内容，安全核对文件变化。",
+        "zh-TW": "區分受管理的區段和手寫內容，安全核對檔案變更。",
+        "ja": "自動管理の範囲と手書きのメモを区別します。",
+        "en": "Separate generated regions from handwritten text and inspect the change before retrying."
+      },
+      "availability": {
+        "zh-CN": "简体中文与英文全文",
+        "zh-TW": "簡體中文與英文全文",
+        "ja": "本文は簡体字中国語と英語",
+        "en": "English and Simplified Chinese"
+      },
+      "read_label": {
+        "zh-CN": "阅读全文",
+        "zh-TW": "閱讀簡體中文全文",
+        "ja": "中国語の全文を読む",
+        "en": "Read in English"
+      }
     }
   ]
 }

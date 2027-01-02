@@ -1,5 +1,7 @@
 # Qiming + Reforge
 
+The candidate exposes a [JSON Lines protocol and examples](native/docs/loop.md). Use `qiming reforge loop info` to negotiate and `qiming reforge loop insights` to inspect repeated errors and feedback. Community interfaces run separately. No UI ships with the engine.
+
 <img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
 
 Give coding agents **continuity** without repeated context. **Measure development outcomes**, find repeated failures, and recommend what to try next.

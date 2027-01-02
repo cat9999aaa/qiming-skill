@@ -51,7 +51,10 @@ priv fn tag_cmp(a:TagVersion,b:TagVersion)->i64 {
 }
 priv fn rel_diag(code:str,msg:str,hint:str)->str { "[{\"code\":${quote(code)},\"message\":${quote(msg)},\"hint\":${quote(hint)}}]" }
 priv fn fetch_listing() -> Option<str> needs {std.sys.Process} {
-    let c=std.sys.argv_command(["/usr/bin/curl","-q","--proto","=https","--fail","--silent","--max-time","10","--max-filesize","2000000","--header","Accept: application/vnd.github+json","--user-agent","qiming-update-check",release_source()])
+    // Absolute system paths only. Never resolve curl using the project PATH.
+    let win="C:\\Windows\\System32\\curl.exe"
+    let curl=if std.path.is_abs_in(std.path.host_flavor(),win){win.clone()}else{"/usr/bin/curl"}
+    let c=std.sys.argv_command([move curl,"-q","--proto","=https","--fail","--silent","--max-time","10","--max-filesize","2000000","--header","Accept: application/vnd.github+json","--user-agent","qiming-update-check",release_source()])
     c.timeout_ns=11000000000;c.stdout=.Capture;c.stderr=.Null
     let result=try{std.sys.Process.run_status(c)?}catch{_=>{return .None}}
     if !(result.status is .Code(0)) || result.stdout.len()>2000000{return .None}
@@ -59,12 +62,12 @@ priv fn fetch_listing() -> Option<str> needs {std.sys.Process} {
 }
 priv fn release_compare(local:std.json.DocNode,channel:str,listing:Option<str>,now:str)->Reply{
     let .Some(pkg)=local.get("package") else {return invalid("Missing package metadata")}
-    let usechan=if channel==""{field(pkg,"release_channel") ?? "stable"}else{channel.clone()}
+    let usechan=if channel==""{"stable"}else{channel.clone()}
     if usechan!="stable" && usechan!="preview"{return invalid("channel must be stable or preview")}
     let .Some(inst)=local.get("installed") else{return invalid("Missing installed package metadata")}
-    let current=if inst.is_object(){raw(inst,"version","null")}else{raw(pkg,"version","null")}
-    let cv=if inst.is_object(){field(inst,"version") ?? ""}else{field(pkg,"version") ?? ""}
-    let next="Get the official package, review upgrade_preview, then apply the exact reviewed upgrade under user authorization."
+    let cv=field(local,"native_version") ?? ""
+    let current=if tag_version(cv) is .Some(_){quote(cv)}else{"null"}
+    let next="Keep the current executable until a newer eligible native release is verified."
     let available="null";let cmp="unknown";let diagnostics="[]";let latest="null"
     let text=listing ?? "";let normalized=try{let _=std.json.Doc.parse(text)?;text.clone()}catch{_=>"null"}
     let doc=try{std.json.Doc.parse(normalized)?}catch{_=>{return invalid("Invalid response")}}
@@ -82,17 +85,18 @@ priv fn release_compare(local:std.json.DocNode,channel:str,listing:Option<str>,n
             if field(row,"html_url")!=.Some(url.clone()){continue}
             if best!="" {let .Some(prev)=tag_version(best) else{continue};if tag_cmp(v,prev)<=0{continue}}
             best=tag.clone()
-            data="{\"version\":${quote(std.text.strip_prefix(tag,"v") ?? tag.clone())},\"tag\":${quote(tag)},\"release_url\":${quote(url)},\"prerelease\":${if preflag{"true"}else{"false"}},\"published_at\":${raw(row,"published_at","null")}}"
+            data="{\"version\":${quote(std.text.strip_prefix(tag,"v") ?? tag.clone())},\"tag\":${quote(tag)},\"release_url\":${quote(url)},\"prerelease\":${if preflag || v.pre.len()>0 {"true"}else{"false"}},\"summary\":${quote(notice_summaries(row))},\"published_at\":${raw(row,"published_at","null")}}"
         }
         if best==""{diagnostics=rel_diag("NO_ELIGIBLE_RELEASE","No eligible published release found in this channel.","Try --channel preview to include prereleases, or inspect the official releases page.")}
         else{latest=data.clone()
             if tag_version(cv) is .Some(cur){if tag_version(best) is .Some(win){
                 let ord=tag_cmp(win,cur);available=if ord>0{"true"}else{"false"};cmp=if ord>0{"update_available"}else if ord==0{"current"}else{"ahead"}
-                if ord<=0{next="No newer eligible release found in the checked listing; retain the installed instance and local rules."}
-            }}else{diagnostics=rel_diag("LOCAL_VERSION_UNKNOWN","Installed version is unknown; compare release and source metadata manually.","Run version with the authoritative workspace manifest; do not reinitialize the project.")}
+                if ord>0{next="Review the official native release and checksums. Workspace upgrades are separate."}
+                else{next="No newer eligible release found in the checked listing. Keep the current executable."}
+            }}else{diagnostics=rel_diag("LOCAL_VERSION_UNKNOWN","Native version is unknown.","Check the executable with --version.")}
         }
     }
-    let val="{\"package\":${pkg.encode()},\"installed\":${inst.encode()},\"package_source_differs\":${raw(local,"package_source_differs","null")},\"repository\":${raw(local,"repository","null")},\"current_version\":$current,\"channel\":${quote(usechan)},\"latest\":$latest,\"update_available\":$available,\"comparison\":${quote(cmp)},\"checked_at\":${quote(now)},\"source\":${quote(release_source())},\"coverage\":\"up to 100 most recent official releases\",\"next_steps\":[${quote(next)}]}"
+    let val="{\"package\":${pkg.encode()},\"installed\":${inst.encode()},\"package_source_differs\":${raw(local,"package_source_differs","null")},\"repository\":${raw(local,"repository","null")},\"native_version\":$current,\"current_version\":$current,\"workspace_status\":${raw(local,"workspace_status","null")},\"channel\":${quote(usechan)},\"latest\":$latest,\"update_available\":$available,\"comparison\":${quote(cmp)},\"checked_at\":${quote(now)},\"source\":${quote(release_source())},\"coverage\":\"up to 100 most recent official releases\",\"next_steps\":[${quote(next)}]}"
     Reply{code:0,status:if diagnostics=="[]"{"ok"}else{"ok_with_warnings"},result:move val,diagnostics:move diagnostics}
 }
 priv fn check_update_native(manifest:str,channel:str)->Reply needs {std.sys.Fs,std.sys.Clock,std.sys.Process}{
@@ -100,6 +104,13 @@ priv fn check_update_native(manifest:str,channel:str)->Reply needs {std.sys.Fs,s
     if channel!="" && channel!="stable" && channel!="preview"{return invalid("channel must be stable or preview")}
     let doc=try{std.json.Doc.parse(r.result)?}catch{_=>{return invalid("Invalid local package metadata")}}
     release_compare(doc.root(),channel,fetch_listing(),std.time.format_rfc3339(std.sys.Clock.wall()))
+}
+
+priv fn workspace_version_status(seed:str,native:str)->str {
+    let .Some(a)=tag_version(seed) else {return "unknown"}
+    let .Some(b)=tag_version(native) else {return "unknown"}
+    let cmp=tag_cmp(a,b)
+    if cmp==0 {"matched"} else if cmp<0 {"workspace_older_than_binary"} else {"workspace_newer_than_binary"}
 }
 
 priv fn checked_tag_order(a:str,b:str)->i64 {let .Some(x)=tag_version(a) else {return -9};let .Some(y)=tag_version(b) else{return -9};tag_cmp(x,y)}
@@ -113,7 +124,7 @@ test "version precedence and invalid release tags" {
     for bad in ["legacy","1.2","01.2.3","1.2.3-01","v1.2.3<script>","1٢.0.0","1.2٢.0","1.0.0+.","1.0.0-","1.2.3+a+b"] {assert(tag_version(bad) is .None)}
 }
 test "read-only official release discovery never marks a failed check current" {
-    let local=std.json.Doc.parse("{\"package\":{\"version\":\"1.0.0\",\"release_channel\":\"stable\"},\"installed\":null}")?
+    let local=std.json.Doc.parse("{\"native_version\":\"1.0.0\",\"package\":{\"version\":\"0.3.0\",\"release_channel\":\"preview\"},\"installed\":null}")?
     let row="{\"tag_name\":\"v2.0.0\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/cat9999aaa/qiming-skill/releases/tag/v2.0.0\"}"
     let good=release_compare(local.root(),"stable",.Some("[$row]"),"2027")
     assert(good.status=="ok" && good.result.contains("\"update_available\":true"))
@@ -127,4 +138,33 @@ test "read-only official release discovery never marks a failed check current" {
     let hidden="{\"tag_name\":\"v2.0.1-pre\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/cat9999aaa/qiming-skill/releases/tag/v2.0.1-pre\"}"
     assert(release_compare(local.root(),"stable",.Some("[$hidden]"),"now").diagnostics.contains("NO_ELIGIBLE_RELEASE"))
     assert(release_compare(local.root(),"preview",.Some("[$hidden]"),"now").result.contains("\"update_available\":true"))
+    assert(release_compare(local.root(),"preview",.Some("[$hidden]"),"now").result.contains("\"prerelease\":true"))
+}
+
+test "native version governs update checks regardless of workspace and seed channel" {
+    let row="{\"tag_name\":\"v1.0.1\",\"draft\":false,\"prerelease\":false,\"html_url\":\"${release_base()}v1.0.1\"}"
+    let pre="{\"tag_name\":\"v2.0.0-rc.3\",\"draft\":false,\"prerelease\":false,\"html_url\":\"${release_base()}v2.0.0-rc.3\"}"
+    let flagged="{\"tag_name\":\"v3.0.0\",\"draft\":false,\"prerelease\":true,\"html_url\":\"${release_base()}v3.0.0\"}"
+    let draft="{\"tag_name\":\"v4.0.0\",\"draft\":true,\"prerelease\":false,\"html_url\":\"${release_base()}v4.0.0\"}"
+    let fixture="[$row,$pre,$flagged,$draft]"
+    for inst in ["null","{\"version\":\"0.1.0-dev\"}","{\"version\":\"9.0.0\"}"] {
+        for v in ["1.0.0","1.0.1","1.1.0","1.2.0-rc.10","unknown"] {
+            let local=std.json.Doc.parse("{\"native_version\":\"$v\",\"package\":{\"version\":\"0.3.0\",\"release_channel\":\"preview\"},\"installed\":$inst}")?
+            let r=release_compare(local.root(),"",.Some(fixture.clone()),"now")
+            let want=if v=="1.0.0" {"update_available"} else if v=="1.0.1" {"current"} else if v=="unknown" {"unknown"} else {"ahead"}
+            assert r.result.contains("\"comparison\":\"$want\"")
+            assert r.result.contains("\"channel\":\"stable\"") && r.result.contains("\"tag\":\"v1.0.1\"")
+            let flag=if v=="1.0.0" {"true"} else if v=="unknown" {"null"} else {"false"}
+            assert r.result.contains("\"update_available\":$flag")
+            let preview=release_compare(local.root(),"preview",.Some(fixture.clone()),"now")
+            assert preview.result.contains("\"tag\":\"v3.0.0\"")
+        }
+    }
+    let legacy=std.json.Doc.parse("{\"package\":{\"version\":\"0.3.0\"},\"installed\":null}")?
+    let r=release_compare(legacy.root(),"stable",.Some(fixture.clone()),"now")
+    assert r.result.contains("\"update_available\":null") && r.diagnostics.contains("LOCAL_VERSION_UNKNOWN")
+    assert workspace_version_status("1.0.0","1.0.0+build")=="matched"
+    assert workspace_version_status("1.0.0","1.0.0-rc.1")=="workspace_newer_than_binary"
+    assert workspace_version_status("0.1.0-dev","1.0.0")=="workspace_older_than_binary"
+    assert workspace_version_status("legacy","1.0.0")=="unknown"
 }

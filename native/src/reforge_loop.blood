@@ -50,7 +50,7 @@ priv fn pack_at(mut db:bsqlite.Database,c:LoopConfig,key:str)->Option<LocalPolic
     if key=="" || lhash(body)!=key {return .None}
     let decoded:Option<LocalPolicy>=try std.json.decode<LocalPolicy>(body)
     let .Some(p)=decoded else{return .None}
-    if p.abi!="match_root/1" || p.engine!=c.engine || p.scope!=c.scope || p.weights.len()<2 || p.weights.len()>6 || p.weights[0]<0{return .None}
+    if p.abi!="match_root/1" || !proof_digest(p.engine) || p.scope!=c.scope || p.weights.len()<2 || p.weights.len()>6 || p.weights[0]<0{return .None}
     for x in p.weights{if x< -16 || x>16{return .None}}
     .Some(move p)
 }
@@ -69,9 +69,9 @@ priv fn head_at(mut db:bsqlite.Database,c:LoopConfig)->ActivePack needs {std.sys
     }
     try {std.json.decode<ActivePack>(raw)?} catch {_=>{fail bsqlite.Error.Corrupt}}
 }
-priv fn describe_pack(h:ActivePack,p:LocalPolicy,pending:u64)->str {
+priv fn describe_pack(c:LoopConfig,h:ActivePack,p:LocalPolicy,pending:u64)->str {
     let policy=lhash(std.json.encode(p.weights))
-    "{\"engine\":${lq(p.engine)},\"policy\":\"$policy\",\"reward\":${lq(lhash(p.reward))},\"pack\":${lq(h.active)},\"epoch\":${h.epoch},\"eligible\":$pending,\"required\":16}"
+    "{\"engine\":${lq(c.engine)},\"pack_engine\":${lq(p.engine)},\"policy\":\"$policy\",\"reward\":${lq(lhash(p.reward))},\"pack\":${lq(h.active)},\"epoch\":${h.epoch},\"eligible\":$pending,\"required\":16}"
 }
 
 priv fn loop_store(c:LoopConfig,cmd:str,rows:Vec<str>)->str needs {std.sys.Fs,std.sys.Clock} fails {bsqlite.Error} {
@@ -88,6 +88,15 @@ priv fn loop_store(c:LoopConfig,cmd:str,rows:Vec<str>)->str needs {std.sys.Fs,st
         output.push(backfill_one(mut db,c,rows[0])?)
     }else if cmd=="outcomes"{
         output.push(outcome_stats(mut db,c)?)
+    }else if cmd=="insights"{
+        output.push(tool_patterns(mut db,c)?)
+    }else if cmd=="evidence" && rows.len()==1 {
+        let node=std.json.Value.parse(rows[0]) ?? std.json.Value.Null
+        let task=str_field(node,"task");let uid=str_field(node,"uid")
+        if !opaque(task)|| !opaque(uid){fail bsqlite.Error.Usage}
+        let answer=fetch(mut db,c,"event",local_pair(native_job(c,task),uid))?
+        if answer==""{fail bsqlite.Error.NotFound}
+        output.push(answer.clone())
     }else if cmd=="last"{
         let event=fetch(mut db,c,"state","last")?
         output.push(if event==""{"null"}else{fetch(mut db,c,"event",event)?})
@@ -104,7 +113,7 @@ priv fn loop_store(c:LoopConfig,cmd:str,rows:Vec<str>)->str needs {std.sys.Fs,st
         let h=head_at(mut db,c)?
         if cmd=="rollback"{h=new_head(mut db,c,h.previous,"",h.epoch+1,"rollback")?}
         let .Some(p)=pack_at(mut db,c,h.active)? else{fail bsqlite.Error.Corrupt}
-        output.push(describe_pack(h,p,items(mut db,c,"pending")?.len()))
+        output.push(describe_pack(c,h,p,items(mut db,c,"pending")?.len()))
     }else if cmd=="run" || cmd=="verify" || cmd=="codex"{
         let added:u64=0
         for row in rows {
@@ -115,7 +124,7 @@ priv fn loop_store(c:LoopConfig,cmd:str,rows:Vec<str>)->str needs {std.sys.Fs,st
         if cmd=="codex" {
             let h=head_at(mut db,c)?
             let .Some(p)=pack_at(mut db,c,h.active)? else{fail bsqlite.Error.Corrupt}
-            let live=describe_pack(h,p,items(mut db,c,"pending")?.len())
+            let live=describe_pack(c,h,p,items(mut db,c,"pending")?.len())
             output.push("{\"observed\":${rows.len()},\"added\":$added,\"active\":$live}")
         }
     }else{fail bsqlite.Error.Usage}
@@ -225,6 +234,10 @@ priv fn legacy_read(c:LoopConfig)->str needs {std.sys.Fs} fails {bsqlite.Error} 
 
 priv fn loop_cli(argv:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Process,std.sys.Stdio} fails {std.sys.IoError,std.Malformed} {
     let cmd=if argv.len()>1{argv[1].clone()}else{"start"}
+    if cmd=="info" && argv.len()==2 {
+        std.sys.Stdio.write_out("{\"protocols\":[\"qiming.event/1\"],\"policy_abi\":\"match_root/1\",\"max_line_bytes\":4194304,\"kinds\":[\"input\",\"tool\",\"delivery\",\"feedback\"]}\n")?
+        return 0
+    }
     let dir=std.sys.Env.var_non_empty("USERPROFILE") ?? std.sys.Env.var_non_empty("HOME") ?? ""
     let home=std.path.join(std.path.join(dir,".qiming"),"refinement")
     let client="codex";let machine="local";let scope="default";let model="";let plan=""
@@ -242,7 +255,7 @@ priv fn loop_cli(argv:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Env,std.sys.Clock,
         i+=2
     }
     if dir=="" && !argv.contains("--home") && cmd!="demo"{return 2}
-    if !opaque(machine)|| !opaque(scope) || !("codex|opencode|orca".split("|").contains(client)) || home=="" ||home.starts_with("\\\\")||home.starts_with("//"){return 2}
+    if !opaque(machine)|| !opaque(scope) || !opaque(client) || home=="" ||home.starts_with("\\\\")||home.starts_with("//"){return 2}
     let bytes=std.sys.Fs.read(std.sys.Process.self_path()?)?
     let engine=std.enc.hex_32(std.crypto.sha256(bytes.view_of()))
     let config=LoopConfig{home:home.clone(),scope:scope.clone(),client:client.clone(),machine:machine.clone(),model:move model,plan:move plan,engine:move engine}
@@ -262,7 +275,7 @@ priv fn loop_cli(argv:Vec<str>)->u8 needs {std.sys.Fs,std.sys.Env,std.sys.Clock,
         let st=std.sys.Fs.lstat(file)?
         if !(st.kind is .File) || st.nlink!=1{return 2}
     }
-    if cmd=="protect" || cmd=="resume" {return local_call(config,cmd,[input("-")?])?}
+    if cmd=="protect" || cmd=="evidence" || cmd=="resume" {return local_call(config,cmd,[input("-")?])?}
     if cmd=="legacy" {
         let result=try{legacy_read(config)?}catch{e=>{std.sys.Stdio.eprintln("Legacy inbox unavailable: $e");return 3}}
         std.sys.Stdio.write_out(result)?

@@ -277,3 +277,8 @@ body{background-image:none}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
 .brand img{image-rendering:auto;filter:none}.dual-credits{border-top:1px solid #494451;margin-top:30px;padding-top:24px;display:grid;grid-template-columns:1fr 1.25fr;gap:32px}.dual-credits h3{margin:0 0 8px}.dual-credits p{color:#C9C3D2;margin:8px 0}.dual-credits a{font-size:13px;color:#C4B5FD}.dual-credits a:hover{text-decoration:underline}@media(max-width:580px){.dual-credits{grid-template-columns:1fr;gap:20px}}
+
+.community{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 18px;margin:24px 0;font:13px/1.6 var(--mono)}
+.community p{flex-basis:100%;margin:0}
+.community a{color:inherit;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.community a:hover{color:var(--accent)}

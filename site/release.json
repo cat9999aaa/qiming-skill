@@ -12,5 +12,13 @@
     "linux_binary_sha256": "c9ff345641700fd3b84153f954c0a0c69be67372b63b525a594fe5de6f757fe1",
     "installer_sha256": "9de3bf74ec5438a9a51a3e26bd5c222bcd779fca78e710a653d6b3536804fea9",
     "linux_glibc_min": "2.36"
+  },
+  "development": {
+    "version": "1.1.0",
+    "public_release": false
+  },
+  "policy_candidate": {
+    "version": "1.2.0-rc.10",
+    "public_release": false
   }
 }

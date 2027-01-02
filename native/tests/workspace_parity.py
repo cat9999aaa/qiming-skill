@@ -3,6 +3,10 @@
 import json, pathlib, subprocess, sys, tempfile, hashlib, datetime
 NATIVE = str(pathlib.Path(sys.argv[1]).resolve())
 ORACLE = str(pathlib.Path(sys.argv[2]).resolve())
+VERSION = (pathlib.Path(__file__).parents[1] / "VERSION").read_text().strip()
+LEGACY = json.loads((pathlib.Path(ORACLE).parents[1] / "assets/contracts/version.json").read_bytes())
+sys.path.insert(0, str(pathlib.Path(ORACLE).parent))
+from qiming_core.updates import version_key
 passed = 0
 def run(cmd, cwd, stdin=None):
     p = subprocess.run(cmd, cwd=cwd, input=stdin, text=True, capture_output=True)
@@ -12,9 +16,24 @@ def compare(args, cwd, stdin=None):
     global passed
     expect = run([sys.executable, ORACLE, *args],cwd,stdin)
     got = run([NATIVE, *args],cwd,stdin)
-    if "native_version" in (got[1].get("result") or {}):
-        version = got[1]["result"].pop("native_version")
-        assert version == (pathlib.Path(__file__).parents[1] / "VERSION").read_text().strip()
+    if args[0] == "version" or (stdin and '"version"' in stdin and json.loads(stdin).get("op") == "version"):
+        # The oracle reports its Python seed as its own package. Keep all
+        # installed workspace fields and the envelope under exact comparison.
+        data = expect[1]["result"]
+        assert expect[0] == 0 and data["package"] == LEGACY
+        installed = data["installed"]
+        state = "not_selected"
+        if installed is not None:
+            assert installed["version"] == LEGACY["version"] and installed["commit"] == LEGACY["commit"]
+            assert data["package_source_differs"] is False
+            seed, current = version_key(installed["version"]), version_key(VERSION)
+            state = ("workspace_older_than_binary" if seed < current else
+                     "workspace_newer_than_binary" if seed > current else "matched")
+        else:
+            assert data["package_source_differs"] is None
+        data.update(native_version=VERSION, workspace_status=state, package_source_differs=None,
+                    package=dict(version=VERSION, commit=None, commit_kind="builtin-native",
+                                 release=None, release_channel="stable"))
     if stdin and '"scan"' in stdin:
         for obj in [expect[1], got[1]]:
             for obs in (obj.get('result') or {}).get('observations',[]):
@@ -38,20 +57,23 @@ with tempfile.TemporaryDirectory() as t:
     assert m.exists() and foreign.exists()
     nested=a/'nested';nested.mkdir();(nested/'.git').mkdir(); child=a/'src';child.mkdir()
     reqfile=t/'一次请求.json';reqfile.write_text(req('inspect',{'start_dir':str(child)}))
+    before=fp(a)
+    for c in (t,a,child,b,nested): compare(['version'],c)
+    for mp in (m,foreign): compare(['version','--workspace-manifest',str(mp)],t)
+    compare(['--stdin'],t,req('version',{},m))
+    assert before==fp(a)
+    print(f'{passed} version protocol comparisons passed', flush=True)
     # Fixtures under a registered root: directories, a Unicode pathname, regular file, symlink, hidden/excluded root.
     f=child/'札記.txt';f.write_text('測試✓')
     (child/'alias').symlink_to(f)
     (child/'forward').mkdir();(child/'forward'/'x').write_text("x")
     before=fp(a)
-    for c in (t,a,child,b,nested): compare(['version'],c)
-    for mp in (m,foreign): compare(['version','--workspace-manifest',str(mp)],t)
     for p in (t,a,child,b,nested):
         compare(['--stdin'],t,req('inspect',{'start_dir':str(p)}))
         compare(['--stdin'],t,req('scope_check',{'start_dir':str(p)},m))
     compare(['--request',str(reqfile)],t)
     for opts in ({'start_dir':str(child),'explicit_manifest':str(foreign)}, {'start_dir':str(child),'boundary':str(b)}, {'start_dir':str(child),'explicit_manifest':str(t/'missing')}):
         compare(['--stdin'],t,req('inspect',opts))
-    compare(['--stdin'],t,req('version',{},m))
     for r in ['{}','{','[]',req('misspelled',{})]: compare(['--stdin'],t,r)
     for caps in ([], [{'name':'file_read','available':True},{'name':'file_write','available':False}],
                  [{'name':k,'available':True,'evidence_ref':'audit.log'} for k in ('file_read','file_write','controlled_write','format_recognition','tool_invocation','behavior')],

@@ -1,4 +1,50 @@
 namespace qiming_native.workspace
+// The public records table remains interoperable. The versioned projection
+// contains only mapped search fields. File bodies and relations stay at source.
+priv fn index_context(ms:str,ps:str)->str {
+    digest("search-v1:${digest(ms)}:${digest(ps)}")
+}
+priv fn index_key(collection:str,alias:str,path:str,hash:str)->str {
+    let parts:Vec<str>=[collection.clone(),alias.clone(),path.clone(),hash.clone()]
+    std.json.encode(parts)
+}
+priv fn index_projection(row:std.json.DocNode)->str {
+    let fields:Vec<str>=[]
+    for k in ["id","scope","type","name","summary","category","lifecycle","review_after"] {
+        if row.get(k) is .Some(value) {
+            if !value.is_str() && !value.is_null() {return ""}
+            fields.push("${quote(k)}:${value.encode()}")
+        }
+    }
+    "{${std.text.join(fields,",")}}"
+}
+priv fn index_cell(row:bsqlite.OutRow,i:u64)->str fails {bsqlite.Error} {
+    if i>=row.vals.len(){fail bsqlite.Error.Corrupt}
+    match row.vals[i] {
+        .Text(b)=>try{std.text.from_utf8(b.clone())?}catch{_=>{fail bsqlite.Error.Corrupt}},
+        _=>fail bsqlite.Error.Corrupt
+    }
+}
+priv fn read_projection(path:str,context:str)->Map<str,str> needs {std.sys.Fs} fails {bsqlite.Error} {
+    let db=bsqlite.Database.open(path)?
+    defer bsqlite.Database.close(move db)
+    let args:Vec<bsqlite.OwnedVal>=[.Text(std.bytes.of_str(context))]
+    let rows=db.query_params("SELECT metadata,checksum FROM search_v1 WHERE binding=?",args.view_of())?
+    if rows.rows.len()!=1 {return Map.new()}
+    let data=index_cell(rows.rows[0],0)?
+    if digest("$context\n$data")!=index_cell(rows.rows[0],1)? {return Map.new()}
+    try{std.json.decode<Map<str,str>>(data)?}catch{_=>Map.new()}
+}
+priv fn search_index(base:str,profile:std.json.DocNode,context:str)->Map<str,str> needs {std.sys.Fs} {
+    let rel="index.sqlite"
+    if profile.get("retrieval") is .Some(cfg){rel=field(cfg,"index_path") ?? "index.sqlite"}
+    let path=control_file(base,rel)
+    if path=="" {return Map.new()}
+    let info=try{std.sys.Fs.lstat(path)?}catch{_=>{return Map.new()}}
+    if !(info.kind is .File) || info.len>33554432 {return Map.new()}
+    try{read_projection(path,context)?}catch{_=>Map.new()}
+}
+
 // Stage a complete interoperable SQLite database; replace the derived index only
 // after a successful commit and durable 0600 write. No production files are used.
 priv fn db_field(row:std.json.DocNode,key:str)->bsqlite.OwnedVal {
@@ -9,19 +55,30 @@ priv fn db_field(row:std.json.DocNode,key:str)->bsqlite.OwnedVal {
     }
     .Null
 }
-priv fn populate_index(path:str,rows:std.json.DocNode) needs {std.sys.Fs} fails {bsqlite.Error} {
+priv fn populate_index(path:str,rows:std.json.DocNode,context:str) needs {std.sys.Fs} fails {bsqlite.Error} {
     let db=bsqlite.Database.open_rw(path)?
     defer bsqlite.Database.close(move db)
     let _=db.exec("CREATE TABLE records (workspace_id TEXT, id TEXT, collection_id TEXT, root TEXT, path TEXT, scope TEXT, type TEXT, name TEXT, summary TEXT, fingerprint TEXT)")?
+    let _=db.exec("CREATE TABLE search_v1 (binding TEXT, metadata TEXT, checksum TEXT)")?
     let _=db.exec("BEGIN")?
+    let cached:Map<str,str>=Map.new()
     for i in 0..rows.len(){
         let .Some(r)=rows.at(i) else{continue};let .Some(loc)=r.get("record_locator") else{continue}
         let vals:Vec<bsqlite.OwnedVal>=[db_field(r,"workspace_id"),db_field(r,"id"),db_field(loc,"collection"),db_field(loc,"root"),db_field(loc,"path"),db_field(r,"scope"),db_field(r,"type"),db_field(r,"name"),db_field(r,"summary"),db_field(r,"sha256")]
         let _=db.exec_params("INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",vals.view_of())?
+        let data=index_projection(r)
+        if data==""{continue}
+        let key=index_key(field(loc,"collection") ?? "",field(loc,"root") ?? "",field(loc,"path") ?? "",field(r,"sha256") ?? "")
+        cached.insert(move key,move data)
     }
+    // One checksummed batch avoids an additional SQLite statement per file.
+    let batch=std.json.encode(cached)
+    let seal=digest("$context\n$batch")
+    let entry:Vec<bsqlite.OwnedVal>=[.Text(std.bytes.of_str(context)),.Text(std.bytes.of_str(batch)),.Text(std.bytes.of_str(seal))]
+    let _=db.exec_params("INSERT INTO search_v1 VALUES (?, ?, ?)",entry.view_of())?
     let _=db.exec("COMMIT")?
 }
-priv fn material_index(dest:str,rows:std.json.DocNode)->bool needs {std.sys.Fs,std.sys.Random} {
+priv fn material_index(dest:str,rows:std.json.DocNode,context:str)->bool needs {std.sys.Fs,std.sys.Random} {
     let base=parent(dest)
     if !(try {std.sys.Fs.make_dir_all(base)?;true}catch{_=>false}){return false}
     let id=try{std.Uuid.v4()?.text()}catch{_=>{return false}}
@@ -29,7 +86,7 @@ priv fn material_index(dest:str,rows:std.json.DocNode)->bool needs {std.sys.Fs,s
     if !(try {std.sys.Fs.create_dir_mode(tmp,448)?;true}catch{_=>false}){return false}
     defer {try{std.sys.Fs.remove_tree(tmp)?} catch{_=>{}}}
     let staged=std.path.join(tmp,"records.sqlite")
-    if !(try{populate_index(staged,rows)?;true}catch{_=>false}){return false}
+    if !(try{populate_index(staged,rows,context)?;true}catch{_=>false}){return false}
     let bytes=try{std.sys.Fs.read(staged)?}catch{_=>{return false}}
     let f=try{std.sys.AtomicFile.create(dest,384)?}catch{_=>{return false}}
     try{f.write_all(bytes)?}catch{_=>{f.abort();return false}}
@@ -54,7 +111,9 @@ priv fn index_run(id:str,manifest:str,args:std.json.DocNode)->(u8,str) needs {st
     let sd=try{std.json.Doc.parse(q.result)?}catch{_=>{return idx_reply(id,invalid("Invalid derived metadata"),"[]")}}
     let r=sd.root()
     let .Some(rows)=r.get("rows") else{return idx_reply(id,invalid("Invalid derived metadata"),"[]")}
-    if !material_index(dest,rows){return idx_reply(id,problem("IO_ERROR","Unable to rebuild SQLite index; existing index not replaced"),"[]")}
+    let context=index_context(ms,ps)
+    if field(r,"index_context")!=.Some(context.clone()){return idx_reply(id,invalid("Index configuration changed during rebuild"),"[]")}
+    if !material_index(dest,rows,context){return idx_reply(id,problem("IO_ERROR","Unable to rebuild SQLite index; existing index not replaced"),"[]")}
     let result="{\"index_ref\":${quote(dest)},\"source_set_fingerprint\":${raw(r,"snapshot","null")},\"coverage\":${raw(r,"coverage","{}")}}"
     let changed="[{\"path\":${quote(dest)},\"action\":\"replaced-derived-index\"}]"
     idx_reply(id,Reply{code:q.code,status:q.status.clone(),result:move result,diagnostics:q.diagnostics.clone()},changed)

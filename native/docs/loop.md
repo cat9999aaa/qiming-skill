@@ -11,6 +11,75 @@ The isolated demo exercises the same SQLite code as the live host. It prints
 the paired result and four decisions. Check the policy hashes, the pinned
 continuation and rollback. The fixture is synthetic. No live pack changes.
 
+## Public event protocol (candidate)
+
+Any process can call the executable. No in-process SDK, server, UI or network is required.
+Run `qiming reforge loop info`. Choose a mutually supported entry from `protocols` or
+stop if none exists. Launch `qiming reforge loop run --client editor --scope docs.review`.
+Write one UTF-8 JSON object and LF, flush, read one JSON line and repeat. A single call works too.
+
+```sh
+printf '%s\n' '{"protocol":"qiming.event/1","task_id":"draft","event_id":"a","kind":"tool","step":"render","tool":"preview","exitCode":1}' | qiming reforge loop run --client editor --scope docs.review
+```
+
+```powershell
+'{"protocol":"qiming.event/1","task_id":"draft","event_id":"a","kind":"tool","step":"render","tool":"preview","exitCode":1}' | .\qiming.exe reforge loop run --client editor --scope docs.review
+```
+
+The host controls the local directory, machine, scope and client. Use a stable scope per
+domain and stage to isolate training, rewards and frozen labels. A task must stay in
+one scope. Tags alone do not partition a ledger. IDs and metadata use 1–80 ASCII
+letters, digits or `_.:-`. Use opaque aliases. Omit unknowns, secrets and private tool output.
+Optional tags are host_version, skill, skill_version, model, plan, domain and stage.
+The protocol requires task_id, event_id, kind and the literal protocol shown above.
+Kinds are input, tool, delivery and feedback. The kind-specific fields are shown below.
+Unknown extensions have no authority. A response has task, uid, engine, policy, reward,
+pack, load and answer. Only decisions are returned. The host owns execution and consent.
+
+The host can replay a committed event after disconnect. The same projected data returns
+duplicate and original, including the old answer. Changing data for the same identity fails.
+Invalid input terminates the stream with nonzero status and stderr. Resume after the last
+acknowledgement. Maximum line length is 4 MiB. Keep the directory private and use
+one trusted writer identity. A client alias does not authenticate an external party.
+
+To reject the suggestion, send this next line in the same scope and client.
+
+```jsonl
+{"protocol":"qiming.event/1","task_id":"draft","event_id":"b","kind":"feedback","target":"a","feedback":"reject"}
+```
+
+Use adopt, reject, edit or abandon. For edits supply an opaque evidence reference.
+Query `qiming reforge loop insights --client editor --scope docs.review` on demand.
+Each pattern counts distinct tasks with known exit codes. It requires failures on at
+least two tasks with the same recorded tool and tags. An exit code describes a tool,
+not delivery. Repeated attempts count once. Inspect the example before retrying.
+Send `{"task":"draft","uid":"a"}` to `qiming reforge loop evidence --client editor --scope docs.review`
+to retrieve the stored decision without exposing the original text. Use the same task and
+event IDs to open the host's evidence. Feedback is available for proposing alternatives.
+Only an independent verifier can enroll a labeled example. Counts cannot establish causality.
+
+Community clients may implement their own views and domain-specific judges outside
+the package. For paired evaluation, see [trace_eval.py](../tools/trace_eval.py) and
+[synthetic rows](../tests/trace_contract.py). This optional developer tool measures
+request-to-verified-delivery time, waiting, necessary and redundant hops, repeated
+requests, acceptance and fidelity by domain and stage. Missing observations stay unknown.
+
+## Update boundaries
+
+`qiming check-update` returns JSON. Use `--text` for a short report or
+`--channel preview` to include candidates. The interactive startup path checks a local
+cache and starts a detached stable check at most daily. A noninteractive host may call
+`qiming updates poll` once per task and display only nonempty notice text. No message
+is inserted into the event stream. Use `qiming updates later` for one day or
+`qiming updates off` to pause. Set QIMING_UPDATES=off to suppress background checks.
+`qiming updates on` resumes. Explicit version checks still work.
+
+Automatic installation defaults off. In a Linux prefix provisioned by this installer,
+`qiming updates install` requests a verified newer stable version. Use
+`qiming updates auto-on` or `qiming updates auto-off` for future checks.
+Keep the original prefix when invoking `sh install.sh --rollback`. Windows uses
+side-by-side binaries. The public stable download can lag this candidate.
+
 ## Start locally
 
 ```sh
@@ -41,7 +110,7 @@ Use two separate JSONL streams. Each complete line has a response. Both
 processes can stay open. Use a private local directory outside source control,
 the same scope and machine alias, and the same client for both streams.
 Use the defaults or pass `--home DIR --scope NAME --machine ALIAS`.
-Client names are codex, opencode and orca. Their fallback task/event pairs
+Legacy client aliases are codex, opencode and orca. Their fallback task/event pairs
 are turn_id/call_id, sessionID/messageID and taskId/eventId. A stable task_id
 overrides the fallback job ID. Opaque identifiers use 1 to 80 ASCII letters,
 digits, dots, underscores, colons or hyphens. Sanitize text before sending it.
@@ -89,8 +158,9 @@ The host still decides what it can execute. No commands are scheduled here.
 ## Compatibility
 
 The default local folder is `~/.qiming/refinement`. Native data lives in
-`native.sqlite`. Do not share the live file or mix different native builds
-in the same active scope. Use a fresh scope for a new engine. Hash checks
+`native.sqlite`. Do not share the live file. Stop writers before moving a private copy.
+Compatible builds can read the same match_root/1 pack. Status reports the current
+engine and the pack creator separately. Incompatible policy ABIs fail closed. Hash checks
 assume a trusted directory. A writer with full database access can replace
 the records. Keep real logs private.
 

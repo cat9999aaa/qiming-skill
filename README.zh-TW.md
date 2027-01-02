@@ -1,5 +1,7 @@
 # 啟明 + 煉峰
 
+候選版提供 [JSON 行協定與範例](native/docs/loop.md)。使用 `qiming reforge loop info` 協商版本，`qiming reforge loop insights` 檢視重複失敗與回饋。引擎不含前端，社群用戶端可獨立接入。
+
 <img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
 
 讓程式 Agent **接續上次的工作**，少讀重複內容。**記錄開發結果**，找出反覆失敗的地方，推薦下一步。

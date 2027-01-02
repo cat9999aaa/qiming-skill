@@ -1,0 +1,38 @@
+{
+  "zh-CN": {
+    "summary": "分开显示程序与工作区版本，搜索复用经源文件核验的索引。",
+    "added": "版本检测分别显示原生程序和工作区版本。更新提示可读取本地缓存，部分失败现在提供结构化诊断。通用程序可通过 qiming.event/1 回放决策、查询重复失败和提交反馈。",
+    "fixed": "修正 Windows 项目绑定的路径处理。重建索引后，搜索可复用元数据，并按当前源文件校验。",
+    "compatibility": "旧索引仍可使用源文件搜索。Linux 安装包适用于 x86_64 和 glibc 2.36 以上环境。",
+    "migration": "无需迁移工作区。重建索引一次即可使用新的元数据缓存。",
+    "upgrade": "Linux 在已核验的安装包目录中运行 sh install.sh --local-assets .。Windows 将新版本放在单独目录，选择其中的可执行文件。",
+    "rollback": "Linux 保留有上次安装备份时，在相同安装前缀下运行 sh install.sh --rollback。Windows 手动切换回旧版目录。"
+  },
+  "zh-TW": {
+    "summary": "分別顯示程式與工作區版本，搜尋可重用已核對來源檔案的索引。",
+    "added": "版本檢查會分別顯示原生程式與工作區版本。更新提示可讀取本機快取，部分錯誤現在提供結構化診斷。一般程式可透過 qiming.event/1 重播決策、查詢重複失敗及提供回饋。",
+    "fixed": "修正 Windows 專案綁定的路徑處理。重建索引後，搜尋可重用中繼資料，並逐一核對目前的來源檔案。",
+    "compatibility": "舊索引仍可透過來源檔案搜尋。Linux 安裝包適用於 x86_64 和 glibc 2.36 以上的環境。",
+    "migration": "不必遷移工作區。重建一次索引即可使用新的中繼資料快取。",
+    "upgrade": "Linux 在已驗證的安裝包目錄中執行 sh install.sh --local-assets .。Windows 將新版放在獨立目錄，選用其中的執行檔。",
+    "rollback": "Linux 若保留了上次安裝的備份，請使用相同的安裝前綴執行 sh install.sh --rollback。Windows 手動切換回舊版目錄。"
+  },
+  "en": {
+    "summary": "Check CLI and workspace versions separately and reuse indexed metadata after verifying source files.",
+    "added": "Version checks distinguish the native CLI from the workspace. Update notices can use a local cache. Selected failures include structured diagnostics. Programs can replay decisions, inspect recurring tool failures and send feedback via qiming.event/1.",
+    "fixed": "Fixed Windows project binding paths. Search now reuses metadata from a rebuilt index after checking current source files.",
+    "compatibility": "Older indexes fall back to source search. The Linux installer targets x86_64 with glibc 2.36 or later.",
+    "migration": "No workspace migration is needed. Rebuild the index once to enable metadata reuse.",
+    "upgrade": "On Linux, run sh install.sh --local-assets . from the verified asset directory. On Windows, place the new build in a separate directory and select its executable.",
+    "rollback": "On Linux, if the previous installation was backed up, use the same installation prefix and run sh install.sh --rollback. On Windows, select the previous directory manually."
+  },
+  "ja": {
+    "summary": "CLI とワークスペースのバージョンを別々に表示し、元のファイルを確認して索引を再利用します。",
+    "added": "ネイティブ CLI とワークスペースのバージョンを個別に確認できます。更新通知はローカルキャッシュを利用でき、一部のエラーには構造化された診断情報が付きます。qiming.event/1 で判断の再生、反復エラーの確認、フィードバックの送信ができます。",
+    "fixed": "Windows でプロジェクトを関連付ける際のパス処理を修正しました。検索時は元のファイルを照合し、再構築した索引のメタデータを再利用します。",
+    "compatibility": "古い索引の場合は元のファイルを検索します。Linux インストーラーの対象は x86_64、glibc 2.36 以上です。",
+    "migration": "ワークスペースの移行は不要です。メタデータを再利用するには索引を一度再構築してください。",
+    "upgrade": "Linux では検証済みの配布ファイルのディレクトリで sh install.sh --local-assets . を実行します。Windows では新版を別のディレクトリに置き、その実行ファイルを選びます。",
+    "rollback": "Linux では前回のバックアップがあれば同じインストール先を指定して sh install.sh --rollback を実行します。Windows では旧版のディレクトリを手動で選びます。"
+  }
+}

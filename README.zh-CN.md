@@ -1,5 +1,7 @@
 # 启明 + 炼峰
 
+候选版公开 [JSON 行协议与示例](native/docs/loop.md)。用 `qiming reforge loop info` 协商版本，`qiming reforge loop insights` 查看重复失败和反馈。启明不带前端，社区客户端可独立接入。
+
 <img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
 
 让编程 Agent **接着上次的工作**，少读重复内容。**记录开发结果**，找出反复失败的地方，推荐下一步。

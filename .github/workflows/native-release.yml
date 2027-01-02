@@ -108,8 +108,32 @@ jobs:
           native/scripts/build.sh
           native/scripts/check-linux-abi.sh "$QIMING_BUILD_DIR/qiming"
           native/scripts/verify-native.sh "$QIMING_BUILD_DIR/qiming"
-          native/scripts/release-assets.sh "$QIMING_BUILD_DIR/qiming" "$RUNNER_TEMP/upload" "$RUNNER_TEMP/tool"
-          if [[ "$PUBLISH" == true ]]; then test "$("$QIMING_BUILD_DIR/qiming" --version)" = "qiming-native ${TAG#v}"; fi
+          binary="$QIMING_BUILD_DIR/qiming"
+          version=$(cat native/VERSION)
+          test "$("$binary" --version)" = "qiming-native $version"
+          checks="$QIMING_BUILD_DIR/completed-contracts"
+          : > "$checks"
+          python3 native/tools/sync_version.py --check
+          for contract in host version index diagnostic update event trace release; do
+            if [[ "$contract" == trace ]]; then python3 native/tests/trace_contract.py
+            else python3 "native/tests/${contract}_contract.py" "$binary"
+            fi
+            printf '%s\n' "$contract" >> "$checks"
+          done
+          upload="$RUNNER_TEMP/upload"
+          native/scripts/release-assets.sh "$binary" "$upload" "$RUNNER_TEMP/tool"
+          notes=(--commit "$COMMIT" --out "$upload" --checks "$checks" --run-id "$GITHUB_RUN_ID")
+          if [[ "$PUBLISH" == true ]]; then
+            test "$TAG" = "v$version"
+            notes+=(--tag "$TAG")
+          fi
+          python3 native/scripts/release_notes.py "${notes[@]}"
+          # Build a reviewable archive from these exact notes. No hosting credentials or deployment.
+          site="$QIMING_BUILD_DIR/site"
+          python3 site/build.py --out "$site" --release-notes "$upload/release-notes.json"
+          cp "$upload/release-notes.json" "$site/release-notes.json"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$site" -cf - . | gzip -n > "$upload/qiming-site.tar.gz"
+          (cd "$upload" && sha256sum release-notes.json release-notes.md qiming-site.tar.gz > release-assets.sha256)
           QIMING_CI
       - uses: actions/upload-artifact@v4
         with:
@@ -137,6 +161,7 @@ jobs:
           sha256sum -c qiming-linux-x86_64.sha256
           sha256sum -c install.sh.sha256
           sha256sum -c qiming-NOTICES.txt.sha256
+          sha256sum -c release-assets.sha256
           export QIMING_PREFIX="$RUNNER_TEMP/runtime-prefix"
           sh install.sh --local-assets .
           qiming="$QIMING_PREFIX/bin/qiming"
@@ -170,5 +195,11 @@ jobs:
           sha256sum -c qiming-linux-x86_64.sha256
           sha256sum -c install.sh.sha256
           sha256sum -c qiming-NOTICES.txt.sha256
-          gh release create "$TAG" qiming-linux-x86_64 qiming-linux-x86_64.sha256 install.sh install.sh.sha256 qiming-NOTICES.txt qiming-NOTICES.txt.sha256 --verify-tag --draft --title "启明 × 炼峰 $TAG" --notes "Source: $COMMIT. Linux x86_64 / glibc 2.36+ (verified Debian 12 install and execution). No Python or npm runtime required."
+          sha256sum -c release-assets.sha256
+          jq -e --arg tag "$TAG" --arg head "$COMMIT" \
+            '.channel=="stable" and ("v"+.version)==$tag and .commit==$head' release-notes.json >/dev/null
+          gh release create "$TAG" qiming-linux-x86_64 qiming-linux-x86_64.sha256 \
+            install.sh install.sh.sha256 qiming-NOTICES.txt qiming-NOTICES.txt.sha256 \
+            release-notes.json release-notes.md qiming-site.tar.gz release-assets.sha256 \
+            --verify-tag --draft --title "启明 × 炼峰 $TAG" --notes-file release-notes.md
           gh release edit "$TAG" --draft=false

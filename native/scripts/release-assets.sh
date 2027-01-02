@@ -25,8 +25,10 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 QIMING_PREFIX="$tmp/prefix" sh "$out/install.sh" --local-assets "$out"
 env -i HOME="$tmp" PATH=/nonexistent "$tmp/prefix/bin/qiming" --lang en --help >/dev/null
 test -s "$tmp/prefix/share/qiming/NOTICES.txt"
+test -x "$tmp/prefix/share/qiming/install.sh"
+cmp "$out/install.sh" "$tmp/prefix/share/qiming/install.sh"
 cmp "$out/qiming-NOTICES.txt" "$tmp/prefix/share/qiming/NOTICES.txt"
-cp "$out/qiming-linux-x86_64" "$out/qiming-linux-x86_64.sha256" "$out/qiming-NOTICES.txt" "$out/qiming-NOTICES.txt.sha256" "$tmp"
+cp "$out/qiming-linux-x86_64" "$out/qiming-linux-x86_64.sha256" "$out/qiming-NOTICES.txt" "$out/qiming-NOTICES.txt.sha256" "$out/install.sh" "$out/install.sh.sha256" "$tmp"
 printf X >> "$tmp/qiming-linux-x86_64"
 if QIMING_PREFIX="$tmp/no-install" sh "$out/install.sh" --local-assets "$tmp"; then echo 'Accepted wrong binary.' >&2; exit 1; fi
 test ! -e "$tmp/no-install/bin/qiming"

@@ -76,11 +76,13 @@ priv fn ownroot(root:str,control:str,m:std.json.DocNode) -> bool needs {std.sys.
 }
 priv fn bootstrap(root:str,control:str,m:std.json.DocNode,p:std.json.DocNode,ii:str,mut c:Vec<str>)->str needs {std.sys.Fs} fails {Fault} {
     if root==control || !under(control,root) || kind(root)?!="dir" || ii=="" || opt(m,"state")!=.Some("initializing") || opt(m,"protocol")!=.Some("qiming.workspace/1") || !profile_ok(m,p) {fail bad("Invalid bootstrap root, manifest or profile")}
-    let _=path(root,std.path.relative(root,control))?
+    let flavor=std.path.host_flavor()
+    let local=std.path.relative_in(flavor,root,control)
+    let _=path(root,if std.os.target() is .Windows {local.replace("\\","/")}else{local.clone()})?
     if m.get("project_root").is_some() && !ownroot(root,control,m){fail bad("project_root differs from explicit bootstrap root")}
     let mp=path(control,"workspace.json")?;let pr=path(control,strfield(m,"profile","profile.json")?)?;let jp=path(control,strfield(m,"init_journal","init.json")?)?
     if mp==pr || mp==jp || jp==pr {fail bad("Control paths must be distinct")}
-    let initial=rep(m,"project_root",q(std.path.relative(control,root)))
+    let initial=rep(m,"project_root",q(std.path.relative_in(flavor,control,root).replace("\\","/")))
     if m.get("project_root").is_none() && kind(mp)?=="file" {
         let old=doc(read(mp)?)?
         if sameval(old.root(),m) && ownroot(root,control,m) {initial=m.encode()}
@@ -223,7 +225,7 @@ priv fn material(root:str,mp:str,ar:std.json.DocNode,ii:str,mut c:Vec<str>)->str
     if short==conventions || short=="workspace.json" || conventions=="workspace.json"{fail issue("WRITE_CONFLICT","Conflicting workspace entry paths")}
     put(control,short,"# 当前工作区\n\n工作区 ID：$ws。当前目标与下一步由正在执行的工作记录维护；尚未提供时保持未知。\n\n用户实例：[SKILL.md](qiming-user/SKILL.md)。本地结构：[profile.json](profile.json)。\n\n原生命令：`qiming --help`；程序接入：`qiming --stdin`。不需要 Python 或 npm。\n",false,mut c)?
     put(control,conventions,"# 本地约定\n\n此文件记录经用户确认或实际工作验证的稳定偏好。初始结构由 profile.json 解释；未有证据的领域词汇、分类和状态保持待定。修改范围、原因与验证应留在工作或演化记录。\n",false,mut c)?
-    let info="{\"protocol\":\"qiming.instance/1\",\"instance_id\":${q(id)},\"instance_version\":${getraw(im,"instance_version",q("1.0.0"))},\"workspace_manifest\":\"../workspace.json\",\"resources\":[${std.text.join(items,",")}],\"dependencies\":${getraw(im,"dependencies","[]")},\"seed_origin\":${getraw(im,"seed_origin","{\"name\":\"qiming-native\",\"version\":\"0.1.0-dev\"}")},\"seed_version\":\"0.1.0-dev\",\"seed_package_sha256\":${q(qiming_native.onboard_seed.digest())}}\n"
+    let info="{\"protocol\":\"qiming.instance/1\",\"instance_id\":${q(id)},\"instance_version\":${getraw(im,"instance_version",q("1.0.0"))},\"workspace_manifest\":\"../workspace.json\",\"resources\":[${std.text.join(items,",")}],\"dependencies\":${getraw(im,"dependencies","[]")},\"seed_origin\":${getraw(im,"seed_origin","{\"name\":\"qiming-native\",\"version\":${q(qiming_native.native_version())}}")},\"seed_version\":${q(qiming_native.native_version())},\"seed_package_sha256\":${q(qiming_native.onboard_seed.digest())}}\n"
     put(base,"instance.json",info,true,mut c)?
     let brief=strfield(m,"startup_context","startup.md")?
     let base_name=std.path.file_name(root) ?? ""
@@ -246,14 +248,29 @@ priv fn take_lock(control:str) -> str needs {std.sys.Fs} fails {Fault}{
 }
 priv fn drop_lock(p:str) needs {std.sys.Fs} {try{std.sys.Fs.remove(p)?}catch{_=>()}}
 priv fn project_scope(r:str)->str needs {std.sys.Fs} fails {Fault} {if r==""{fail bad("Missing project root")};let p=std.path.resolve(r) ?? "";if p=="" || kind(p)?!="dir"{fail bad("Choose an existing project directory")};p}
-priv fn bind_hosts(root:str,control:str,m:std.json.DocNode,selected:Vec<str>,policy:str,mut c:Vec<str>)->str needs {std.sys.Fs} fails {Fault} {
+priv fn same_link_target(link:str,source:str)->bool needs {std.sys.Fs} {
+    // Compare two physical paths in the same OS representation.
+    let actual=try{std.sys.Fs.resolve(link)?}catch{_=>{return false}}
+    let expected=try{std.sys.Fs.resolve(source)?}catch{_=>{return false}}
+    actual!="" && actual==expected
+}
+priv fn bind_hosts(root:str,control:str,m:std.json.DocNode,selected:Vec<str>,policy:str,mut c:Vec<str>)->str needs {std.sys.Fs,std.sys.Random} fails {Fault} {
     let rows:Vec<str>=[];let .Some(inst)=m.get("instance") else{fail bad("Missing instance")};let entry=path(control,strfield(inst,"entry","")?)?;let source=directory(entry);let leaf=std.path.file_name(source) ?? ""
     for host in selected {
         if policy=="none" || (policy=="agents" && (host=="claude" || host=="gemini")) {rows.push("{\"host\":${q(host)},\"status\":\"manual-entry\",\"method\":\"manual\"}");continue}
         let h=if host=="codex"{".agents"}else{".$host"};let pn=path(root,"$h/skills")?;let dest=std.path.join(pn,leaf)
         let k=kind(dest)?;let method="symlink"
-        if k=="missing" {mk(pn)?;try{std.sys.Fs.symlink(std.path.relative(pn,source),dest)?}catch{_=>{fail issue("BINDING_CONFLICT","Cannot create selected host binding: $dest")}};changed(mut c,dest,"bound-symlink")}
-        else if k=="link" && (std.path.resolve(dest) ?? "")==source {}
+        if k=="missing" {
+            mk(pn)?
+            if std.path.is_abs_in(std.path.host_flavor(),"C:\\") {
+                install_copy(pn,source,dest)?
+                method="copy"
+            }else{
+                try{std.sys.Fs.symlink(std.path.relative(pn,source),dest)?}catch{_=>{fail issue("BINDING_CONFLICT","Cannot create selected host binding: $dest")}}
+            }
+            changed(mut c,dest,"bound-$method")
+        }
+        else if k=="link" && same_link_target(dest,source) {}
         else if k=="dir" && kind(path(dest,"instance.json")?)?=="file" && read(path(dest,"instance.json")?)?==read(path(source,"instance.json")?)? {
             let d=doc(read(path(source,"instance.json")?)?)?;let .Some(rs)=d.root().get("resources") else{fail issue("BINDING_CONFLICT","Missing resource inventory")}
             for i in 0..rs.len(){let .Some(rr)=rs.at(i) else{fail bad("Invalid resource")};let rel=strfield(rr,"path","")?;let p1=path(source,rel)?;let p2=path(dest,rel)?;if read(p1)?!=read(p2)?{fail issue("BINDING_CONFLICT","Modified copied host binding: $dest")}};method="copy"
@@ -275,15 +292,20 @@ priv fn secret_match(s:str)->bool{
 }
 priv fn manifest_context(mp:str)->(str,str,str) needs {std.sys.Fs} fails {Fault}{
     if mp=="" {fail bad("Missing workspace_manifest")}
-    let full=std.path.normalize(if std.path.is_abs(mp){mp.clone()}else{std.path.join(std.path.resolve(".") ?? "",mp)})
+    let flavor=std.path.host_flavor()
+    let full=std.path.normalize_in(flavor,if std.path.is_abs_in(flavor,mp){mp.clone()}else{std.path.join_in(flavor,std.path.resolve(".") ?? "",mp)})
     let ctrl=directory(full);if kind(full)?!="file" || kind(ctrl)?!="dir"{fail issue("PATH_ESCAPE","Unsafe workspace entry")}
     let m=doc(read(full)?)?;let declared=strfield(m.root(),"project_root","")?
     let root=""
-    if declared!=""{if std.path.is_abs(declared){fail bad("Invalid manifest project root")};root=project_scope(std.path.join(ctrl,declared))?}
-    else if (std.path.file_name(ctrl) ?? "")==".qiming"{root=directory(ctrl)}
+    if declared!=""{if std.path.is_abs_in(flavor,declared){fail bad("Invalid manifest project root")};root=project_scope(std.path.join(ctrl,declared))?}
+    else if (std.path.file_name_in(flavor,ctrl) ?? "")==".qiming"{root=directory(ctrl)}
     else if m.root().get("roots") is .Some(roots){let it=roots.fields();while it.next(roots) is .Some(f){if opt(f.value,"location") is .Some(loc){let rr=std.path.resolve(std.path.join(ctrl,loc)) ?? "";if rr!="" && under(ctrl,rr){if root!="" && root!=rr{fail bad("Ambiguous custom workspace root")};root=rr}}}}
-    if root=="" || !under(ctrl,root) || full!=path(root,std.path.relative(root,full))?{fail bad("Unsafe workspace manifest")}
-    (root,ctrl,full)
+    if root=="" || !under(ctrl,root){fail bad("Unsafe workspace manifest")}
+    let rel=std.path.relative_in(flavor,root,full)
+    let logical=if std.os.target() is .Windows {rel.replace("\\","/")}else{rel.clone()}
+    let checked=path(root,logical)?
+    if std.path.normalize_in(flavor,checked)!=full{fail bad("Unsafe workspace manifest")}
+    (root,directory(checked),checked)
 }
 priv fn initialize(ar:std.json.DocNode,mut c:Vec<str>)->str needs {std.sys.Fs,std.sys.Random,std.sys.Clock} fails {Fault} {
     let root=project_scope(strfield(ar,"root",".")?)?;let control=path(root,".qiming")?;let mp=path(control,"workspace.json")?
@@ -372,19 +394,19 @@ priv fn binding_status(root:str,ctrl:str,full:str,m:std.json.DocNode,host:str)->
     let startup=doc(try{startup_view(root,ctrl,m,host)?}catch{_=>incomplete("invalid-startup-context")})?;let stat=opt(startup.root(),"status") ?? ""
     let merged=doc(rep(startup.root(),"binding_path",q(binding)))?;let row=doc(rep(merged.root(),"instance_id",inst))?
     if stat=="manual-entry"{return row.root().encode()}
-    let safe=try{let _=path(root,std.path.relative(root,directory(binding)))?;true}catch{_=>false};if !safe{return "{\"status\":\"stale-or-conflicting\",\"binding_path\":${q(binding)},\"instance_id\":$inst}"}
+    let safe=try{let _=path(root,std.path.relative_in(std.path.host_flavor(),root,directory(binding)).replace("\\","/"))?;true}catch{_=>false};if !safe{return "{\"status\":\"stale-or-conflicting\",\"binding_path\":${q(binding)},\"instance_id\":$inst}"}
     let exists=if kind(binding)?=="link"{(std.path.resolve(binding) ?? "")!=""}else{kind(binding)?!="missing"}
     if opt(startup.root(),"reason")==.Some("disabled-entry-still-present"){return rep(row.root(),"instruction_path",pathfield)}
     if !exists{return "{\"status\":\"not-bound\",\"binding_path\":${q(binding)},\"instance_id\":$inst}"}
     if stat!="ok" && stat!="ok_with_warnings"{return rep(row.root(),"instruction_path",pathfield)}
-    let method=if kind(binding)?=="link" && (std.path.resolve(binding) ?? "")==source{"symlink"}else if try{copy_matches(source,binding,fingerprint)?}catch{_=>false}{"copy"}else{""}
+    let method=if kind(binding)?=="link" && same_link_target(binding,source){"symlink"}else if try{copy_matches(source,binding,fingerprint)?}catch{_=>false}{"copy"}else{""}
     if method==""{return "{\"status\":\"stale-or-conflicting\",\"binding_path\":${q(binding)},\"instance_id\":$inst}"}
     let bs=if method=="copy"{"bound-copy"}else{"bound"};"{\"status\":${q(bs)},\"instruction_bytes\":$size,\"method\":${q(method)},\"binding_path\":${q(binding)},\"instance_id\":$inst,\"source_fingerprint\":${q(fingerprint)},\"validation_diagnostics\":${getraw(pr,"validation_diagnostics","[]")},\"context_coverage\":${getraw(startup.root(),"context_coverage","{}")}}"
 }
 
 priv fn run(op:str,mp:str,ar:std.json.DocNode,mut c:Vec<str>)->str needs {std.sys.Fs,std.sys.Random,std.sys.Clock} fails {Fault} {
     if op=="init"{if strfield(ar,"root","")?==""{fail bad("Missing root")};return initialize(ar,mut c)?}
-    if op=="bootstrap"{let root=project_scope(strfield(ar,"root","")?)?;let cs=strfield(ar,"control_dir","")?;let abs=std.path.normalize(if std.path.is_abs(cs){cs.clone()}else{std.path.join(std.path.resolve(".") ?? "",cs)});let .Some(m)=ar.get("manifest") else{fail bad("Missing manifest")};let .Some(p)=ar.get("profile") else{fail bad("Missing profile")};return bootstrap(root,abs,m,p,strfield(ar,"initialization_id","")?,mut c)?}
+    if op=="bootstrap"{let root=project_scope(strfield(ar,"root","")?)?;let cs=strfield(ar,"control_dir","")?;let f=std.path.host_flavor();let abs=std.path.normalize_in(f,if std.path.is_abs_in(f,cs){cs.clone()}else{std.path.join_in(f,std.path.resolve(".") ?? "",cs)});let .Some(m)=ar.get("manifest") else{fail bad("Missing manifest")};let .Some(p)=ar.get("profile") else{fail bad("Missing profile")};return bootstrap(root,abs,m,p,strfield(ar,"initialization_id","")?,mut c)?}
     if op=="binding_preview" || op=="binding_status"{let (root,ctrl,full)=manifest_context(mp)?;let m=doc(read(full)?)?;let h=strfield(ar,"host","")?;if op=="binding_preview"{return binding_preview(root,ctrl,full,m.root(),h,strfield(ar,"host_root","")?)?};return binding_status(root,ctrl,full,m.root(),h)?}
     if op=="materialize" || op=="bind" || op=="refresh_context"{
         let (root,ctrl,full)=manifest_context(mp)?

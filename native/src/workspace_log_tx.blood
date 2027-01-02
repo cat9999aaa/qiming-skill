@@ -8,6 +8,7 @@ pub fn problem(code:u8,k:str,m:str)->Reply {
     let hint=match k {
         "WRITE_CONFLICT"=>"Re-read the file and compare changes before preparing a new plan.",
         "INVALID_INPUT"=>"Check operation arguments against references/tools.md and references/quickstart.md.",
+        "SCHEMA_INVALID"=>"Check the record schema. A log target requires \"type\": \"work\".",
         "SCOPE_MISMATCH"=>"Check profile.json collection root, directory, codec and exclusions.",
         "SECRET_VALUE_FORBIDDEN"=>"Use credential_ref with a provider and opaque ID; never paste the credential value.",
         _=>"Inspect the named record and diagnostic details before retrying."

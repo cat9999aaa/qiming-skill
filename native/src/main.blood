@@ -1,5 +1,7 @@
 namespace qiming_native
 
+pub fn native_version() -> str { "1.2.0-rc.10" }
+
 pub fn print_help(lang: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let title = match lang {
         "zh-CN" => "启明 × 炼峰 · Blood 原生版\n启明查项目规则；炼峰比较同一组任务的验收结果。\n"
@@ -9,25 +11,47 @@ pub fn print_help(lang: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoErr
         _ => { return 2 }
     }
     std.sys.Stdio.write_out(title)?
-    std.sys.Stdio.write_out("qiming init --root PATH [--dry-run]\nqiming log WORK_PATH SUMMARY --workspace-manifest PATH\nqiming version [--workspace-manifest PATH]\nqiming check-update [--channel stable|preview]\nqiming --stdin < request.json\nqiming rules audit-registry YYYY-MM-DD < registry.json\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>...\nqiming reforge compare < pairs.json\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge loop demo\nqiming reforge loop [start|watch|status]\nqiming reforge learn CASE.json\nqiming --lang zh-CN|zh-TW|en|ja --help\n")?
+    std.sys.Stdio.write_out("qiming init --root PATH [--dry-run]\nqiming log WORK_PATH SUMMARY --workspace-manifest PATH\nqiming version [--workspace-manifest PATH]\nqiming check-update [--channel stable|preview] [--text]\nqiming updates status | poll | on | off | later | auto-on | auto-off | install\nqiming --stdin < request.json\nqiming rules audit-registry YYYY-MM-DD < registry.json\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>...\nqiming reforge observe [--strict] < event.json\nqiming reforge compare < pairs.json\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge loop demo\nqiming reforge loop [start|watch|status|info|run|insights|evidence] [--client NAME]\nqiming reforge learn CASE.json\nqiming --lang zh-CN|zh-TW|en|ja --help\n")?
     0
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random } {
+    try {cli()?} catch {_=>{
+        std.sys.Stdio.eprintln("INPUT_OUTPUT_ERROR: check the input, file and output stream. See qiming --help.")
+        2u8
+    }}
+}
+
+priv fn cli() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad } {
     let original=std.os.args()
     let args:Vec<str>=[]
     if original.len()>0 && original[0].starts_with("--lang="){args.push("--lang");args.push(std.text.strip_prefix(original[0],"--lang=") ?? "");for i in 1..original.len(){args.push(original[i].clone())}}else{for arg in original {args.push(arg.clone())}}
     let explicit_lang = args.len() >= 2 && args[0] == "--lang"
     let lang = if explicit_lang { args[1].clone() } else { std.sys.Env.var_non_empty("QIMING_LANG") ?? "zh-CN" }
-    if explicit_lang && lang != "zh-CN" && lang != "zh-TW" && lang != "en" && lang != "ja" { return 2 }
+    if (args.len()==1 && args[0]=="--lang") || (lang!="zh-CN" && lang!="zh-TW" && lang!="en" && lang!="ja") {
+        std.sys.Stdio.eprintln("INVALID_LANGUAGE: --lang zh-CN | zh-TW | en | ja")
+        return 2
+    }
     let a = if explicit_lang { args.slice(2, args.len()) } else { args.clone() }
+    if a.len()>0 && a[0]=="updates" {return qiming_native.workspace.updates_cli(a,lang)?}
+    if a.len()==0 || a[0]=="version" || (a[0]=="init" && !a.contains("--dry-run")) || (a.len()>=2 && a[0]=="reforge" && a[1]=="loop" && (a.len()==2 || a[2]=="start" || a[2]=="watch")) {
+        qiming_native.workspace.boundary(lang)
+    }
     if a.len() == 0 || (a.len() == 1 && (a[0] == "--help" || a[0] == "-h")) { return print_help(lang)? }
     if a.len() == 1 && a[0] == "--version" {
-        std.sys.Stdio.write_out("qiming-native 1.2.0-rc.9\n")?
+        std.sys.Stdio.write_out("qiming-native ${native_version()}\n")?
         return 0
     }
     if a.len()==2 && a[0]!="reforge" && (a[1]=="--help" || a[1]=="-h"){return command_help(a[0],lang)?}
-    if a[0] == "rules" { return qiming_core.dispatch(a.slice(1, a.len()))? }
+    if a[0]=="rules" {
+        if a.len()==3 && a[1]=="audit-registry" && (a[2]=="--help" || a[2]=="-h"){return command_help("rules",lang)?}
+        let rc=try {qiming_core.dispatch(a.slice(1,a.len()))?} catch {_=>{
+            std.sys.Stdio.eprintln("INVALID_INPUT: rules expects readable UTF-8 JSON. See qiming rules --help.")
+            return 2
+        }}
+        if rc==2{std.sys.Stdio.eprintln("INVALID_INPUT: qiming rules audit-registry YYYY-MM-DD requires a JSON array with id, kind, scope, key, value. See qiming rules --help.")}
+        return rc
+    }
     if a[0] == "reforge" {
         let forwarded:Vec<str> = []
         if explicit_lang { forwarded.push("--lang"); forwarded.push(lang.clone()) }
@@ -36,7 +60,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
     }
     if a[0] == "init" { return qiming_native.onboard.dispatch(a)? }
     if a[0] == "log" { return qiming_native.worklog.dispatch(a)? }
-    if a[0] == "check-update" || a[0] == "version" || a[0] == "--request" || a[0] == "--stdin" { return qiming_native.workspace.dispatch(a)? }
+    if a[0] == "check-update" || a[0] == "version" || a[0] == "--request" || a[0] == "--stdin" { return qiming_native.workspace.dispatch(a,lang)? }
     std.sys.Stdio.eprintln(t4(lang,"未知命令。用 qiming --help 查看用法。","未知命令。用 qiming --help 查看用法。","Unknown command. Run: qiming --help","不明なコマンドです。qiming --help で使い方を確認してください。"))
     2
 }

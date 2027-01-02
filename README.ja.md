@@ -1,5 +1,7 @@
 # 啓明 + 煉峰
 
+候補版は [JSON Lines 仕様と実行例](native/docs/loop.md)を公開しています。`qiming reforge loop info` で対応版を確認し、`qiming reforge loop insights` で繰り返す失敗とフィードバックを確認できます。画面は同梱せず、外部クライアントから利用できます。
+
 <img src="site/assets/dual-mark.svg" width="64" alt="Qiming and Reforge" />
 
 開発 Agent が **前回の作業を続けられる** ように、重複した文脈を減らします。**開発結果を記録** し、繰り返す失敗を見つけ、次の手を提案します。

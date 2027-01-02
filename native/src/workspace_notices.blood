@@ -1,0 +1,198 @@
+namespace qiming_native.workspace
+
+// The cache is advisory. An install is possible only for the enrolled
+// prefix, after a fresh official stable check, never from cached data.
+@derive(std.Json)
+priv struct Notices {
+    pub enabled:bool=true, pub later:i64=0, pub attempted:i64=0, pub checked:i64=0
+    pub latest:str="", pub summary:str="", pub shown:str="", pub automatic:str=""
+    pub outcome:str="idle"
+}
+priv fn clean_line(s:str)->str {
+    if s.len()>420{return ""}
+    for c in s.chars(){
+        let n:u32=c
+        if n<32 || (n>=127 && n<=159) || (n>=8232 && n<=8238) || (n>=8294 && n<=8297){return ""}
+    }
+    s.clone()
+}
+priv fn notice_summaries(row:std.json.DocNode)->str {
+    let body=field(row,"body") ?? ""
+    let lines:Vec<str>=[]
+    for line in std.text.lines(body) {
+        if lines.len()>=4 {break}
+        if line.starts_with("[zh-CN] ") || line.starts_with("[zh-TW] ") || line.starts_with("[ja] ") || line.starts_with("[en] ") {
+            let s=clean_line(line.trim())
+            if s!="" {lines.push(move s)}
+        }
+    }
+    std.text.join(lines,"\n")
+}
+priv fn description(body:str,lang:str)->str {
+    for line in std.text.lines(body){
+        if line.starts_with("[$lang] ") {
+            let value=std.text.strip_prefix(line,"[$lang] ") ?? ""
+            let label=clean_line(value)
+            if label!=""{return label}
+        }
+    }
+    match lang {"zh-CN"=>"变更详见发布说明","zh-TW"=>"變更詳見發行說明","ja"=>"変更点はリリースノートを参照",_=>"See release notes for changes"}
+}
+priv fn newer(tag:str)->bool {
+    let .Some(next)=tag_version(tag) else{return false}
+    let .Some(now)=tag_version(qiming_native.native_version()) else{return false}
+    next.pre.len()==0 && tag_cmp(next,now)>0
+}
+priv fn notice_text(tag:str,summary:str,lang:str)->str {
+    let label=description(summary,lang)
+    let via=if std.os.target() is .Linux {"qiming updates install"}else{"qiming check-update --text"}
+    "${qiming_native.native_version()} -> $tag | $label | ${release_base()}$tag | $via"
+}
+priv fn update_display(r:Reply,lang:str)->u8 needs {std.sys.Stdio} fails {std.sys.IoError} {
+    if r.code!=0{return emit("check-update",r)?}
+    let d=try{std.json.Doc.parse(r.result)?}catch{_=>{return emit("check-update",r)?}}
+    let root=d.root()
+    let tag="";let summary=""
+    if root.get("latest") is .Some(item){tag=field(item,"tag") ?? "";summary=field(item,"summary") ?? ""}
+    let cmp=field(root,"comparison") ?? "unknown"
+    let channel=field(root,"channel") ?? "stable"
+    let state=field(root,"workspace_status") ?? "unknown"
+    let msg=if cmp=="update_available" && channel=="stable"{notice_text(tag,summary,lang)}
+        else if tag!="" {"${qiming_native.native_version()} | $cmp | $tag | ${description(summary,lang)} | ${release_base()}$tag"}
+        else{"${qiming_native.native_version()} | unknown | Release listing unavailable. Retry later."}
+    std.sys.Stdio.write_out("$msg\n$channel | workspace=$state\n")?
+    0
+}
+priv fn installed_prefix()->str needs {std.sys.Fs,std.sys.Process} {
+    if !(std.os.target() is .Linux){return ""}
+    let file=try{std.sys.Process.self_path()?}catch{_=>{return ""}}
+    let prefix=std.text.strip_suffix(file,"/bin/qiming") ?? ""
+    if prefix=="" || !std.path.is_abs(prefix){return ""}
+    let script="$prefix/share/qiming/install.sh"
+    let info=try{std.sys.Fs.lstat(script)?}catch{_=>{return ""}}
+    if !(info.kind is .File) || info.nlink!=1 || resolve(script)!=script{return ""}
+    prefix.clone()
+}
+priv fn install_native(prefix:str,tag:str)->bool needs {std.sys.Process} {
+    let v=std.text.strip_prefix(tag,"v") ?? ""
+    if v==""{return false}
+    if prefix=="" || !newer(tag){return false}
+    let cmd=std.sys.argv_command(["/bin/sh","$prefix/share/qiming/install.sh","--prefix",prefix.clone(),"--version",v.clone()])
+    cmd.env=.Some(["PATH=/usr/bin:/bin","LC_ALL=C","QIMING_PREFIX=$prefix"])
+    cmd.stderr=.Null;cmd.stdout=.Null
+    let output=try{std.sys.Process.run_status(cmd)?}catch{_=>{return false}}
+    output.status is .Code(0)
+}
+priv fn start_refresh() needs {std.sys.Process} fails {std.sys.IoError} {
+    let cmd=std.sys.argv_command([std.sys.Process.self_path()?,"updates","refresh"])
+    let child=std.sys.spawn_io(cmd,std.sys.SpawnOptions{stdin:.Null,stdout:.Null,stderr:.Null,own_group:true,reset_sigpipe:true,detached:true})?
+    let detached=std.sys.IoChild.detach(move child)
+    match move detached {
+        .Ok{..}=>{},
+        .Err{error}=>{let std.sys.IoDetachError{child:remaining,..}=move error;std.sys.IoChild.abort(move remaining)}
+    }
+}
+priv fn notice_file() -> str needs {std.sys.Env,std.sys.Fs} fails {std.sys.IoError} {
+    let home=std.sys.Env.var_non_empty("QIMING_UPDATE_HOME") ?? ""
+    if home=="" {
+        let .Some(base)=std.sys.home_dir() else{fail std.sys.io(.Invalid,"home")}
+        home=std.path.join_in(std.path.host_flavor(),base,".qiming")
+    }
+    if !std.path.is_abs_in(std.path.host_flavor(),home) || home.starts_with("\\\\") || home.starts_with("//"){fail std.sys.io(.Invalid,"home")}
+    std.sys.Fs.make_dir_all(home)?
+    let dir=std.path.normalize_in(std.path.host_flavor(),home)
+    if std.sys.Fs.resolve(home)?!=dir{fail std.sys.io(.Invalid,"home")}
+    std.path.join_in(std.path.host_flavor(),dir,"updates.json")
+}
+priv fn save_notice(path:str,n:Notices) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let file=std.sys.AtomicFile.create(path,384)?
+    try{file.write_all(std.json.encode(n))?}catch{e=>{file.abort();fail e}}
+    file.commit()?
+}
+priv fn read_notice(path:str)->Notices needs {std.sys.Fs} fails {std.sys.IoError} {
+    let info=try{std.sys.Fs.lstat(path)?}catch{std.sys.IoError{kind:.NotFound,..}=>{return Notices{}},e=>{fail e}}
+    if !(info.kind is .File) || info.nlink!=1 || info.len>16384{fail std.sys.io(.Invalid,"update cache")}
+    let raw=try{std.sys.Fs.read_text(path)?}catch{_=>{fail std.sys.io(.Invalid,"update cache")}}
+    try{std.json.decode<Notices>(raw)?}catch{_=>{fail std.sys.io(.Invalid,"update cache")}}
+}
+priv fn refresh_notice(path:str,force:bool) -> str needs {std.sys.Fs,std.sys.Clock,std.sys.Process,std.sys.Env} fails {std.sys.IoError} {
+    let result=check_update_native("","stable")
+    let .Some(lock)=std.sys.Fs.try_lock_path(path)? else{return "busy"}
+    defer std.sys.Fs.Lock.release(move lock)
+    let n=read_notice(path)?
+    let now=std.sys.Clock.wall().ns/1000000000
+    if !force && (!n.enabled || n.later>now || std.sys.Env.var_non_empty("QIMING_UPDATES")==.Some("off")){return "paused"}
+    n.attempted=now
+    n.outcome="offline"
+    let doc=try{std.json.Doc.parse(result.result)?}catch{_=>{return "offline"}}
+    if doc.root().get("latest") is .Some(item){
+        let tag=field(item,"tag") ?? ""
+        if tag_version(tag) is .Some(parsed) && parsed.pre.len()==0 && tag.starts_with("v"){
+            n.latest=tag.clone()
+            n.summary=field(item,"summary") ?? ""
+            n.checked=now
+            n.outcome="current"
+            if newer(tag){
+                n.outcome="available"
+                if force || n.automatic!="" {
+                    let prefix=installed_prefix()
+                    if prefix=="" || (!force && prefix!=n.automatic){n.outcome="installer_unavailable"}
+                    else{n.outcome=if install_native(prefix,tag){"installed"}else{"install_failed"}}
+                }
+            }
+        }
+    }
+    save_notice(path,n)?
+    n.outcome.clone()
+}
+
+priv fn notices(op:str,lang:str)->str needs {std.sys.Fs,std.sys.Clock,std.sys.Env,std.sys.Process} fails {std.sys.IoError} {
+    let path=notice_file()?
+    if op=="refresh" || op=="install" {return refresh_notice(path,op=="install")?}
+    let .Some(lock)=std.sys.Fs.try_lock_path(path)? else{return ""}
+    defer std.sys.Fs.Lock.release(move lock)
+    let n=read_notice(path)?
+    let now=std.sys.Clock.wall().ns/1000000000
+    if op=="poll" {
+        if !n.enabled || n.later>now || std.sys.Env.var_non_empty("QIMING_UPDATES")==.Some("off"){return ""}
+        let due=n.attempted<=0 || n.attempted>now || now-n.attempted>=86400
+        let show=n.checked>0 && n.checked<=now && now-n.checked<=604800 && n.latest!=n.shown && newer(n.latest)
+        if show {n.shown=n.latest.clone()}
+        if due {n.attempted=now}
+        if show || due {save_notice(path,n)?}
+        if due {try{start_refresh()?}catch{_=>{}}}
+        return if show {notice_text(n.latest,n.summary,lang)}else{""}
+    }
+    if op=="status" {return std.json.encode(n)}
+    if op=="off"{n.enabled=false}
+    else if op=="on"{n.enabled=true;n.later=0}
+    else if op=="later"{n.later=now+86400}
+    else if op=="auto-off"{n.automatic=""}
+    else if op=="auto-on"{
+        let prefix=installed_prefix()
+        if prefix==""{return "installer_unavailable"}
+        n.enabled=true;n.later=0;n.automatic=move prefix
+    }else{return "invalid"}
+    save_notice(path,n)?
+    "ok"
+}
+pub fn boundary(lang:str) needs {std.sys.Fs,std.sys.Clock,std.sys.Env,std.sys.Process,std.sys.Stdio} {
+    if std.sys.Env.var_non_empty("QIMING_UPDATES")==.Some("off") || !std.sys.Stdio.is_tty(2) || !std.sys.Stdio.is_tty(1){return}
+    let line=try{notices("poll",lang)?}catch{_=>""}
+    if line!=""{std.sys.Stdio.eprintln(line)}
+}
+pub fn updates_cli(args:Vec<str>,lang:str)->u8 needs {std.sys.Fs,std.sys.Clock,std.sys.Env,std.sys.Process,std.sys.Stdio} fails {std.sys.IoError} {
+    if args.len()!=2 || args[1]=="--help" || args[1]=="-h" {
+        std.sys.Stdio.eprintln("qiming updates status | poll | on | off | later | auto-on | auto-off | install")
+        return if args.len()==2{0}else{2}
+    }
+    let op=args[1]
+    let msg=try{notices(op,lang)?}catch{_=>{std.sys.Stdio.eprintln("UPDATE_CACHE_ERROR: check the user-local update directory");return 2}}
+    if op=="poll" {std.sys.Stdio.write_out("{\"notice\":${quote(msg)}}\n")?;return 0}
+    if msg=="" || msg=="invalid" || msg=="install_failed" || msg=="installer_unavailable" || (msg=="offline" && op=="install") || msg=="busy" {
+        std.sys.Stdio.eprintln("UPDATE_NOT_APPLIED: $msg. Check qiming updates --help and the official release.")
+        return 2
+    }
+    std.sys.Stdio.write_out("$msg\n")?
+    0
+}

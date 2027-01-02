@@ -1,0 +1,61 @@
+namespace qiming_native.reforge
+
+@derive(std.Json)
+priv struct Envelope {
+    pub protocol:str="", pub event_id:str="", pub host_version:str=""
+    pub skill:str="", pub skill_version:str="", pub domain:str="", pub stage:str="", pub target:str=""
+}
+
+// On-demand only. Count distinct tasks, so retries cannot inflate support.
+// Report observed failures, never a cause, approval or label for the judge.
+priv fn tool_patterns(mut db:bsqlite.Database,c:LoopConfig)->str needs {std.sys.Fs} fails {bsqlite.Error} {
+    let args:Vec<bsqlite.OwnedVal>=[lval(c.scope)]
+    let rows=db.query_params("SELECT i.body,e.body FROM ledger i JOIN ledger e ON i.scope=e.scope AND i.name=e.name WHERE i.scope=? AND i.kind='input' AND e.kind='event' ORDER BY i.rowid",args.view_of())?
+    let groups:Vec<str>=[]
+    let counts:Map<str,u64>=Map.new()
+    let failed:Map<str,u64>=Map.new()
+    let examples:Map<str,str>=Map.new()
+    let seen:Set<str>=Set.new()
+    let errors:Set<str>=Set.new()
+    let feedback:Vec<str>=[]
+    let unknown:u64=0
+    for row in rows.rows {
+        let rec=try{std.json.Doc.parse(lcell(row,0)?)?}catch{_=>{fail bsqlite.Error.Corrupt}}
+        let r=rec.root()
+        if codex_field(r,"machine")!=c.machine || codex_field(r,"runner")!=c.client{continue}
+        let .Some(d)=r.get("data") else{continue}
+        let kind=codex_field(d,"kind")
+        if kind!="tool" && kind!="feedback"{continue}
+        let answer=try{std.json.Doc.parse(lcell(row,1)?)?}catch{_=>{fail bsqlite.Error.Corrupt}}
+        let task=codex_field(answer.root(),"task")
+        let uid=codex_field(answer.root(),"uid")
+        let m=r.get("meta") ?? r
+        if kind=="feedback" {
+            feedback.push("{\"task\":${lq(task)},\"target\":${lq(codex_field(m,"target"))},\"response\":${lq(codex_field(d,"feedback"))},\"uid\":${lq(uid)}}")
+            continue
+        }
+        let .Some(value)=d.get("exitCode") else{unknown+=1;continue}
+        let .Some(code)=value.as_i64() else{unknown+=1;continue}
+        let key="{\"model\":${lq(codex_field(r,"model"))},\"plan\":${lq(codex_field(r,"plan"))},\"host_version\":${lq(codex_field(m,"host_version"))},\"skill\":${lq(codex_field(m,"skill"))},\"skill_version\":${lq(codex_field(m,"skill_version"))},\"domain\":${lq(codex_field(m,"domain"))},\"stage\":${lq(codex_field(m,"stage"))},\"tool\":${lq(codex_field(d,"tool"))}}"
+        let pair=local_pair(key,task)
+        if seen.insert(pair.clone()){
+            let n=counts.lookup_str(key) ?? 0
+            if n==0{groups.push(key.clone())}
+            counts.insert(key.clone(),n+1)
+        }
+        if code!=0 && errors.insert(pair.clone()){
+            let n=failed.lookup_str(key) ?? 0
+            failed.insert(key.clone(),n+1)
+            examples.insert(key.clone(),"{\"task\":${lq(task)},\"uid\":${lq(uid)},\"exitCode\":$code}")
+        }
+    }
+    let out:Vec<str>=[]
+    for g in groups {
+        let n=counts.lookup_str(g) ?? 0
+        let k=failed.lookup_str(g) ?? 0
+        if k<2{continue}
+        let e=examples.lookup_str(g) ?? "null"
+        out.push("{\"group\":$g,\"tasks\":$n,\"tasks_with_error\":$k,\"confidence\":\"descriptive_only\",\"suggestion\":\"inspect_evidence_before_retry\",\"example\":$e}")
+    }
+    "{\"client\":${lq(c.client)},\"unknown_exit\":$unknown,\"patterns\":[${std.text.join(out,",")}],\"feedback\":[${std.text.join(feedback,",")}]}"
+}

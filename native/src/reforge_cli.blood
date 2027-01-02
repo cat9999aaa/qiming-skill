@@ -5,7 +5,7 @@ priv fn help_text(l: str) -> str {
         else if l == "en" { "Reforge: audit repeated workflow requests, recommend a model, and compare measured outcomes. No authorization changes." }
         else if l == "ja" { "煉峰：重複した申請の集計・モデル候補の提案・実測結果の比較。権限を変更しません。" }
         else { "炼峰：统计重复流程、建议模型、比较实测结果；不更改权限。" }
-    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge loop [start|demo|run|verify|codex|watch|last|status|resume|rollback|protect|legacy|backfill|outcomes] [--home DIR] [--scope NAME]\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
+    "$headline\nqiming reforge audit <events.jsonl|->\nqiming reforge route <events.json|-> <model>... [--threshold N]\nqiming reforge observe [--strict] < event.json\nqiming reforge orca [--binary orca] profile|send|wait ...\nqiming reforge refine < batch.json\nqiming reforge refine --text < message.txt\nqiming reforge loop [info|start|demo|run|insights|evidence|verify|codex|watch|last|status|resume|rollback|protect|legacy|backfill|outcomes] [--home DIR] [--scope NAME] [--client NAME]\nqiming reforge learn <spec.json>\nqiming reforge compare < rows.json\nqiming reforge --lang zh-CN|zh-TW|en|ja --help\n"
 }
 
 priv fn action_help(lang:str,name:str) -> str {
@@ -20,7 +20,7 @@ priv fn action_help(lang:str,name:str) -> str {
         else { return "" }
     let ix:u64=if lang=="zh-TW" {1} else if lang=="en" {2} else if lang=="ja" {3} else {0}
     let v=texts[ix]
-    "$v\n"
+    "$v\n${schema_help(name)}\n"
 }
 
 
@@ -32,23 +32,36 @@ pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.
     let lang = std.sys.Env.var_non_empty("QIMING_LANG") ?? "zh-CN"
     let i:u64=0
     if args.len()>0 && args[0]=="--lang" {
-        if args.len()<2 {return 2}
+        if args.len()<2 {std.sys.Stdio.eprintln("INVALID_LANGUAGE: --lang zh-CN | zh-TW | en | ja");return 2}
         lang=args[1].clone();i=2
     } else if args.len()>0 && args[0].starts_with("--lang=") {
         lang=std.text.strip_prefix(args[0],"--lang=") ?? "";i=1
     }
     while i<args.len() {argv.push(args[i].clone());i=i+1}
-    if lang!="en" && lang!="ja" && lang!="zh-CN" && lang!="zh-TW" { return 2 }
+    if lang!="en" && lang!="ja" && lang!="zh-CN" && lang!="zh-TW" { std.sys.Stdio.eprintln("INVALID_LANGUAGE: --lang zh-CN | zh-TW | en | ja");return 2 }
     if argv.len()==0 || (argv.len()<=3 && (argv.contains("--help") || argv.contains("-h"))) {
         if argv.len()>=2 {std.sys.Stdio.write_out(action_help(lang,argv[0]))?}
         std.sys.Stdio.write_out(help_text(lang))?;return 0
     }
+    let name=argv[0]
+    let result=try {execute(argv)?} catch {_=>{
+        let code=if name=="learn" || name=="rsi" {"SPEC_OR_RUN_FAILED"}else{"INVALID_INPUT"}
+        std.sys.Stdio.eprintln("$code: $name. Check UTF-8 input, readable files and the expected format.\n${schema_help(name)}")
+        return 2
+    }}
+    if result==2 {
+        std.sys.Stdio.eprintln("INVALID_INPUT: $name. Check arguments and required fields.\n${schema_help(name)}")
+    }
+    result
+}
+
+priv fn execute(argv:Vec<str>)->u8 needs {std.sys.Stdio,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Clock} fails {std.sys.IoError,std.Malformed,std.json.Bad} {
     if argv[0]=="loop" {return loop_cli(argv)?}
-    if argv[0]=="observe" && argv.len()==1 {
+    if argv[0]=="observe" && (argv.len()==1 || (argv.len()==2 && argv[1]=="--strict")) {
         let raw=input("-")?
         if normalize_event(raw) is .Some(event) {
             std.sys.Stdio.write_out(std.json.encode(event))?;std.sys.Stdio.write_out("\n")?
-        } else { std.sys.Stdio.write_err_bytes("ignored invalid event\n")? }
+        } else if argv.len()==2 {return 2} else { std.sys.Stdio.write_err_bytes("ignored invalid event. Use observe --strict to reject invalid input.\n")? }
         return 0
     }
     if argv[0]=="orca" {let .Some(xs)=orca_argv(argv) else {return 2}; return orca_run(xs)?}
@@ -97,4 +110,3 @@ pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.
     }
     2
 }
-

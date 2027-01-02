@@ -30,11 +30,30 @@ if (articleToc && window.matchMedia("(max-width: 900px)").matches) {
 }
 
 /* Product exhibits. They are deterministic, public examples, not live model calls. */
-for(const button of document.querySelectorAll('[data-install-tab]')){
- button.addEventListener('click',()=>{
-  document.querySelectorAll('[data-install-tab]').forEach(tab=>tab.setAttribute('aria-selected',String(tab===button)));
-  document.querySelectorAll('[data-install-panel]').forEach(panel=>panel.hidden=panel.dataset.installPanel!==button.dataset.installTab);
- });
+for (const list of document.querySelectorAll('.install__tabs[role="tablist"]')) {
+  const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+  function select(active) {
+    for (const tab of tabs) {
+      tab.tabIndex = tab === active ? 0 : -1;
+      tab.setAttribute('aria-selected', String(tab === active));
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = tab !== active;
+    }
+  }
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', event => {
+      const target = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1
+      }[event.key];
+      if (!Number.isInteger(target)) return;
+      event.preventDefault();
+      select(tabs[target]);
+      tabs[target].focus();
+    });
+  });
 }
 for(const area of document.querySelectorAll('[data-demo]')){
  const d=JSON.parse(area.dataset.labels), input=area.querySelector('[data-input]'), output=area.querySelector('[data-output]'), status=area.querySelector('[data-status]');

@@ -1,0 +1,30 @@
+namespace qiming_native.onboard
+
+// Windows hosts may lack symlink privileges. Materialize only inventoried
+// files in a new sibling and verify the same contract used by binding_status.
+priv fn install_copy(parent:str,source:str,dest:str) needs {std.sys.Fs,std.sys.Random} fails {Fault} {
+    let ip=path(source,"instance.json")?
+    let manifest=read(ip)?
+    let rows=doc(manifest)?
+    let .Some(files)=rows.root().get("resources") else{fail issue("BINDING_CONFLICT","No resource list")}
+    if !files.is_array() || files.len()==0{fail issue("BINDING_CONFLICT","Invalid resource list")}
+    let stage=std.path.join(parent,external_id(".stage-")?)
+    try{std.sys.Fs.create_dir_mode(stage,448)?}catch{_=>{fail issue("IO_ERROR","Cannot stage host binding")}}
+    let result=try{
+        for i in 0..files.len(){
+            let .Some(file)=files.at(i) else{fail bad("Missing resource")}
+            let rel=strfield(file,"path","")?
+            if rel.contains(":"){fail bad("Invalid resource path")}
+            let from=path(source,rel)?
+            let to=path(stage,rel)?
+            create(to,read(from)?)?
+        }
+        create(path(stage,"instance.json")?,manifest)?
+        if !copy_matches(source,stage,sha(manifest))? || kind(dest)?!="missing"{fail issue("BINDING_CONFLICT","Changed host binding")}
+        try{std.sys.Fs.rename(stage,dest)?}catch{_=>{fail issue("BINDING_CONFLICT","Cannot install new host binding")}}
+        true
+    }catch{e=>{
+        try{std.sys.Fs.remove_tree(stage)?}catch{_=>{}}
+        fail e
+    }}
+}

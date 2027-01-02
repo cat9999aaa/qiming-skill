@@ -16,11 +16,11 @@ trap 'rm -rf "$d"' EXIT HUP INT TERM
 name=qiming-native-dev-linux-x86_64
 mkdir -p "$d/$name/licenses"
 install -m 755 "$exe" "$d/$name/qiming"
-install -m 755 "$root/native/scripts/install.sh" "$d/$name/install.sh"
+install -m 755 "$root/native/scripts/install.sh" "$root/native/scripts/install-release.sh" "$d/$name/"
 cp "$root/native/README.md" "$d/$name/README.md"
 cp "$root/LICENSE" "$d/$name/licenses/Qiming-MIT.txt"
 cp "$root/reforge/LICENSE" "$d/$name/licenses/Reforge-MIT.txt"
 for f in LICENSE THIRD-PARTY-NOTICES.md UNICODE-LICENSE.txt; do cp "$compiler/$f" "$d/$name/licenses/Blood-$f"; done
-(cd "$d/$name" && sha256sum qiming install.sh README.md licenses/* > SHA256SUMS)
+(cd "$d/$name" && sha256sum qiming install.sh install-release.sh README.md licenses/* > SHA256SUMS)
 (cd "$d" && tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 1970-01-01' -cf - "$name") | gzip -n > "$out/$name.tar.gz"
 (cd "$out" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256" && cat "$name.tar.gz.sha256")

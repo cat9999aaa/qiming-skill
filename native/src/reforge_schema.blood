@@ -1,0 +1,17 @@
+namespace qiming_native.reforge
+
+priv fn schema_help(name:str)->str {
+    match name {
+        "audit" | "observe" => {
+            let shape=if name=="audit"{"JSONL, one object per line. Use - for stdin."}else{"JSON object on stdin. Invalid input is ignored by default. Use --strict to return 2."}
+            "$shape\ntask, scope, kind = workflow_approval | required_control | scope_change | overdesign, minutes >= 0 (optional)\n{\"task\":\"a\",\"scope\":\"docs\",\"kind\":\"required_control\",\"minutes\":1}"
+        },
+        "route"=>"JSON array. Use - for stdin, followed by model names.\nOnly repeated reasoning_error events with progress=false trigger a recommendation.\n[{\"kind\":\"reasoning_error\",\"task\":\"a\",\"model\":\"local\",\"fingerprint\":\"f\",\"progress\":false}]",
+        "compare"=>"JSON array, unique model, same cases and positive total per pair.\nEach score requires cases, passed, total, elapsed_ns.\n[{\"model\":\"local\",\"baseline\":{\"cases\":\"a\",\"passed\":0,\"total\":1,\"elapsed_ns\":5},\"candidate\":{\"cases\":\"a\",\"passed\":1,\"total\":1,\"elapsed_ns\":6}}]",
+        "refine"=>"JSON object with events. Each event needs a unique id and text.\n{\"events\":[{\"id\":\"a\",\"text\":\"Review this draft\"}]}\nAlternatively use --text for plain text on stdin.",
+        "learn" | "rsi"=>"Trusted local JSON file. Provide seed directory, goal and initial files, runner (or runners), proposer and judge commands.\n{\"seed\":\"seed\",\"goal\":\"goal.txt\",\"initial\":\"start.txt\",\"rounds\":1,\"timeout\":30,\"runner\":[\"runner\"],\"proposer\":[\"proposer\"],\"judge\":[\"judge\"]}\nThese commands are placeholders. For a self-contained trial use qiming reforge loop demo.",
+        "loop"=>"Try qiming reforge loop demo. Use loop info for protocols. For loop run --client example send one JSON object per line.\n{\"protocol\":\"qiming.event/1\",\"kind\":\"input\",\"task_id\":\"job\",\"event_id\":\"evt\",\"text\":\"Review\"}\nSend verified results separately. See native/docs/loop.md.",
+        "orca"=>"qiming reforge orca [--binary PATH] profile | send | wait",
+        _=>"qiming reforge --help"
+    }
+}

@@ -53,7 +53,7 @@ priv fn candidates(start: str, boundary: str) -> Vec<str> needs { std.sys.Fs } {
     let rows: Vec<str> = []
     let p = start.clone()
     while under(p, boundary) {
-        let entry = std.path.join(p, ".qiming/workspace.json")
+        let entry = std.path.join_in(std.path.host_flavor(),std.path.join_in(std.path.host_flavor(),p,".qiming"),"workspace.json")
         if exists(entry) { rows.push(entry) }
         let up = parent(p)
         if p == boundary || p == up { break }
@@ -147,10 +147,15 @@ priv fn workspace_scope(manifest: str, start_dir: str) -> Reply needs { std.sys.
     }
     ok("{\"status\":\"active\",\"active\":true,\"workspace_id\":${raw(doc.root(),"workspace_id","null")},\"project_root\":${quote(root)}}")
 }
+// Build identity and workspace provenance are separate. A local build has
+// no attested release URL or source commit.
+pub fn native_package() -> str {
+    "{\"version\":${quote(qiming_native.native_version())},\"commit\":null,\"commit_kind\":\"builtin-native\",\"release\":null,\"release_channel\":\"stable\"}"
+}
 priv fn version(manifest: str) -> Reply needs { std.sys.Fs } {
-    let package="{\"version\":\"0.3.0\",\"commit\":\"bb41ec4ebc14fc76ce5b689a9edee4ce4140d6d0\",\"commit_kind\":\"release-source\",\"release\":\"https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0\",\"release_channel\":\"preview\"}"
+    let native=qiming_native.native_version()
     let installed="null"
-    let differs="null"
+    let state="not_selected"
     if manifest!="" {
         let p=resolve(manifest)
         let .Some(src)=valid_manifest(p) else { return invalid("Version reporting requires a ready Qiming workspace") }
@@ -174,12 +179,9 @@ priv fn version(manifest: str) -> Reply needs { std.sys.Fs } {
         let digest=raw(i,"seed_package_sha256","null")
         let saved=raw(i,"upgrade_preserved","[]")
         installed="{\"version\":$v,\"commit\":$cm,\"package_sha256\":$digest,\"instance_id\":$id,\"workspace_id\":$ws,\"preserved_resources\":$saved}"
-        if field(i,"seed_version")==.Some("0.3.0") {
-            let commit=field(i,"seed_commit") ?? ""
-            if commit!="" { differs=if commit=="bb41ec4ebc14fc76ce5b689a9edee4ce4140d6d0" { "false" } else { "true" } }
-        }
+        state=workspace_version_status(field(i,"seed_version") ?? "",native)
     }
-    ok("{\"native_version\":\"1.2.0-rc.9\",\"package\":$package,\"installed\":$installed,\"package_source_differs\":$differs,\"repository\":\"https://github.com/cat9999aaa/qiming-skill\"}")
+    ok("{\"native_version\":${quote(native)},\"package\":${native_package()},\"installed\":$installed,\"workspace_status\":${quote(state)},\"package_source_differs\":null,\"repository\":\"https://github.com/cat9999aaa/qiming-skill\"}")
 }
 priv fn emit(id:str, r:Reply) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("{\"protocol\":\"qiming.tool/1\",\"request_id\":${quote(id)},\"status\":${quote(r.status)},\"result\":${r.result},\"diagnostics\":${r.diagnostics},\"changed\":[],\"run_id\":null}\n")?
@@ -195,7 +197,7 @@ priv fn truth(node: std.json.DocNode) -> bool {
     }
 }
 priv fn compare_host(args: std.json.DocNode) -> Reply {
-    let .Some(observations)=args.get("observations") else { return invalid("'observations'") }
+    let .Some(observations)=args.get("observations") else { return invalid("Missing required argument: observations") }
     if !observations.is_array() { return invalid("observations must be an array") }
     let keys=["file_read","file_write","command_exec","controlled_write","keyword_search","sqlite","network","service_connection","credential_access","scheduling","format_recognition","tool_invocation","behavior"]
     let caps:Vec<str>=[]
@@ -452,7 +454,7 @@ priv fn request(input:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock,
     }
     emit(id,r)?
 }
-pub fn dispatch(args:Vec<str>) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Random,std.sys.Process } fails { std.sys.IoError } {
+pub fn dispatch(args:Vec<str>,lang:str) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Random,std.sys.Process } fails { std.sys.IoError } {
     if args.len()==1 && args[0]=="--stdin" {
         let input: Option<str> =try { .Some(std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?) } catch { _ => .None }
         let .Some(s)=move input else { return emit("",invalid("Unable to read a valid JSON request"))? }
@@ -464,11 +466,13 @@ pub fn dispatch(args:Vec<str>) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.sys.Cl
         return request(input)?
     }
     if args.len()>0 && args[0]=="check-update" {
-        let manifest="";let channel="";let i:u64=1
-        while i<args.len(){let key=args[i];if i+1>=args.len(){return emit("check-update",invalid("Missing option value"))?};let value=args[i+1]
+        let manifest="";let channel="";let human=false;let i:u64=1
+        while i<args.len(){let key=args[i];if key=="--text" && !human{human=true;i+=1;continue};if i+1>=args.len(){return emit("check-update",invalid("Missing option value"))?};let value=args[i+1]
             if key=="--workspace-manifest"{manifest=value.clone()}else if key=="--channel"{channel=value.clone()}else{return emit("check-update",invalid("Unknown option"))?};i+=2}
         if manifest=="" {let start=resolve(".");let paths=candidates(start,default_boundary(start));if paths.len()>0{manifest=paths[0].clone()}}
-        return emit("check-update",check_update_native(manifest,channel))?
+        let reply=check_update_native(manifest,channel)
+        if human{return update_display(reply,lang)?}
+        return emit("check-update",reply)?
     }
     if args.len()>0 && args[0]=="version" {
         if args.len()==3 && args[1]=="--workspace-manifest" { return emit("version",version(args[2]))? }

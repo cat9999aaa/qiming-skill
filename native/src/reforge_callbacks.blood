@@ -96,8 +96,20 @@ priv fn operation_step(mut db:bsqlite.Database,c:LoopConfig,job:str,msg:Callback
 priv fn observe_native(mut db:bsqlite.Database,c:LoopConfig,raw:str)->str needs {std.sys.Fs,std.sys.Clock} fails {bsqlite.Error} {
     let start=std.sys.Clock.now()
     let msg=try{std.json.decode<Callback>(raw)?}catch{_=>{fail bsqlite.Error.Usage}}
+    // Keep the old callback serialization byte-for-byte for replay.
+    let meta=try{std.json.decode<Envelope>(raw)?}catch{_=>{fail bsqlite.Error.Usage}}
+    let v1=meta.protocol!="" || meta.event_id!="" || !("codex|opencode|orca".split("|").contains(c.client))
+    if v1 {
+        if meta.protocol!="qiming.event/1" || !opaque(msg.task_id) || !opaque(meta.event_id){fail bsqlite.Error.Usage}
+        for x in [meta.host_version.clone(),meta.skill.clone(),meta.skill_version.clone(),meta.domain.clone(),meta.stage.clone(),meta.target.clone()]{
+            if x!="" && !opaque(x){fail bsqlite.Error.Usage}
+        }
+        if msg.kind=="feedback" {
+            if msg.feedback=="" || meta.target=="" || fetch(mut db,c,"event",local_pair(native_job(c,msg.task_id),meta.target))?==""{fail bsqlite.Error.Usage}
+        }else if meta.target!="" || msg.feedback!=""{fail bsqlite.Error.Usage}
+    }
     let task=if msg.task_id!=""{msg.task_id.clone()}else if c.client=="codex"{msg.turn_id.clone()}else if c.client=="opencode"{msg.sessionID.clone()}else{msg.taskId.clone()}
-    let uid=if c.client=="codex"{msg.call_id.clone()}else if c.client=="opencode"{msg.messageID.clone()}else{msg.eventId.clone()}
+    let uid=if v1{meta.event_id.clone()}else if c.client=="codex"{msg.call_id.clone()}else if c.client=="opencode"{msg.messageID.clone()}else{msg.eventId.clone()}
     if !opaque(task)|| !opaque(uid)||(msg.elapsed_ms ?? 0)<0||(msg.rework ?? 0)<0{fail bsqlite.Error.Usage}
     if msg.kind!="input" {
         msg.text="";msg.subject="";msg.context=[];msg.sender="";msg.recipient=""
@@ -112,7 +124,8 @@ priv fn observe_native(mut db:bsqlite.Database,c:LoopConfig,raw:str)->str needs 
     let key=local_pair(job,uid)
     let model_tag=if model==""{"null"}else{lq(model)}
     let plan_tag=if plan==""{"null"}else{lq(plan)}
-    let snapshot="{\"runner\":${lq(c.client)},\"machine\":${lq(c.machine)},\"model\":$model_tag,\"plan\":$plan_tag,\"data\":${std.json.encode(msg)}}"
+    let ext=if v1{"\"meta\":${std.json.encode(meta)},"}else{""}
+    let snapshot="{${ext}\"runner\":${lq(c.client)},\"machine\":${lq(c.machine)},\"model\":$model_tag,\"plan\":$plan_tag,\"data\":${std.json.encode(msg)}}"
     let seen=fetch(mut db,c,"input",key)?
     if seen!="" {
         if seen!=snapshot{fail bsqlite.Error.Constraint}
@@ -138,7 +151,7 @@ priv fn observe_native(mut db:bsqlite.Database,c:LoopConfig,raw:str)->str needs 
     }else{operation_step(mut db,c,job,msg,now)?}
     let policy=lhash(std.json.encode(pack.weights))
     let elapsed=std.sys.Clock.now()-start
-    let result="{\"task\":${lq(task)},\"uid\":${lq(uid)},\"at\":$now,\"engine\":${lq(c.engine)},\"pack\":\"$sha\",\"policy\":\"$policy\",\"reward\":${lq(lhash(pack.reward))},\"load\":\"$status\",\"answer\":$answer,\"host_ns\":$elapsed}"
+    let result="{${ext}\"task\":${lq(task)},\"uid\":${lq(uid)},\"at\":$now,\"engine\":${lq(c.engine)},\"pack\":\"$sha\",\"policy\":\"$policy\",\"reward\":${lq(lhash(pack.reward))},\"load\":\"$status\",\"answer\":$answer,\"host_ns\":$elapsed}"
     save(mut db,c,"input",key,snapshot)?
     save(mut db,c,"event",key,result)?
     save(mut db,c,"state","last",key)?

@@ -1,6 +1,7 @@
 namespace qiming_native.workspace
 
-// Read the authority files directly. No daemon, index, or hosted model is required.
+// Source locations, bytes, redirects and permissions are checked on each search.
+// Only a matching metadata projection can skip the codec and field mappings.
 priv fn pointer_value(row:std.json.DocNode, ptr:str)->str {
     if ptr=="" {return row.encode()}
     if !ptr.starts_with("/") {return "!bad"}
@@ -95,6 +96,9 @@ priv fn source_records(mp_in:str,req:std.json.DocNode,authority:bool)->Reply nee
     let rid=field(m,"workspace_id") ?? "";let query=field(req,"query") ?? "";let folded=case_key(query)
     let hist=if req.get("include_history") is .Some(h){truth(h)}else{false}
     let actual=if selected.len()==0 {keys_in_order(colls)}else{selected.clone()}
+    let binding=index_context(ms,ps)
+    let cache:Map<str,str>=if authority {Map.new()}else{search_index(parent(mp),p,binding)}
+    let hits:u64=0
     let visited:u64=0;let trunc=false;let errors:Vec<str>=[];let skipped:Vec<str>=[];let skipfiles:Vec<str>=[]
     let authority_rows:Vec<str>=[];let tokens:Vec<str>=[];let matches:Vec<MatchRow>=[]
     for key in actual{
@@ -112,20 +116,30 @@ priv fn source_records(mp_in:str,req:std.json.DocNode,authority:bool)->Reply nee
             if codec=="markdown-frontmatter" && !text.starts_with("---"){
                 skipped.push(rel.clone());skipfiles.push("{\"path\":${quote(rel)},\"root\":${quote(alias)},\"collection\":${quote(key)},\"reason\":\"missing-frontmatter\"}");continue
             }
-            let body=decode_source(text,codec);let sd=try{std.json.Doc.parse(body)?}catch{_=>{errors.push(rel.clone());continue}}
-            if !sd.root().is_object() || !unique_tree(sd.root()){errors.push(rel.clone());continue}
-            let .Some(mapping)=maps.get(field(c,"mapping") ?? "") else{errors.push(rel.clone());continue}
-            let rowtext=mapped_json(sd.root(),mapping)
+            let hash=digest(text)
+            let rowtext=""
+            let relations="[]"
+            if cache.len()>0 {
+                rowtext=cache.lookup_str(index_key(key,alias,rel,hash)) ?? ""
+            }
+            if rowtext=="" {
+                let body=decode_source(text,codec)
+                let sd=try{std.json.Doc.parse(body)?}catch{_=>{errors.push(rel.clone());continue}}
+                if !sd.root().is_object() || !unique_tree(sd.root()){errors.push(rel.clone());continue}
+                let .Some(mapping)=maps.get(field(c,"mapping") ?? "") else{errors.push(rel.clone());continue}
+                rowtext=mapped_json(sd.root(),mapping)
+                if authority {relations=raw(sd.root(),"relations","[]")}
+            } else {hits+=1}
             let rowdoc=try{std.json.Doc.parse(rowtext)?}catch{_=>{errors.push(rel.clone());continue}}
             let row=rowdoc.root();let id=field(row,"id") ?? "";if id==""{errors.push(rel.clone());continue}
             if rd.root().get("$rid:$id") is .Some(_){continue}
-            let hash=digest(text);tokens.push("$rid:$id:$hash")
+            tokens.push("$rid:$id:$hash")
             if authority {
                 let loc="{\"kind\":\"file\",\"root\":${quote(alias)},\"path\":${quote(rel)},\"collection\":${quote(key)}}"
                 let fields:Map<str,str> =Map.new()
                 fields.insert("workspace_id",quote(rid));fields.insert("id",quote(id));fields.insert("record_locator",loc);fields.insert("sha256",quote(hash))
                 fields.insert("type",raw(row,"type","\"custom\""));fields.insert("scope",raw(row,"scope","\"workspace\""))
-                fields.insert("relations",raw(sd.root(),"relations","[]"))
+                fields.insert("relations",move relations)
                 authority_rows.push(patch(row,fields));continue
             }
             if !scopes.contains(field(row,"scope") ?? "workspace"){continue}
@@ -152,7 +166,7 @@ priv fn source_records(mp_in:str,req:std.json.DocNode,authority:bool)->Reply nee
     tokens.sort();let snapshot=digest(std.text.join(tokens,"\n"))
     if authority {
         let coverage="{\"collections\":${std.json.encode(actual)},\"visited\":$visited,\"truncated\":${std.json.encode(trunc)},\"errors\":${std.json.encode(errors)},\"skipped\":${std.json.encode(skipped)},\"skipped_files\":[${std.text.join(skipfiles,",")}],\"skipped_count\":${skipfiles.len()}}"
-        let val="{\"rows\":[${std.text.join(authority_rows,",")}],\"snapshot\":${quote(snapshot)},\"coverage\":$coverage}"
+        let val="{\"index_context\":\"$binding\",\"rows\":[${std.text.join(authority_rows,",")}],\"snapshot\":${quote(snapshot)},\"coverage\":$coverage}"
         if trunc || errors.len()>0 || skipped.len()>0 {return Reply{code:4,status:"partial",result:move val,diagnostics:"[{\"code\":\"INCOMPLETE_COVERAGE\",\"message\":\"Search coverage incomplete: ${skipped.len()} skipped files, ${errors.len()} errors.\",\"hint\":\"Inspect result.coverage.skipped_files and errors. Plain Markdown needs explicit adaptation; no member IDs were invented.\"}]"}}
         return ok(val)
     }
@@ -174,8 +188,12 @@ priv fn source_records(mp_in:str,req:std.json.DocNode,authority:bool)->Reply nee
     while j<matches.len() && items.len()<limit.to_u64(){items.push(matches[j].value.clone());j+=1}
     let next="null"
     if j<matches.len(){let pl="{\"snapshot\":${quote(snapshot)},\"request\":${quote(signature)},\"offset\":$j}";next=quote(std.enc.base64_str(pl,.UrlNoPad))}
-    let coverage="{\"collections\":${std.json.encode(actual)},\"visited\":$visited,\"truncated\":${std.json.encode(trunc)},\"errors\":${std.json.encode(errors)},\"skipped\":${std.json.encode(skipped)},\"skipped_files\":[${std.text.join(skipfiles,",")}],\"skipped_count\":${skipfiles.len()},\"source_set_fingerprint\":${quote(snapshot)},\"searched_scopes\":${std.json.encode(scopes)},\"matched\":${matches.len()}}"
-    let value="{\"items\":[${std.text.join(items,",")}],\"next_cursor\":$next,\"coverage\":$coverage,\"warnings\":[\"Index optional; searched source files\"]}"
+    let source_rows=visited-hits
+    let reuse=if hits==0 {""}else{",\"index_hits\":$hits,\"source_fallbacks\":$source_rows"}
+    let warnings=if hits==0 {"[\"Index optional; searched source files\"]"}
+        else if hits<visited {"[\"Index partially reused; checked remaining source files\"]"}else{"[]"}
+    let coverage="{\"collections\":${std.json.encode(actual)},\"visited\":$visited,\"truncated\":${std.json.encode(trunc)},\"errors\":${std.json.encode(errors)},\"skipped\":${std.json.encode(skipped)},\"skipped_files\":[${std.text.join(skipfiles,",")}],\"skipped_count\":${skipfiles.len()},\"source_set_fingerprint\":${quote(snapshot)},\"searched_scopes\":${std.json.encode(scopes)},\"matched\":${matches.len()}$reuse}"
+    let value="{\"items\":[${std.text.join(items,",")}],\"next_cursor\":$next,\"coverage\":$coverage,\"warnings\":$warnings}"
     if trunc || errors.len()>0 || skipped.len()>0{return Reply{code:4,status:"partial",result:move value,diagnostics:"[{\"code\":\"INCOMPLETE_COVERAGE\",\"message\":\"Search coverage incomplete: ${skipped.len()} skipped files, ${errors.len()} errors.\",\"hint\":\"Inspect result.coverage.skipped_files and errors. Plain Markdown needs explicit adaptation; no member IDs were invented.\"}]"}}
     ok(value)
 }

@@ -27,7 +27,7 @@ priv fn seed_package(ref:str,leaf:str,ws:str)->Seed needs {std.sys.Fs} fails {Fa
     let builtin=ref=="builtin";let dir=if builtin{"builtin"}else{project_scope(ref)?};let s=Seed{dir:dir.clone(),metadata:"",names:[],values:Map.new(),origins:Map.new()}
     if builtin {
         for name in qiming_native.onboard_seed.paths(){s.names.push(name.clone());s.values.insert(name.clone(),qiming_native.onboard_seed.text(name));s.origins.insert(name.clone(),"{\"source\":${q(name)},\"license\":\"source-package\"}")}
-        s.metadata="{\"version\":\"0.1.0-dev\",\"commit\":null,\"commit_kind\":\"builtin-native\",\"package_sha256\":${q(qiming_native.onboard_seed.digest())}}"
+        s.metadata="{\"version\":${q(qiming_native.native_version())},\"commit\":null,\"commit_kind\":\"builtin-native\",\"package_sha256\":${q(qiming_native.onboard_seed.digest())}}"
     }else{
         if kind(path(dir,"SKILL.md")?)?!="file"||kind(path(dir,"scripts/qiming.py")?)?!="file"{fail bad("Use a complete legacy seed directory, or the native builtin seed")}
         for group in ["references","scripts","scripts/qiming_core","assets/contracts"]{
@@ -75,7 +75,11 @@ priv fn apply_upgrade(u:Upgrade,ar:std.json.DocNode,mut changed_rows:Vec<str>)->
         let data=seed.values.get(name) ?? "";let origin=seed.origins.get(name) ?? "null";if q(sha(data))!=inc{fail issue("STALE_PREVIEW","Incoming resource changed")}
         resources.push("{\"path\":${q(name)},\"purpose\":${getraw(old_r.root(),"purpose",q("runtime"))},\"required\":${getraw(old_r.root(),"required","true")},\"origin\":$origin,\"sha256\":$inc,\"seed_sha256\":$inc}");current_names.push(name);if st=="added"||st=="upgrade"{push_payload(mut payload,p,curr,data,false)}
     }
-    let seedmeta=doc(seed.metadata)?;let r1=doc(rep(old.root(),"resources","[${std.text.join(resources,",")}]"))?;let r2=doc(rep(r1.root(),"seed_version",getraw(seedmeta.root(),"version","null")))?;let r3=doc(rep(r2.root(),"seed_commit",getraw(seedmeta.root(),"commit","null")))?;let r4=doc(rep(r3.root(),"seed_commit_kind",getraw(seedmeta.root(),"commit_kind","null")))?;let r5=doc(rep(r4.root(),"seed_package_sha256",getraw(seedmeta.root(),"package_sha256","null")))?;let update=canonical_pretty(rep(r5.root(),"upgrade_preserved","[${std.text.join(preserved,",")}]"))?;push_payload(mut payload,u.ip,q(sha(u.raw)),update,false)
+    let seedmeta=doc(seed.metadata)?;let r1=doc(rep(old.root(),"resources","[${std.text.join(resources,",")}]"))?;let r2=doc(rep(r1.root(),"seed_version",getraw(seedmeta.root(),"version","null")))?;let r3=doc(rep(r2.root(),"seed_commit",getraw(seedmeta.root(),"commit","null")))?;let r4=doc(rep(r3.root(),"seed_commit_kind",getraw(seedmeta.root(),"commit_kind","null")))?;let r5=doc(rep(r4.root(),"seed_package_sha256",getraw(seedmeta.root(),"package_sha256","null")))?
+    let r6=doc(if seed.dir=="builtin" {
+        rep(r5.root(),"seed_origin","{\"name\":\"qiming-native\",\"version\":${q(qiming_native.native_version())}}")
+    }else{r5.root().encode()})?
+    let update=canonical_pretty(rep(r6.root(),"upgrade_preserved","[${std.text.join(preserved,",")}]"))?;push_payload(mut payload,u.ip,q(sha(u.raw)),update,false)
     for i in 0..bs.len(){let .Some(b)=bs.at(i) else{fail bad("Invalid binding")};let host=strfield(b,"host","")?;let dest=strfield(b,"path","")?;let .Some(hashes)=b.get("hashes") else{fail bad("Invalid copy hashes")};let good=getraw(hashes,"instance.json","null")==q(sha(u.raw))
         for name in prior.keys(){let r=doc(getrow(prior,name))?;if getraw(hashes,name,"null")!=getraw(r.root(),"sha256","null"){good=false}}
         for name in seed.names{let value=getraw(hashes,name,"null");if !prior.contains(name)&&value!="null"&&value!=incoming(seed,name){good=false}}

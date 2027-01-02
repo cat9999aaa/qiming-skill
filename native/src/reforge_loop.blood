@@ -128,7 +128,23 @@ priv fn local_call(c:LoopConfig,cmd:str,rows:Vec<str>)->u8 needs {std.sys.Fs,std
     let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(guard),.ReadWriteCreateNoFollow,384)?
     defer std.sys.Fs.close_quiet(fd)
     std.sys.Fs.lock(fd,.Exclusive)?
-    let answer=try {loop_store(c,cmd,rows)?} catch {e=>{std.sys.Stdio.eprintln("Native loop failed: $e");return 3}}
+    // A read-only verifier outside our process lock can hold a SQLite
+    // shared lock at commit. Close the uncommitted transaction before
+    // retrying the same input. Never retry a rejected record or output.
+    let answer=""
+    let retries:u64=0
+    loop {
+        answer=try {loop_store(c,cmd,rows)?} catch {e=>{
+            if e is .Busy && retries<4 {
+                retries+=1
+                std.sys.Clock.sleep(std.time.seconds(1))
+                continue
+            }
+            std.sys.Stdio.eprintln("Native loop failed: $e")
+            return 3
+        }}
+        break
+    }
     std.sys.Stdio.write_out(answer)?
     std.sys.Stdio.write_out("\n")?
     0

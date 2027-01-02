@@ -461,6 +461,41 @@ class RefineCLI(unittest.TestCase):
             self.assertTrue(send("backfill", row)[0]["learning"]["duplicate"])
             self.assertEqual(send("outcomes")[0]["eligible"], 1)
 
+    def test_loop_read_overlap(self):
+        import os
+        import sqlite3
+        import tempfile
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d).resolve()
+            events = home / "sessions"
+            events.mkdir()
+            (events / "local-fixture.jsonl").write_text(
+                '{"type":"turn_context","payload":{"turn_id":"unit","model":"example"}}\n',
+                encoding="utf8")
+            env = dict(os.environ, CODEX_THREAD_ID="fixture", CODEX_HOME=str(home))
+            base = [BINARY, "reforge", "loop"]
+            opts = ["--home", str(home)]
+            subprocess.check_output(base + ["status"] + opts, env=env, timeout=20)
+            db = sqlite3.connect((home / "native.sqlite").as_uri() + "?mode=ro", uri=True)
+            try:
+                db.execute("BEGIN")
+                db.execute("SELECT count(*) FROM ledger").fetchone()
+                command = base + ["codex"] + opts
+                with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) as child:
+                    try:
+                        time.sleep(0.5)
+                        self.assertIsNone(child.poll(), "observer exited under a short read lock")
+                    finally:
+                        db.rollback()
+                    out, err = child.communicate(timeout=15)
+                    self.assertEqual(child.returncode, 0, err)
+                    self.assertEqual(json.loads(out)["added"], 1)
+                replay = json.loads(subprocess.check_output(command, env=env, timeout=15))
+                self.assertEqual((replay["observed"], replay["added"]), (1, 0))
+            finally:
+                db.close()
+
     def test_loop_native_demo_and_legacy(self):
         import sqlite3
         import tempfile

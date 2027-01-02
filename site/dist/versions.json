@@ -1,0 +1,473 @@
+{
+  "schema_version": 1,
+  "labels": {
+    "zh-CN": {
+      "index": "版本与实证",
+      "indexLead": "每次发布保留独立永久页面。正式版、候选与历史标签分开；失败与未测一并留档。",
+      "stable": "正式发布",
+      "candidate": "研发候选",
+      "history": "历史标签",
+      "historical": "历史正式发布",
+      "date": "证据日期",
+      "changes": "真实变更",
+      "sizes": "体积与文件",
+      "core": "原生可执行文件",
+      "package": "安装包",
+      "installer": "安装脚本",
+      "prototype": "关联原型",
+      "parameters": "选定参数",
+      "tests": "测试、失败与边界",
+      "field": "真实开发战报",
+      "quality": "生成质量",
+      "noQuality": "鹈鹕同模型新旧对照尚无可公开原物、确切模型版本或评分。本版未测。",
+      "noMetrics": "无可归属该版本的公开端到端、吞吐、错误规避或 Token 对照；不估算。",
+      "noSize": "未保留可核实的独立体积数据。",
+      "install": "安装",
+      "upgrade": "升级",
+      "rollback": "回退",
+      "source": "固定源码",
+      "release": "GitHub Release",
+      "ci": "CI",
+      "raw": "公开原始证据",
+      "community": "社区接口与参与",
+      "back": "返回版本索引",
+      "version": "版本",
+      "state": "状态",
+      "limits": "边界",
+      "pending": "待验证／未测",
+      "data": "版本数据 JSON",
+      "sourceTag": "Git 历史标签",
+      "upgradeNote": "在目标项目外保存原有可执行文件和项目数据备份；升级前核对 glibc 与正式版适配范围。",
+      "rollbackNote": "若需回退软件，使用先前已验证且与平台兼容的版本及备份，先在副本确认，勿覆盖运行中工作区。v1.0.0 在 Debian12 不可用；候选仅从独立源码目录试用，返回正式版不等于旧数据迁移。",
+      "qualityCompare": "左：既有版本；右：新候选；同模型。"
+    },
+    "zh-TW": {
+      "index": "版本與實證",
+      "indexLead": "每次發佈保留獨立永久頁面。正式版、候選及歷史標籤分開；失敗與未測一併留存。",
+      "stable": "正式發佈",
+      "candidate": "研發候選",
+      "history": "歷史標籤",
+      "historical": "歷史正式發佈",
+      "date": "證據日期",
+      "changes": "真實變更",
+      "sizes": "體積與檔案",
+      "core": "原生執行檔",
+      "package": "安裝套件",
+      "installer": "安裝指令碼",
+      "prototype": "關聯原型",
+      "parameters": "選定參數",
+      "tests": "測試、失敗與邊界",
+      "field": "真實開發戰報",
+      "quality": "生成品質",
+      "noQuality": "鵜鶘同模型新舊對照尚無可公開原物、確切模型版本或評分。本版未測。",
+      "noMetrics": "無可歸屬該版本的公開端到端、吞吐、錯誤規避或 Token 對照；不估算。",
+      "noSize": "未保留可核實的獨立體積資料。",
+      "install": "安裝",
+      "upgrade": "升級",
+      "rollback": "回退",
+      "source": "固定原始碼",
+      "release": "GitHub Release",
+      "ci": "CI",
+      "raw": "公開原始證據",
+      "community": "社群介面與參與",
+      "back": "返回版本索引",
+      "version": "版本",
+      "state": "狀態",
+      "limits": "邊界",
+      "pending": "待驗證／未測",
+      "data": "版本資料 JSON",
+      "sourceTag": "Git 歷史標籤",
+      "upgradeNote": "在目標專案外保存原有執行檔和專案資料備份；升級前核對 glibc 及正式版適配範圍。",
+      "rollbackNote": "若需回退軟體，使用先前已驗證且平台相容的版本及備份，先在副本確認，勿覆蓋運行中的工作區。v1.0.0 在 Debian12 不可用；候選僅在獨立原始碼目錄試用，返回正式版不等於舊資料遷移。",
+      "qualityCompare": "左：既有版本；右：新候選；同模型。"
+    },
+    "en": {
+      "index": "Versions and evidence",
+      "indexLead": "Permanent individual version pages separate stable releases, candidates and historical tags; failures and unmeasured results stay visible.",
+      "stable": "Stable release",
+      "candidate": "Development candidate",
+      "history": "Historical tag",
+      "historical": "Historical release",
+      "date": "Evidence date",
+      "changes": "Verified changes",
+      "sizes": "Sizes and files",
+      "core": "Native executable",
+      "package": "Installation package",
+      "installer": "Installer script",
+      "prototype": "Association prototype",
+      "parameters": "Selected parameters",
+      "tests": "Tests, failures and limits",
+      "field": "Real development evidence",
+      "quality": "Generation quality",
+      "noQuality": "No public pelican same-model old/new artifact, exact model version or score exists for this version. Not measured.",
+      "noMetrics": "No attributable public end-to-end, throughput, error-avoidance or Token comparison for this version; no estimate.",
+      "noSize": "No verified independent size data retained.",
+      "install": "Install",
+      "upgrade": "Upgrade",
+      "rollback": "Rollback",
+      "source": "Pinned source",
+      "release": "GitHub Release",
+      "ci": "CI",
+      "raw": "Public raw evidence",
+      "community": "Community interfaces and contribution",
+      "back": "Back to version index",
+      "version": "Version",
+      "state": "Status",
+      "limits": "Limits",
+      "pending": "Unverified / not measured",
+      "data": "Version data JSON",
+      "sourceTag": "Git historical tag",
+      "upgradeNote": "Keep the previous executable and project data backup outside the project; confirm glibc and supported platform before upgrading.",
+      "rollbackNote": "To roll back software, use a previously verified platform-compatible version and backup; test a copy first and do not overwrite an active workspace. v1.0.0 fails on Debian12. Try candidates in a separate checkout; returning to stable is not data migration.",
+      "qualityCompare": "Left: previous version; right: candidate; same model."
+    },
+    "ja": {
+      "index": "バージョンと実証",
+      "indexLead": "恒久的な個別ページで正式版、候補、過去タグを区別。失敗と未測定も残します。",
+      "stable": "正式リリース",
+      "candidate": "開発候補",
+      "history": "過去タグ",
+      "historical": "過去の正式版",
+      "date": "証拠の日付",
+      "changes": "確認済み変更",
+      "sizes": "サイズとファイル",
+      "core": "ネイティブ実行ファイル",
+      "package": "インストールパッケージ",
+      "installer": "インストーラースクリプト",
+      "prototype": "関連付けプロトタイプ",
+      "parameters": "選定パラメーター",
+      "tests": "テスト・失敗・範囲",
+      "field": "実開発データ",
+      "quality": "生成品質",
+      "noQuality": "ペリカンの同モデル旧新版比較の公開原物・正確なモデル版・評価は未取得。この版は未測定。",
+      "noMetrics": "この版に帰属する公開済みの端から端、スループット、エラー回避、Token 比較なし。推定しません。",
+      "noSize": "検証済み独立サイズ記録なし。",
+      "install": "導入",
+      "upgrade": "更新",
+      "rollback": "ロールバック",
+      "source": "固定ソース",
+      "release": "GitHub Release",
+      "ci": "CI",
+      "raw": "公開原データ",
+      "community": "コミュニティ接続と参加",
+      "back": "バージョン一覧へ戻る",
+      "version": "バージョン",
+      "state": "状態",
+      "limits": "制約",
+      "pending": "未検証／未測定",
+      "data": "バージョンデータ JSON",
+      "sourceTag": "Git 過去タグ",
+      "upgradeNote": "旧実行ファイルとプロジェクトデータのバックアップを外部に保存し、更新前に glibc と対応環境を確認。",
+      "rollbackNote": "ソフトウェアを戻すときは以前の検証済み対応版とバックアップを使い、コピーで確認する。稼働中の作業領域を上書きしない。v1.0.0はDebian12で起動不可。候補は別チェックアウトで試し、正式版へ戻すことはデータ移行ではない。",
+      "qualityCompare": "左：旧版、右：新候補。同一モデル。"
+    }
+  },
+  "versions": [
+    {
+      "id": "v1.2.0-rc.9",
+      "state": "candidate",
+      "date": "2027-01-02",
+      "commit": "4358f827508a9f1a7df48b00a9ff5c5d0071dc3b",
+      "summary": {
+        "zh-CN": "原生单机闭环，真实记录接续。",
+        "zh-TW": "原生單機閉環，真實紀錄接續。",
+        "en": "Native local loop and real observation continuity.",
+        "ja": "ネイティブ単機ループと実記録継続。"
+      },
+      "artifacts": [
+        {
+          "kind": "package",
+          "platform": "Windows",
+          "bytes": 4021890
+        },
+        {
+          "kind": "package",
+          "platform": "Linux",
+          "bytes": 3964942
+        }
+      ],
+      "tests": [
+        "field-native-loop-rc9-20270102"
+      ],
+      "field": [
+        "field-native-loop-rc9-20270102"
+      ],
+      "ci": [
+        "53305843294"
+      ],
+      "docs": "native/docs/loop.md",
+      "boundary": {
+        "zh-CN": "RC9 已验证原生单机闭环，不需要 Python 或 NAS。Win 293/293、Debian 12 原生安装成功、CI 9/9。真实 Codex 905 条记录双库一致；19 条历史 CI 验收与1条在线安装验收不是可学关联标签。真实学习0轮，开发回归485/492→485/492，误合并0。仍有外部审计11项失败待修，不能说已实现全员真实自进化。",
+        "zh-TW": "RC9 已驗證原生單機閉環，不需 Python 或 NAS。Win 293/293、Debian 12 原生安裝成功、CI 9/9。真實 Codex 905 條紀錄雙庫一致；19 條歷史 CI 驗收及1條線上安裝驗收不是可學關聯標籤。真實學習0輪，開發回歸485/492→485/492，誤合併0。仍有外部審計11項失敗待修，不能稱為全員真實自進化。",
+        "en": "Native single-machine loop verified, no Python or NAS. Windows 293/293, Debian 12 native installation, CI 9/9. 905 real Codex records agree across two stores; 19 historic CI receipts and one online install receipt are not learnable association labels. Zero real learning rounds, development regression 485/492→485/492, no false merges. Eleven external audit failures remain; real team-wide evolution is not proven.",
+        "ja": "ネイティブ単機ループ検証済み、Python/NAS 不要。Windows 293/293、Debian 12 ネイティブ導入、CI 9/9。実 Codex 905件の記録は2つのDBで一致。過去CI受領19件とオンライン導入確認1件は関連学習ラベルではありません。実学習0回、開発回帰485/492→485/492、誤統合0。外部監査11項目の失敗修正が残り、チーム全体の自己進化は実証されていません。"
+      }
+    },
+    {
+      "id": "v1.2.0-rc.8",
+      "state": "candidate",
+      "date": "2027-01-02",
+      "commit": "54b87bbb3697c2f7c1dff782eca7a37ff90f1b5b",
+      "summary": {
+        "zh-CN": "本地策略切换、任务固定、回退。",
+        "zh-TW": "本地策略切換、任務固定、回退。",
+        "en": "Local policy switch, task pins and rollback.",
+        "ja": "ローカル方策切替、タスク固定、ロールバック。"
+      },
+      "artifacts": [
+        {
+          "kind": "parameters",
+          "platform": "Before → candidate",
+          "bytes": 9,
+          "before_bytes": 7
+        }
+      ],
+      "tests": [
+        "field-task-policy-rc8-20270102"
+      ],
+      "field": [
+        "field-task-policy-rc8-20270102"
+      ],
+      "ci": [
+        "53300081997",
+        "53300090896"
+      ],
+      "docs": "reforge/LOCAL.md",
+      "boundary": {
+        "zh-CN": "8 组独立合成留出 5/8 → 8/8；真实开发回归 485/492 → 485/492，无提升；编码参数 7 → 9 字节，耗时未改善。早期候选新增164条漏关联已修复；仍不将本候选当成已改善的真实项目或正式版。",
+        "zh-TW": "8 組獨立合成保留集 5/8 → 8/8；真實開發回歸 485/492 → 485/492，無提升；編碼參數 7 → 9 位元組，耗時未改善。早期候選新增164條漏關聯已修正；不把此候選視為已改善的真實專案或正式版。",
+        "en": "Eight independent synthetic holdout groups: 5/8 → 8/8. Real development regression: 485/492 → 485/492, no improvement. Encoded parameters: 7 → 9 bytes; elapsed time did not improve. The earlier candidate introduced 164 missed links; that regression was fixed. Not a demonstrated real-project gain or stable release.",
+        "ja": "独立した合成ホールドアウト8群 5/8 → 8/8。実開発回帰 485/492 → 485/492、改善なし。符号化パラメーター7 → 9バイト、所要時間改善なし。初期候補で増えた未関連164件は修正済み。実プロジェクトの改善や正式版とはみなしません。"
+      }
+    },
+    {
+      "id": "v1.1.0",
+      "state": "candidate",
+      "date": "2027-01-02",
+      "commit": "ec806dc8a55fba2b86c87cf685fa9ed858f732d2",
+      "summary": {
+        "zh-CN": "炼化原生入口、关联分类与 Windows 11 验证。",
+        "zh-TW": "煉化原生入口、關聯分類與 Windows 11 驗證。",
+        "en": "Native refinement, association/classification and Windows 11 checks.",
+        "ja": "ネイティブ炼化、関連分類、Windows 11検証。"
+      },
+      "artifacts": [
+        {
+          "kind": "prototype",
+          "platform": "Association only",
+          "bytes": 362
+        },
+        {
+          "kind": "parameters",
+          "platform": "Selected vector only",
+          "bytes": 7
+        }
+      ],
+      "tests": [],
+      "field": [
+        "field-astra-ultra-holdout-20270102"
+      ],
+      "docs": "native/docs/refine.md",
+      "test_note": {
+        "zh-CN": "Windows 11 x64 实机 286/286 · 源码已公开；正式安装仍 v1.0.1。",
+        "zh-TW": "Windows 11 x64 實機 286/286 · 原始碼已公開；正式安裝仍為 v1.0.1。",
+        "en": "Windows 11 x64 real-machine checks: 286/286 · source available; public installer remains v1.0.1.",
+        "ja": "Windows 11 x64 実機 286/286 · ソース公開済み。正式インストールは v1.0.1。"
+      },
+      "boundary": {
+        "zh-CN": "关联原型 362 字节；选定参数 7 字节，不是整个引擎大小。最近冻结留出 160/167（95.8%），误合并 0、漏配 7；相对强对照仅多正确 1 条，未提速。",
+        "zh-TW": "關聯原型 362 位元組；選定參數 7 位元組，並非整個引擎大小。最近凍結保留集 160/167（95.8%），誤合併 0、漏配 7；相對強對照僅多正確 1 條，未提速。",
+        "en": "Association prototype: 362 bytes; selected parameters: 7 bytes, not the whole engine. Frozen holdout: 160/167 (95.8%), zero false merges, seven misses; one extra correct case over the strong control, no speedup.",
+        "ja": "関連付けプロトタイプ 362 バイト、選定パラメーター 7 バイト。エンジン全体のサイズではありません。凍結ホールドアウト 160/167（95.8%）、誤統合0、未一致7。強い対照より正解1件増、速度向上なし。"
+      }
+    },
+    {
+      "id": "v1.0.1",
+      "state": "stable",
+      "date": "2027-01-02",
+      "commit": "90411e1fec4026118fa8facf9c4167822bfdc391",
+      "summary": {
+        "zh-CN": "Debian 12 兼容修复；正式 Linux x86_64 glibc 2.36+。",
+        "zh-TW": "Debian 12 相容修復；正式 Linux x86_64 glibc 2.36+。",
+        "en": "Debian 12 compatibility fix; public Linux x86_64 glibc 2.36+.",
+        "ja": "Debian 12互換修正。正式Linux x86_64 glibc 2.36+。"
+      },
+      "artifacts": [
+        {
+          "kind": "core",
+          "platform": "Linux x86_64",
+          "bytes": 7702944,
+          "sha256": "c9ff345641700fd3b84153f954c0a0c69be67372b63b525a594fe5de6f757fe1"
+        },
+        {
+          "kind": "installer",
+          "platform": "Linux shell",
+          "bytes": 2900,
+          "sha256": "9de3bf74ec5438a9a51a3e26bd5c222bcd779fca78e710a653d6b3536804fea9"
+        }
+      ],
+      "tests": [
+        "qiming-reforge-debian12-compat-v1.0.1"
+      ],
+      "field": [
+        "reforge-real-release-audit-20270102"
+      ],
+      "ci": [
+        "53192120550"
+      ],
+      "release": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v1.0.1",
+      "docs": "native/README.md",
+      "test_note": {
+        "zh-CN": "独立ABI验证：仓库270通过/2跳过，Blood21通过；协议123、接入63、日志事务199、可移植4、炼峰CLI7组。正式包在干净Debian12独立安装通过。",
+        "zh-TW": "獨立ABI驗證：倉庫270通過/2跳過，Blood21通過；協定123、接入63、日誌交易199、可攜4、煉峰CLI7組。正式套件在乾淨Debian12獨立安裝通過。",
+        "en": "Independent ABI checks: 270 passed/2 skipped, Blood 21 passed; protocol 123, onboarding 63, logs/transactions 199, portability 4, Reforge CLI 7 groups. Official artifact installed in clean Debian 12.",
+        "ja": "独立ABI：270合格/2スキップ、Blood21合格。プロトコル123、導入63、ログ取引199、移植4、Reforge CLI7組。正式成果物をクリーンDebian12で導入確認。"
+      },
+      "boundary": {
+        "zh-CN": "真实CI回放没有对照；未验证Windows/macOS。",
+        "zh-TW": "真實CI回放無對照；未驗證Windows/macOS。",
+        "en": "Real CI replay has no matched comparator; Windows/macOS unverified.",
+        "ja": "実CI再現に対照なし。Windows/macOS未検証。"
+      }
+    },
+    {
+      "id": "v1.0.0",
+      "state": "historical",
+      "date": "2027-01-02",
+      "commit": "7f2d5c5c9a1ef2627b773c3650c1d89b6b2f9d7f",
+      "summary": {
+        "zh-CN": "首次统一原生CLI发布，34/34协议与炼峰。",
+        "zh-TW": "首次統一原生CLI發佈，34/34協定與煉峰。",
+        "en": "First unified native release, 34/34 protocol operations and Reforge.",
+        "ja": "初の統合ネイティブCLI公開。34/34操作とReforge。"
+      },
+      "artifacts": [
+        {
+          "kind": "core",
+          "platform": "Linux x86_64",
+          "bytes": 7509984,
+          "sha256": "afc8d534494d56b535275c08936ebdc2c37cb8b905ae12fbb344afe587b3052a"
+        },
+        {
+          "kind": "installer",
+          "platform": "Linux shell",
+          "bytes": 2475,
+          "sha256": "68dee4c82ec7914339e054b3e381d026cadf9512e3019367c2c0d8865312e282"
+        }
+      ],
+      "tests": [
+        "qiming-release-published-v1",
+        "qiming-reforge-v1-native-34"
+      ],
+      "field": [
+        "qiming-native-v1-inspect-coldstart-20270102",
+        "qiming-native-v1-scope_check-coldstart-20270102",
+        "qiming-existing-workspace-adoption-1"
+      ],
+      "release": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v1.0.0",
+      "docs": "native/README.md",
+      "boundary": {
+        "zh-CN": "正式包在Debian12缺GLIBC_2.38无法启动；升级v1.0.1。冷启动为同源本地构建，不同正式包哈希，并非整项目提速。",
+        "zh-TW": "正式套件在Debian12缺GLIBC_2.38無法啟動；升級v1.0.1。冷啟動為同源本機建置，與正式套件雜湊不同，並非整專案提速。",
+        "en": "Official artifact fails on Debian 12, missing GLIBC_2.38; upgrade to v1.0.1. Cold-start local build has a different hash, not whole-project acceleration.",
+        "ja": "正式成果物はDebian12でGLIBC_2.38不足により起動不可、v1.0.1へ更新。冷起動は同ソース別ビルド、全体高速化ではない。"
+      }
+    },
+    {
+      "id": "v0.3.0",
+      "state": "historical",
+      "date": "2026-10-24",
+      "commit": "c095044a4644dbfa2d38dc208553cb1e4b806956",
+      "summary": {
+        "zh-CN": "查清版本，接着旧任务做",
+        "zh-TW": "查清版本，接著原任務做",
+        "en": "Know your version and resume existing work",
+        "ja": "バージョンを確認し、前の作業を続ける"
+      },
+      "artifacts": [],
+      "tests": [],
+      "field": [],
+      "release": "https://github.com/cat9999aaa/qiming-skill/releases/tag/v0.3.0",
+      "history_tag": true,
+      "old_content_tag": "v0.3.0",
+      "boundary": {
+        "zh-CN": "原始历史记录与Git标签，未保留可归属原生体积或数值对照。",
+        "zh-TW": "原始歷史紀錄與Git標籤，未保留可歸屬原生體積或數值對照。",
+        "en": "Original historical record and Git tag; no attributable native size or numerical comparison retained.",
+        "ja": "原履歴とGitタグ。該当するネイティブサイズと数値比較は未保存。"
+      }
+    },
+    {
+      "id": "v0.2.2",
+      "state": "history",
+      "date": "2026-10-03",
+      "commit": "5f8407b28654e5afcfa44c2f2e815bc112a10944",
+      "summary": {
+        "zh-CN": "存量目录与接入边界",
+        "zh-TW": "既有目錄與接入邊界",
+        "en": "Existing folders and explicit onboarding",
+        "ja": "既存フォルダーと導入範囲"
+      },
+      "artifacts": [],
+      "tests": [],
+      "field": [],
+      "release": null,
+      "history_tag": true,
+      "old_content_tag": "v0.2.2",
+      "boundary": {
+        "zh-CN": "原始历史记录与Git标签，未保留可归属原生体积或数值对照。",
+        "zh-TW": "原始歷史紀錄與Git標籤，未保留可歸屬原生體積或數值對照。",
+        "en": "Original historical record and Git tag; no attributable native size or numerical comparison retained.",
+        "ja": "原履歴とGitタグ。該当するネイティブサイズと数値比較は未保存。"
+      }
+    },
+    {
+      "id": "v0.2.1",
+      "state": "history",
+      "date": "2026-10-01",
+      "commit": "fc75e43ca7850a06d08f859eb7921a4902635b53",
+      "summary": {
+        "zh-CN": "本地定制与新手体验",
+        "zh-TW": "本地自訂與新手體驗",
+        "en": "Local edits and onboarding polish",
+        "ja": "ローカル編集と導入体験"
+      },
+      "artifacts": [],
+      "tests": [],
+      "field": [],
+      "release": null,
+      "history_tag": true,
+      "old_content_tag": "v0.2.1",
+      "boundary": {
+        "zh-CN": "原始历史记录与Git标签，未保留可归属原生体积或数值对照。",
+        "zh-TW": "原始歷史紀錄與Git標籤，未保留可歸屬原生體積或數值對照。",
+        "en": "Original historical record and Git tag; no attributable native size or numerical comparison retained.",
+        "ja": "原履歴とGitタグ。該当するネイティブサイズと数値比較は未保存。"
+      }
+    },
+    {
+      "id": "v0.2.0",
+      "state": "history",
+      "date": "2026-10-01",
+      "commit": "0502c8b0502c7ae57fe32cc14bc8423137d98214",
+      "summary": {
+        "zh-CN": "接入与恢复整改",
+        "zh-TW": "接入與復原整改",
+        "en": "Onboarding and recovery fixes",
+        "ja": "導入と復旧の改善"
+      },
+      "artifacts": [],
+      "tests": [],
+      "field": [],
+      "release": null,
+      "history_tag": true,
+      "old_content_tag": "v0.2.0",
+      "boundary": {
+        "zh-CN": "原始历史记录与Git标签，未保留可归属原生体积或数值对照。",
+        "zh-TW": "原始歷史紀錄與Git標籤，未保留可歸屬原生體積或數值對照。",
+        "en": "Original historical record and Git tag; no attributable native size or numerical comparison retained.",
+        "ja": "原履歴とGitタグ。該当するネイティブサイズと数値比較は未保存。"
+      }
+    }
+  ]
+}

@@ -610,7 +610,8 @@ def version_body(locale,t,r):
     else: usage+=f'<p>{e(l[r["state"]])} · <a href="{src}">{e(l["source"])} ↗</a></p>'
     usage+=f'<p><strong>{e(l["upgrade"])}</strong> {e(l["upgradeNote"])}</p><p><strong>{e(l["rollback"])}</strong> {e(l["rollbackNote"])}</p><p>{e(l["rollback"])}: <a href="{version_route(locale,stable_tag)}">{e(stable_tag)} ({e(l["stable"])}) ↗</a> · <a href="{route(locale,"start")}">{e(l["install"])} / {e(l["upgrade"])} ↗</a></p>'
     # The stable page has no automatic destructive downgrade; candidate sources use a separate checkout.
-    usage+=f'<p><a href="{src}">{e(l["source"])} ↗</a>{(" · <a href=\""+e(r["release"])+"\">"+e(l["release"])+" ↗</a>") if r.get("release") else ""}</p>'
+    release_link = f' · <a href="{e(r["release"])}">{e(l["release"])} ↗</a>' if r.get("release") else ""
+    usage+=f'<p><a href="{src}">{e(l["source"])} ↗</a>{release_link}</p>'
     usage+="".join(f'<p><a href="{repo}actions/runs/{e(run)}">{e(l["ci"])} {e(run)} ↗</a></p>' for run in r.get("ci",[]))
     intro=f'<section class="rd-doc-intro"><a href="{route(locale,"updates")}">← {e(l["back"])}</a><p class="rd-note">{e(l[r["state"]])} · {e(l["date"])} {e(r["date"])}</p><h1>{e(r["id"])}</h1><p>{e(r["summary"][locale])}</p><p><a href="{src}"><code style="overflow-wrap:anywhere">{e(r["commit"])}</code> ↗</a> · <a href="/versions.json">{e(l["data"])} ↗</a></p></section>'
     return intro+'<div class="rd-doc-content version-page">'+section("changes",changes)+section("sizes","".join(sizes))+section("tests",tests)+section("field",field)+section("quality",quality)+section("install",usage)+section("community",f'<p><a href="{route(locale)}#community">{e(l["community"])} ↗</a> · <a href="{repo}">GitHub ↗</a></p>')+'</div>'

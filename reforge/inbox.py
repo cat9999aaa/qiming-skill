@@ -84,7 +84,7 @@ def operation_names(db, scope):
 
 
 def ingest(db, exe, scope, raw, *, source="archive", local=False,
-           weights=(1, 1, 1), board=None):
+           weights=(1, 1, 1), board=None, hold=None):
     """The caller supplies provenance and scope out of band. Never eval text."""
     msg = json.loads(raw)
     uid, text = msg["id"], msg["text"]
@@ -103,7 +103,7 @@ def ingest(db, exe, scope, raw, *, source="archive", local=False,
         # Preserve the complete quote context for the native scanner. A sentence
         # inside a quotation must never become a separately authorized event.
         quoted = any(ch in text for ch in "\"'“”‘’「」『』`")
-        if source == "owner" and not quoted:
+        if source == "owner" and not quoted and hold is None:
             parts = [s.strip() for s in re.split(r"(?<=[。！？!?；])|\n", text) if s.strip()] or [text]
         names = operation_names(db, scope) if source == "owner" and len(parts) == 1 else []
         decisions = []
@@ -152,7 +152,10 @@ def ingest(db, exe, scope, raw, *, source="archive", local=False,
                     "SELECT fragment FROM changes WHERE scope=? AND task=? AND revision=?",
                     (scope, target, current[2])).fetchone()
                 event["duplicate"] = bool(previous and previous[0] == part)
-            row = invoke(exe, [event], weights, scope=scope, bindings=names)[0][0]
+            row = invoke(exe, [event], weights, scope=scope, bindings=names,
+                         holds=[] if hold is None else [hold])[0][0]
+            if hold is not None and row["action"] == "queue":
+                row["action"] = "review"
             kind, action = row["kind"], row["action"]
             if action == "hold" and not target and source == "owner":
                 # A local stop can address at most one unambiguous open draft.

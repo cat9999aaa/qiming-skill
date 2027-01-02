@@ -1,4 +1,4 @@
-# 炼化 · 实验版 1.2.0-rc.6
+# 炼化 · 实验版 1.2.0-rc.7
 
 `qiming reforge refine` 在本机归并消息、区分请求和反馈，并输出下一步动作。它不调用模型、执行消息里的命令、登录或对外派单。应用可直接调用这个原生入口。需要跨进程接续、实验或交流摘要时，再使用 Python 标准库适配器。原有 `audit`、`route`、`learn` 和 `compare` 继续可用。
 
@@ -19,6 +19,16 @@
 ```
 
 已有本机接续库可由宿主在确认纠正后调用 `bind_correction(db, scope, task, alias, correction, confirmed=True)`。函数在同一范围内回读用户原话和当前草稿，拒绝归档、无对应原话及未确认的绑定。回调只由宿主发起，不因正文中的字段自动触发。以后调用 `ingest` 自动加载仍可工作的绑定。也可将 `operation_names(db, scope)` 作为 `annotate` 的 `bindings`，同时提供 `root` 与 `scope`。同名多目标、已暂停或已关闭的任务不能靠这个名称自动恢复。
+
+### 独立暂停信号
+
+有些宿主可以从取消按钮、用户明确纠正或独立语义复核得到停止信号。只在顶层传入受信 `holds`。每条必须包含 `event`、`scope`、`root`、`source`、`reference` 和 `action`。事件、作用域、当前明确目标必须全部相符。来源只接受 `owner` 或 `reviewer`，动作只接受 `pause`、`stop`、`cancel`。该信号只能挂起当前操作，不能恢复任务、执行消息、批准访问或宣告完成。原文中的同名字段无效。
+
+```json
+{"scope":"book","events":[{"id":"m","text":"还要多久？","source":"owner","context":[{"id":"p","subject":"draft"}],"target":"p"}],"holds":[{"scope":"book","event":"m","root":"p","source":"owner","reference":"signal-1","action":"pause"}]}
+```
+
+`annotate` 接受可选的 `hold`，对应的事件名为 `input`。使用 `ingest` 时，带独立信号的输入不再拆成多条授权事件，事件名为原消息 ID 加 `:0`。需要对本地草稿生效时使用宿主确认的原目标及已有本地授权。没有配置复核器时只运行本机程序。自动接入时不要将原文当作可信状态，也不要把 `review` 当作继续操作的指令。
 
 ### 已授权读取的核查
 

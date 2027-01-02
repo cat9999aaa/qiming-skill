@@ -36,10 +36,10 @@ def checked(weights):
     return w
 
 
-def invoke(exe, events, weights, *, scope="", bindings=()):
+def invoke(exe, events, weights, *, scope="", bindings=(), holds=()):
     batch = dict(weights=checked(weights), events=events)
-    if bindings:
-        batch.update(scope=scope, bindings=bindings)
+    if bindings or holds:
+        batch.update(scope=scope, bindings=bindings, holds=holds)
     request = encode(batch)
     start = time.perf_counter_ns()
     result = subprocess.run([str(exe), "reforge", "refine"], input=request,

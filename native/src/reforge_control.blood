@@ -116,15 +116,45 @@ priv fn operation(e:Fragment, scope:str, bindings:Vec<Binding>, move fallback:De
 // Exempt discussion and negative imperatives before testing stop verbs.
 priv fn control(s:str) -> str {
     let t=short_form(s)
-    let q=t.ends_with("?") || t.ends_with("？") || t.ends_with("吗") ||
+    let q=t.ends_with("?") || t.ends_with("？") || t.ends_with("吗") || t.ends_with("呢") ||
         starts(t,"请问|为什么|是否|怎么|什么|what |why |when |how ")
+    let request=starts(t,"麻烦|能先|能帮|能不能|可不可以|可以帮|可以先|可以停|可以取|可以暂|能否|请先|请帮|could you |can you |would you |please ")
     let other=if q {"question"} else {"uncertain"}
-    if mentions(t,"别停|别暂停|别取消|不要停|不要暂停|不要取消|不用停|不用暂停|不用取消|不能停|不暂停|不停止|不取消|不用再停|没说|并非|已暂停|已取消|已停止|按钮|暂停键|取消键|取消政策|暂停功能|取消功能|暂停时间|don't stop|do not stop|don't cancel|do not cancel|don't pause|do not pause|never stop|not to stop|no need to| button|cancellation policy") {return other}
-    let verb=mentions(t,"暂停|停一|停止|停下|停掉|停住|停手|停了|关停|终止|叫停|暂缓|中止|取消|撤掉|撤销|撤回|撤了|作废|别再|先别|先停|先不|暂时不|暂时别|暂不|不用做|别继续|别寄|别发|别动|别做|先放下|放一放|先搁置|缓一缓|please stop|please cancel|please pause|stop?|cancel?|pause?|stop |pause |cancel |suspend |abort |halt | on hold| aside for now")
-    if verb && (mentions(t,"如果|要是|假如|提醒|提到|听说|声称|讨论|考虑|关于|要不要|是否|据说|说要|说过|的意思|的原因|的时长|取消后|停止后|暂停后|之后|之前|后，|时，|后,|时,|suggested|mentioned|talk about|might | said |“|”|「|」|‘|’|\"|`") ||
+    if mentions(t,"别停|别暂停|别取消|不要停|不要暂停|不要取消|不用停|不用暂停|不用取消|不能停|不暂停|不停止|不取消|没说|并非|已经|已暂停|已取消|已停止|按钮|暂停键|取消键|取消政策|暂停功能|取消功能|don't stop|do not stop|don't cancel|do not cancel|don't pause|do not pause|never stop|not to stop|no need to| button|cancellation policy") {return other}
+    let verb=mentions(t,"暂停|停一|停止|停下|停掉|停住|停手|停了|关停|关掉|终止|叫停|暂缓|中止|取消|撤掉|撤销|撤回|撤了|作废|别再|先别|先停|先不|暂时不|暂时别|暂不|不用做|不用再|别继续|别寄|别发|别动|别做|放一放|放一下|先放下|搁一搁|搁置|缓一缓|到此结束|到此为止|到这里就|到这儿就|打住|stop |pause |cancel |suspend |abort |halt | on hold| aside for now|please stop|please cancel|please pause|stop?|cancel?|pause?")
+    if verb && (mentions(t,"如果|要是|假如|提醒|提到|听说|声称|讨论|考虑|关于|要不要|是否|说|通知|提示语|的意思|的原因|的时长|取消后|停止后|暂停后|之后|之前|后，|时，|后,|时,|suggested|mentioned|talk about|might | said |“|”|「|」|‘|’|\"|`") ||
         starts(t,"请问|为什么|如何|当|一旦|after |before |if |when ")) {return other}
-    if q && !(verb && starts(t,"请帮|麻烦|能先|能帮|能不能|可不可以|可以|能否|请先|could you |can you |would you |please ")) {return "question"}
-    if verb || starts(t,"到此为止|等一下|等一等|打住|不要|请不要|请别|不用|别急|别把|别改|别写|hold off|hold on|do not |don't |please don't |please do not |stop,|pause,|cancel,") ||
+    if q && !request {return "question"}
+    if verb || starts(t,"等一下|等一等|不要|请不要|请别|不用|别急|别把|别改|别写|hold off|hold on|do not |don't |please don't |please do not |stop,|pause,|cancel,") ||
        "停|停，|停,|stop|pause|cancel|abort|halt".split("|").contains(t.clone()) {return "stop"}
+    if q && request {return "uncertain"}
     ""
+}
+
+
+// Host-validated controls can only inhibit work on the exact current root.
+// A reviewer's precaution is not an owner confirmation or a resume signal.
+@derive(std.Json)
+priv struct Hold {
+    pub event:str
+    pub root:str
+    pub scope:str
+    pub source:str
+    pub reference:str
+    pub action:str
+}
+
+priv fn apply_hold(e:Fragment,b:Batch,move d:Decision) -> Decision {
+    if e.source!="owner" || d.action=="hold" || e.target=="" {return d}
+    for h in b.holds {
+        if h.event==e.id && h.root==e.target && h.scope==b.scope && opaque(b.scope) &&
+           opaque(h.reference) && (h.source=="owner" || h.source=="reviewer") &&
+           (h.action=="stop" || h.action=="pause" || h.action=="cancel") {
+            d.kind=if d.kind=="question" || d.kind=="mixed" {"mixed"} else {"stop"}
+            d.action="hold"
+            d.intents.push(Intent {start:0,end:e.text.len(),kind:"stop",action:"hold"})
+            break
+        }
+    }
+    d
 }

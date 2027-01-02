@@ -364,6 +364,26 @@ class RefineCLI(unittest.TestCase):
             self.assertEqual(any(part["kind"] == "question" for part in row["intents"]), question, text)
             self.assertNotIn(row["action"], ("queue", "complete"))
 
+    def test_host_can_inhibit_only_the_exact_operation(self):
+        event = dict(OWNER, id="m", text="请整理小票", target="a", context=[STYLE])
+        hold = dict(scope="room", event="m", root="a", reference="signal",
+                    source="owner", action="cancel")
+        def action(e, **change):
+            return self.decide([e], scope="room", holds=[dict(hold, **change)])[0]["action"]
+        self.assertEqual(action(event), "hold")
+        self.assertEqual(action(event, source="reviewer", action="pause"), "hold")
+        for change in (dict(source="archive"), dict(action="send"), dict(reference=""),
+                       dict(scope="another"), dict(event="n"), dict(root="other")):
+            self.assertNotEqual(action(event, **change), "hold")
+            self.assertNotEqual(action(dict(event, authorized=False), **change), "queue")
+        self.assertEqual(action(dict(event, source="archive")), "record")
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        from reforge.bridge import annotate
+        advice = annotate(BINARY, "现在什么情况？", scope="room", root="a",
+                          hold=dict(hold, event="input"))
+        self.assertEqual(advice["hint"]["action"], "hold")
+        self.assertIn("question", [i["kind"] for i in advice["hint"]["intents"]])
+
 if __name__ == "__main__":
     BINARY = Path(sys.argv[1]).resolve(strict=True)
     unittest.main(argv=[__file__], verbosity=2)

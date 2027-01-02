@@ -1,6 +1,6 @@
 Package {
     name: "qiming_native"
-    version: "1.2.0-rc.6"
+    version: "1.2.0-rc.7"
     entry: "qiming_native.main"
     src: "src"
     deps: [Dep { name: "qiming_core" }, Dep { name: "yaml", source: .Blood }, Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }]

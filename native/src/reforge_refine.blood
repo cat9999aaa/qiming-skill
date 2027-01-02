@@ -37,6 +37,7 @@ priv struct Batch {
     pub scope:str = ""
     pub bindings:Vec<Binding> = []
     pub checks:Vec<Check> = []
+    pub holds:Vec<Hold> = []
     pub weights:Vec<i64> = [1,1,1]
 }
 
@@ -227,7 +228,7 @@ priv fn inspect_message(e:Fragment,link:str) -> Decision {
         guarded=comma && (guarded || reported(std.text.ascii_lower_str(part)) || mentions(part,"提醒我|告诉我|有人问"))
         if skip && !part.ends_with("？") && !part.ends_with("?") {continue}
         let k=cue(part,link)
-        if k=="uncertain" {continue}
+        if k=="uncertain" || (stopped && "好吗？|行吗？|可以吗？|ok?|please?".split("|").contains(std.text.ascii_lower_str(part))) {continue}
         if k=="stop" {stopped=true}
         if kind=="" {kind=k.clone()} else if kind!=k {kind="mixed"}
         let action=if k=="question" {"answer"} else if k=="stop" {"hold"} else if k=="feedback" {"record"} else {"review"}
@@ -268,7 +269,8 @@ pub fn refine(raw:str) -> Option<str> {
             out.push(access_hint(e,batch.scope,batch.checks))
         } else {
             let fallback=inspect_message(e,link)
-            out.push(operation(e,batch.scope,batch.bindings,move fallback))
+            let d=operation(e,batch.scope,batch.bindings,move fallback)
+            out.push(apply_hold(e,batch,move d))
         }
     }
     .Some(std.json.encode(out))

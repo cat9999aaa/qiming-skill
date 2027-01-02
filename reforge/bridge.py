@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-def annotate(exe, text, *, root=None, scope="", bindings=()):
+def annotate(exe, text, *, root=None, scope="", bindings=(), hold=None):
     """Call once at the host's existing dispatch point. Root comes from host state."""
     if not isinstance(text, str):
         raise TypeError("expected plain text")
@@ -21,8 +21,10 @@ def annotate(exe, text, *, root=None, scope="", bindings=()):
             argv.append("--text")
             data = text.encode()
         else:
-            data = json.dumps({"events": [event], "scope": scope, "bindings": bindings},
-                              ensure_ascii=False).encode()
+            batch = {"events": [event], "scope": scope, "bindings": bindings}
+            if hold is not None:
+                batch["holds"] = [hold]
+            data = json.dumps(batch, ensure_ascii=False).encode()
         process = subprocess.run(argv, input=data, capture_output=True, timeout=3, check=True)
         row = json.loads(process.stdout)
         if root is not None:
